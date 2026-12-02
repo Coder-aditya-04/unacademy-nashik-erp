@@ -33,6 +33,8 @@
     background: #fff; color: #2E6B1F; font-weight: 800; font-size: 14px; flex-shrink: 0; box-shadow: 0 0 0 2px rgba(255,255,255,.5); }
   .kap .app-hero select, .kap .app-hero .app-hero-chip { background: rgba(255,255,255,.18); color: #fff; border: 0; border-radius: 999px; }
   .kap .app-hero select option { color: #1D2A22; }
+  .kap .app-hero label[title^="Academic year"] { background: rgba(255,255,255,.18) !important; box-shadow: none !important; color: #fff !important; height: 38px; }
+  .kap .app-hero label[title^="Academic year"] select { background: transparent !important; color: #fff; }
   .kap .app-hero .app-search label { background: #fff !important; box-shadow: 0 6px 18px rgba(20,50,10,.18) !important; height: 46px; }
   .kap .app-hero-dot { position: absolute; top: 8px; right: 9px; width: 8px; height: 8px; border-radius: 999px; background: #FFC93C; box-shadow: 0 0 0 2px #3E8A22; }
   .kap .app-hero-in { animation: appHeroIn .5s cubic-bezier(.22,1,.36,1) both; }

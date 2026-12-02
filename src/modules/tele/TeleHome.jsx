@@ -4,6 +4,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Seg, Card, Empty, Tile, Count, Avatar } from '../../components/j';
 import { RecordingPlayer } from '../../components/j/CallRecording';
+import { workTime } from './workTime.js';
 import { useToast } from '../../components/j/context';
 import { CENTRES, CENTRE_NAME, dateLabel, timeLabel, ago } from '../j/data';
 import { toMs, dayStart } from '../../components/j/util';
@@ -286,14 +287,14 @@ const CallsToday = ({ centre, people }) => {
                 <Tile tone="coral" emoji="🔥" title="Sent to Admissions" value={<Count value={v.warm} />} sub="Interested or visit booked" delay={180} />
             </div>
             <div className="jb-grid21">
-                <Card title="Leaderboard" sub="Today, by calls">
+                <Card title="Leaderboard" sub="By calls · working time counts gaps under 15 min between calls">
                     {v.rows.length === 0 ? <Empty emoji="🎧">No telecallers yet.</Empty> : (
                         <table className="w-full text-[13px]">
-                            <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['#', 'Telecaller', 'Calls', 'Connected', 'Talk', 'To Admissions', 'First – last call'].map(h => <th key={h} className="font-semibold py-1.5">{h}</th>)}</tr></thead>
+                            <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['#', 'Telecaller', 'Calls', 'Connected', 'Talk', 'Working', 'Breaks', 'To Admissions', 'First – last call'].map(h => <th key={h} className="font-semibold py-1.5">{h}</th>)}</tr></thead>
                             <tbody>{v.rows.map(([uid, r], i) => (
                                 <tr key={uid} style={{ borderTop: '1px solid var(--line)' }}>
                                     <td className="py-2">{i === 0 && r.n ? '🏆' : i + 1}</td><td className="font-bold">{r.name}</td>
-                                    <td className="tabular-nums font-bold">{r.n}</td><td className="tabular-nums">{r.conn}</td><td className="tabular-nums">{mins(r.talk)}</td><td className="tabular-nums">{r.warm}</td>
+                                    <td className="tabular-nums font-bold">{r.n}</td><td className="tabular-nums">{r.conn}</td><td className="tabular-nums">{mins(r.talk)}</td>{(() => { const w = workTime(v.list.filter(c => c.byUid === uid)); return <><td className="tabular-nums">{mins(w.active)}</td><td className="tabular-nums" style={{ color: w.breaks > 3600 ? 'var(--late)' : 'inherit' }}>{mins(w.breaks)}</td></>; })()}<td className="tabular-nums">{r.warm}</td>
                                     <td style={{ color: 'var(--muted)' }}>{r.first ? `${timeLabel(r.first)} – ${timeLabel(r.last)}` : 'Not started'}</td>
                                 </tr>))}</tbody>
                         </table>

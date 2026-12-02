@@ -6,8 +6,6 @@ import { useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { ArrowRight, Lock, Mail, Key, Loader2, ChevronLeft, Check } from 'lucide-react';
 import kapLogo from '../assets/kap_logo.png';
-import heroImg from '../assets/hero_faculty_group_v2.webp';
-import classImg from '../assets/hero_teacher_board.webp';
 
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pause = (ms) => new Promise(r => setTimeout(r, calm() ? 0 : ms));
@@ -100,42 +98,37 @@ const Login = () => {
     };
 
     const field = 'w-full bg-white border border-[#ECE6DA] text-slate-900 pl-12 pr-4 py-3.5 rounded-2xl outline-none transition-[border-color,box-shadow] duration-200 focus:border-[#2F5D45] focus:shadow-[0_0_0_4px_rgba(47,93,69,.10)] placeholder:text-slate-400 font-medium';
-    const chips = [
-        { e: '🎓', t: 'Admissions', bg: '#DCE8D2' },
-        { e: '🧾', t: 'Fees & receipts', bg: '#F6E7AE' },
-        { e: '📞', t: 'Calls & follow-ups', bg: '#D3E0EE' },
-        { e: '🗓️', t: 'Plan my day', bg: '#F8D5C6' },
+    // What the ERP does (Aditya, 2 Dec: show the system's facilities, not numbers).
+    const tiles = [
+        { e: '🎓', t: 'Admissions', s: 'Enquiry to roll number, step by step', bg: '#DCE8D2' },
+        { e: '🧾', t: 'Fees & receipts', s: 'Instalments, receipts and refunds', bg: '#F6E7AE' },
+        { e: '📞', t: 'Telecalling', s: 'Leads, calls and recordings', bg: '#D3E0EE' },
+        { e: '🏨', t: 'Hostel', s: 'Deposit and hostel fees', bg: '#F8D5C6' },
+        { e: '📊', t: 'Reports', s: 'Collection, dues and dropouts', bg: '#E4E0F0' },
+        { e: '🗓️', t: 'Plan my day', s: 'Every role, on the phone app too', bg: '#DCE8D2' },
     ];
 
     return (
         <div className="kap min-h-screen flex items-stretch p-3 sm:p-4 gap-4" style={{ background: 'var(--cream)' }}>
-            {/* Left: brand panel with photos from the centres */}
-            <aside className="hidden lg:flex flex-col flex-1 rounded-[32px] p-8 overflow-hidden relative j-page-in" style={{ background: '#E3EBDB' }}>
-                <div className="flex items-center justify-between relative z-10">
+            {/* Left: brand panel with what the system does */}
+            <aside className="hidden lg:flex flex-col justify-between flex-1 rounded-[32px] p-10 overflow-hidden relative j-page-in" style={{ background: '#E3EBDB' }}>
+                <div className="flex items-center justify-between">
                     <img src={kapLogo} alt="KAP Edutech" className="h-10 w-auto" />
                     <span className="text-[12.5px] font-bold px-3 py-1.5 rounded-full" style={{ background: 'rgba(255,255,255,.7)', color: '#1D2A22' }}>Staff only</span>
                 </div>
-
-                <div className="relative flex-1 my-6 min-h-[260px]">
-                    <div className="absolute inset-y-4 left-0 right-[22%] rounded-[28px] overflow-hidden shell-rise" style={{ boxShadow: '0 20px 50px rgba(29,42,34,.18)' }}>
-                        <img src={heroImg} alt="" className="w-full h-full object-cover" />
-                    </div>
-                    <div className="absolute bottom-0 right-0 w-[42%] aspect-[4/5] rounded-[24px] overflow-hidden rotate-[3deg] shell-rise" style={{ border: '6px solid #E3EBDB', boxShadow: '0 20px 50px rgba(29,42,34,.2)', animationDelay: '160ms' }}>
-                        <img src={classImg} alt="" className="w-full h-full object-cover" />
-                    </div>
-                </div>
-
-                <div className="relative z-10">
-                    <h2 className="text-[40px] leading-[1.05] font-extrabold tracking-[-0.03em] max-w-md" style={{ color: '#1D2A22' }}>Every admission, fee and call in one calm place.</h2>
-                    <div className="flex flex-wrap gap-2 mt-5 max-w-md">
-                        {chips.map((c, i) => (
-                            <span key={c.t} className="shell-rise inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13.5px] font-bold" style={{ background: c.bg, color: '#1D2A22', animationDelay: `${300 + i * 90}ms` }}>
-                                <span aria-hidden="true">{c.e}</span>{c.t}
-                            </span>
+                <div>
+                    <h2 className="text-[44px] leading-[1.05] font-extrabold tracking-[-0.03em] max-w-lg" style={{ color: '#1D2A22' }}>Every fee, call and admission in one calm place.</h2>
+                    <div className="grid grid-cols-2 gap-3 mt-8 max-w-lg">
+                        {tiles.map((t, i) => (
+                            <div key={t.t} className="rounded-[22px] p-4 shell-rise" style={{ background: t.bg, animationDelay: `${300 + i * 90}ms` }}>
+                                <span aria-hidden="true" className="inline-flex w-9 h-9 items-center justify-center rounded-full text-[18px]" style={{ background: 'rgba(255,255,255,.75)' }}>{t.e}</span>
+                                <p className="mt-2.5 text-[16px] font-extrabold tracking-[-0.01em]" style={{ color: '#1D2A22' }}>{t.t}</p>
+                                <p className="mt-0.5 text-[12.5px] font-semibold" style={{ color: 'rgba(29,42,34,.72)' }}>{t.s}</p>
+                            </div>
                         ))}
                     </div>
-                    <p className="text-xs mt-6" style={{ color: 'rgba(29,42,34,.65)' }}>Unacademy Nashik · Prayaas Education</p>
                 </div>
+                <p className="text-xs" style={{ color: 'rgba(29,42,34,.65)' }}>Unacademy Nashik · Prayaas Education</p>
             </aside>
 
             {/* Right: sign in */}

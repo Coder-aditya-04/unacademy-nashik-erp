@@ -10,6 +10,7 @@ import { toMs, dayStart } from '../../components/j/util';
 import { dateLabel, timeLabel, ago, programLabel } from '../j/data';
 import { subscribeMyQueue, subscribeCalls, logCall, setTeleRating } from '../../services/teleService';
 import { RatingPicker } from '../../components/j/LeadBits';
+import { CallRecording } from '../../components/j/CallRecording';
 import { getCounsellorsByCenter } from '../../services/userService';
 import { inApp, dial as phoneDial, talkTimeFromLog, uploadRecording } from '../../services/phone';
 import { ratingText } from '../../utils/timeline';
@@ -79,7 +80,7 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
             if (inApp() && started && result === 'CONNECTED') {
                 // Upload the phone recorder's file in the background; the queue moves on.
                 uploadRecording({ callId: r.id, number: number || lead.phone, since: started, uid: user?.uid })
-                    .then(u => { if (u.uploaded) toast('🎙️', 'Call recording saved'); else if (u.reason === 'no recording found') toast('🎙️', 'No recording found. Turn on call recording in the phone dialer.'); })
+                    .then(u => { if (u.uploaded) toast('🎙️', 'Call recording saved'); else if (u.reason === 'no recording found') toast('🎙️', 'No recording found. Turn on auto call recording in the Phone app, or attach it under Today’s calls.'); })
                     .catch(e => { console.error(e); toast('⚠️', 'Could not upload the recording'); });
             }
             onSaved();
@@ -276,6 +277,7 @@ const TeleQueue = ({ userProfile }) => {
                                 <b>{c.studentName}</b><span>{RESULT[c.result]?.e} {RESULT[c.result]?.label}</span>
                                 <span className="jb-tag jb-tag-soft">{STAGE[c.stage]?.label}</span>
                                 {c.nextFollowUp && <span className="text-[12px]" style={{ color: 'var(--muted)' }}>⏰ {c.nextFollowUp.length > 10 ? c.nextFollowUp : dateLabel(new Date(c.nextFollowUp).getTime())}</span>}
+                                {c.result === 'CONNECTED' && <span className="ml-auto py-1"><CallRecording call={c} user={userProfile} compact /></span>}
                             </div>
                         ))}
                     </div>

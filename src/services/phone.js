@@ -1,7 +1,7 @@
 // Calling from the ERP Android app (Capacitor). In a normal browser these
 // fall back to a tel: link and an estimated talk time.
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { ref, uploadString } from 'firebase/storage';
+import { ref, uploadString, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db, storage } from '../firebase';
 
@@ -41,18 +41,50 @@ export const talkTimeFromLog = async (number, since) => {
     }
 };
 
-const MIME = { m4a: 'audio/mp4', mp3: 'audio/mpeg', amr: 'audio/amr', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', '3gp': 'audio/3gpp' };
+const MIME = { m4a: 'audio/mp4', mp3: 'audio/mpeg', amr: 'audio/amr', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', '3gp': 'audio/3gpp', awb: 'audio/amr-wb' };
+
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+const extOf = (name, type = '') => {
+    const e = String(name || '').split('.').pop().toLowerCase();
+    if (MIME[e]) return e;
+    return Object.keys(MIME).find(k => MIME[k] === type) || 'm4a';
+};
+
+const saveRecording = async ({ callId, uid, base64 = null, file = null, name }) => {
+    const ext = extOf(name || file?.name, file?.type);
+    const path = `call_recordings/${uid}/${callId}.${ext}`;
+    const meta = { contentType: file?.type?.startsWith('audio/') ? file.type : (MIME[ext] || 'audio/mpeg') };
+    if (file) await uploadBytes(ref(storage, path), file, meta);
+    else await uploadString(ref(storage, path), base64, 'base64', meta);
+    await updateDoc(doc(db, 'calls', callId), { recordingPath: path });
+    return path;
+};
 
 // Finds the phone recorder's file for this call and uploads it to
 // call_recordings/{uid}/{callId}.{ext}; saves the path on the call.
+// The recorder often finishes writing a few seconds after the call ends,
+// so it looks again after 4 s and 12 s before giving up.
 export const uploadRecording = async ({ callId, number, since, uid }) => {
     if (!inApp() || !callId || !uid) return { uploaded: false, reason: 'not in app' };
-    const f = await KapPhone.findRecording({ number: tenDigits(number), since });
-    if (!f.found) return { uploaded: false, reason: 'no recording found', looked: f.looked };
-    const { base64, name } = await KapPhone.readFile({ path: f.path });
-    const ext = (name.split('.').pop() || 'm4a').toLowerCase();
-    const path = `call_recordings/${uid}/${callId}.${ext}`;
-    await uploadString(ref(storage, path), base64, 'base64', { contentType: MIME[ext] || 'audio/mpeg' });
-    await updateDoc(doc(db, 'calls', callId), { recordingPath: path });
+    let f = null;
+    for (const delay of [0, 4000, 8000]) {
+        if (delay) await wait(delay);
+        f = await KapPhone.findRecording({ number: tenDigits(number), since });
+        if (f.found) break;
+    }
+    if (!f?.found) return { uploaded: false, reason: 'no recording found', looked: f?.looked };
+    const { base64, name } = await KapPhone.readFile(f.uri ? { uri: f.uri, name: f.name } : { path: f.path });
+    const path = await saveRecording({ callId, uid, base64, name });
     return { uploaded: true, path };
 };
+
+// Telecaller picks the recording file by hand (from the phone's recorder
+// folder) when the app could not find it.
+export const attachRecordingFile = async ({ callId, uid, file }) => {
+    if (!file) throw new Error('Pick the recording file.');
+    if (!String(file.type || '').startsWith('audio/') && !/\.(m4a|mp3|amr|aac|wav|ogg|opus|3gp|awb)$/i.test(file.name)) throw new Error('That is not an audio file.');
+    if (file.size > 25 * 1024 * 1024) throw new Error('Recording must be 25 MB or smaller.');
+    return saveRecording({ callId, uid, file });
+};
+
+export const recordingUrl = (path) => getDownloadURL(ref(storage, path));

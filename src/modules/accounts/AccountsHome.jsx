@@ -12,6 +12,55 @@ import {
     collectedIn, sparkBuckets, phoneOf, balanceOf, programLabel, ago, dateLabel,
 } from '../j/data';
 import { parseDay } from '../../utils/recovery';
+import { subscribePendingIntakes, verifyIntake, rejectIntake, intakeMs } from '../../services/paymentIntake';
+import { useToast } from '../../components/j/context';
+
+// One payment the front desk took: open proof, Verify (adds it to the
+// student's fees in one go) or Send back with a reason.
+const DeskRow = ({ i, admission, userProfile, now, delay }) => {
+    const toast = useToast();
+    const [state, setState] = useState('idle'); // idle | busy | done | back
+    const [reason, setReason] = useState('');
+    const [proof, setProof] = useState(null);
+    const m = modeOf(i.mode);
+    const openProof = async () => {
+        try { const u = proof || await proofUrlFor({ proofPath: i.proofPath }); setProof(u); window.open(u, '_blank', 'noopener'); }
+        catch { toast('⚠️', 'Could not open the proof'); }
+    };
+    const verify = async () => {
+        if (!admission) { toast('⚠️', 'Student record not loaded yet'); return; }
+        setState('busy');
+        try { await verifyIntake(i, admission, userProfile); setState('done'); toast('🧾', `${inr(i.amount)} added to ${i.studentName}'s fees`); }
+        catch (e) { console.error(e); setState('idle'); toast('⚠️', e.message || 'Could not verify'); }
+    };
+    const sendBack = async () => {
+        setState('busy');
+        try { await rejectIntake(i, reason, userProfile); toast('↩️', 'Sent back to the desk'); }
+        catch (e) { console.error(e); setState('back'); toast('⚠️', e.message || 'Could not send back'); }
+    };
+    return (
+        <li className="jb-row jb-rise flex flex-wrap items-center gap-3 px-2.5 py-2.5 rounded-2xl" style={{ animationDelay: `${delay}ms` }}>
+            <Avatar name={i.studentName} size={38} />
+            <div className="flex-1 min-w-[140px]">
+                <b className="text-[14px]">{i.studentName}</b>
+                <p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>Taken by {i.takenByName} · {ago(intakeMs(i), now)}{i.note ? ` · “${i.note}”` : ''}</p>
+            </div>
+            <span className="jb-tag hidden sm:inline-block" style={{ background: m.bg, color: 'var(--ink)' }}>{m.e} {m.n}</span>
+            <b className="text-[15px] min-w-[76px] text-right">{inr(i.amount)}</b>
+            {i.proofPath ? <button type="button" className="jb-act jb-act-soft" onClick={openProof}>📎 Proof</button> : <span className="text-[11.5px] font-bold px-2 py-1 rounded-full" style={{ background: 'var(--t-butter)' }}>No proof</span>}
+            {state === 'done' ? <span className="jb-act jb-pop" style={{ background: 'var(--ok)', color: 'var(--on-ink)' }}>✓ Verified</span> : state === 'back' ? (
+                <span className="flex items-center gap-2 w-full sm:w-auto">
+                    <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Why? e.g. not in bank yet" aria-label="Why send back" className="jb-input !py-2 flex-1 sm:w-[200px]" autoFocus />
+                    <button type="button" className="jb-act jb-act-ink" disabled={!reason.trim()} onClick={sendBack}>Send back</button>
+                    <button type="button" className="jb-act jb-act-soft" onClick={() => setState('idle')} aria-label="Cancel">✕</button>
+                </span>
+            ) : (<>
+                <button type="button" className="jb-act jb-act-line" disabled={state === 'busy'} onClick={() => setState('back')}>Send back</button>
+                <button type="button" className="jb-act jb-act-ink" disabled={state === 'busy' || !admission} onClick={verify}>{state === 'busy' ? 'Saving…' : 'Verify ✓'}</button>
+            </>)}
+        </li>
+    );
+};
 
 const PERIODS = [{ value: 'TODAY', label: 'Today' }, { value: 'MONTH', label: 'This month' }, { value: 'SESSION', label: 'Session' }];
 const QUEUE = ['TOKEN_PAID', 'CONVERTED', 'PENDING_APPROVAL'];
@@ -134,7 +183,7 @@ const Drawer = ({ a, onClose }) => {
     );
 };
 
-const AccountsHome = ({ onFullTools }) => {
+const AccountsHome = ({ onFullTools, userProfile }) => {
     const [centre, setCentre] = useState('ALL');
     const [period, setPeriod] = useState('MONTH');
     const [tab, setTab] = useState('VERIFY');
@@ -144,6 +193,10 @@ const AccountsHome = ({ onFullTools }) => {
     const now = Date.now();
 
     useEffect(() => subscribeAdmissions('ALL', (d) => setAdmissions(d || [])), []);
+    const [intakes, setIntakes] = useState([]);
+    useEffect(() => subscribePendingIntakes(setIntakes), []);
+    const admById = useMemo(() => new Map((admissions || []).map(a => [a.id, a])), [admissions]);
+    const desk = intakes.filter(i => centre === 'ALL' || inCentre({ centerId: i.centerId }, centre));
 
     const v = useMemo(() => {
         const all = (admissions || []).filter(a => inCentre(a, centre));
@@ -220,11 +273,11 @@ const AccountsHome = ({ onFullTools }) => {
                     <Tile tone="coral" title="Still to collect" emoji="⏰" delay={120} value={<Count value={v.outstanding} format={lakh} />} sub="Balance across live admissions" />
                     <div className="jb-rise flex flex-col rounded-[24px] p-5" style={{ background: 'var(--pine)', color: '#FFFFFF', animationDelay: '180ms', minHeight: 150 }}>
                         <div className="flex justify-between items-center"><span className="text-[13px] font-bold" style={{ color: '#C9D8BC' }}>Waiting for you</span><span aria-hidden="true" className="text-[20px]">✅</span></div>
-                        <p className="text-[40px] font-extrabold leading-none mt-2"><Count value={v.queue.length} /></p>
-                        <p className="text-[12.5px] mt-0.5 mb-3" style={{ color: '#DCE8D2' }}>payments to check before admission</p>
+                        <p className="text-[40px] font-extrabold leading-none mt-2"><Count value={v.queue.length + desk.length} /></p>
+                        <p className="text-[12.5px] mt-0.5 mb-3" style={{ color: '#DCE8D2' }}>{desk.length ? `${v.queue.length} admissions · ${desk.length} from the desk` : 'payments to check before admission'}</p>
                         <button type="button" className="jb-act mt-auto self-start" style={{ background: '#FFFFFF', color: '#1D2A22' }}
-                            disabled={!v.queue.length} onClick={() => { setTab('VERIFY'); setSel(v.queue[0]); }}>
-                            {v.queue.length ? 'Start checking →' : 'All clear 🎉'}
+                            disabled={!v.queue.length && !desk.length} onClick={() => { if (v.queue.length) { setTab('VERIFY'); setSel(v.queue[0]); } else setTab('DESK'); }}>
+                            {v.queue.length || desk.length ? 'Start checking →' : 'All clear 🎉'}
                         </button>
                     </div>
                 </div>
@@ -232,10 +285,12 @@ const AccountsHome = ({ onFullTools }) => {
                 <div className="jb-grid21">
                     <Card title="Check and clear" sub="Roll number is given only after you verify the payment" delay={120}
                         right={<Seg size="sm" label="Queues" value={tab} onChange={setTab} pillBg="var(--panel)" className="!shadow-none !bg-[var(--cream2)]"
-                            options={[{ value: 'VERIFY', label: `To verify ${v.queue.length}` }, { value: 'CHEQUES', label: `Cheques ${v.cheques.length}` }, { value: 'REFUNDS', label: `Refunds ${v.refunds.length}` }]} />}>
+                            options={[{ value: 'VERIFY', label: `To verify ${v.queue.length}` }, { value: 'DESK', label: `From desk ${desk.length}` }, { value: 'CHEQUES', label: `Cheques ${v.cheques.length}` }, { value: 'REFUNDS', label: `Refunds ${v.refunds.length}` }]} />}>
                         <ul className="flex flex-col gap-1 min-h-[300px]" key={tab}>
-                            {rows.length === 0 && <Empty>All clear here. Nice work.</Empty>}
-                            {rows.slice(0, 12).map((r, i) => {
+                            {tab === 'DESK' && desk.length === 0 && <Empty>Nothing from the front desk right now.</Empty>}
+                            {tab === 'DESK' && desk.map((i, n) => <DeskRow key={i.id} i={i} admission={admById.get(i.admissionId)} userProfile={userProfile} now={now} delay={n * 40} />)}
+                            {tab !== 'DESK' && rows.length === 0 && <Empty>All clear here. Nice work.</Empty>}
+                            {tab !== 'DESK' && rows.slice(0, 12).map((r, i) => {
                                 const a = r.a || r;
                                 const p = r.p || paymentsOf(a).slice(-1)[0];
                                 const m = modeOf(p?.mode);

@@ -132,7 +132,7 @@ export const logCall = async (lead, c, user) => {
         nextFollowUp: c.nextFollowUp || null, lastNote: call.note,
         activity: arrayUnion({ type: 'CALL', role: 'Telecaller', callId: ref.id, result: c.result, stage: c.stage, note: call.note, talkSeconds: call.talkSeconds, at: startedAt, by: call.by }),
     };
-    const leadEntry = { type: 'CALL', result: `${STAGE[c.stage]?.label || c.stage}`, note: call.note, date: startedAt, by: call.by, byId: call.byUid || 'unknown', role: 'Telecaller', ...(call.talkSeconds ? { talkSeconds: call.talkSeconds } : {}) };
+    const leadEntry = { type: 'CALL', callId: ref.id, result: `${STAGE[c.stage]?.label || c.stage}`, note: call.note, date: startedAt, by: call.by, byId: call.byUid || 'unknown', role: 'Telecaller', ...(call.talkSeconds ? { talkSeconds: call.talkSeconds } : {}) };
     const earlier = fromTeleActivity(lead.activity || [], (s) => STAGE[s]?.label || s);
     // Counsellor picked by the telecaller, who meets the parents on the visit.
     const cn = c.counsellor && c.counsellor.uid ? c.counsellor : null;

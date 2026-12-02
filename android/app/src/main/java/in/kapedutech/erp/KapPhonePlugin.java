@@ -7,6 +7,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.CallLog;
+import android.provider.MediaStore;
+import android.content.ContentUris;
 import android.util.Base64;
 
 import com.getcapacitor.JSArray;
@@ -22,6 +24,8 @@ import com.getcapacitor.annotation.PermissionCallback;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 
 /**
  * Telecalling from the ERP app on the telecaller's own SIM.
@@ -49,8 +53,14 @@ public class KapPhonePlugin extends Plugin {
         "Recordings/Call", "Recordings/Call recordings", "Recordings", "Call", "CallRecordings",
         "MIUI/sound_recorder/call_rec", "Music/Recordings/Call Recordings", "Record/Call",
         "Sounds/CallRecord", "PhoneRecord", "Android/media/com.google.android.dialer/CallRecordings",
-        "Download/Call Recordings"
+        "Download/Call Recordings", "Recordings/Call Recordings", "Music/Call Recordings", "Recorder/call",
+        "Sounds/CallRecordings", "Call recordings", "Record/PhoneRecord", "VoiceRecorder/Call", "Recordings/Sound records"
     };
+
+    private static boolean isAudioName(String n) {
+        return n.endsWith(".m4a") || n.endsWith(".mp3") || n.endsWith(".amr") || n.endsWith(".aac") || n.endsWith(".wav")
+            || n.endsWith(".ogg") || n.endsWith(".3gp") || n.endsWith(".opus") || n.endsWith(".awb");
+    }
 
     private String audioAlias() {
         return Build.VERSION.SDK_INT >= 33 ? "audio" : "storage";
@@ -146,7 +156,7 @@ public class KapPhonePlugin extends Plugin {
             for (File f : files) {
                 if (!f.isFile() || f.lastModified() < since - 30000) continue;
                 String n = f.getName().toLowerCase();
-                if (!(n.endsWith(".m4a") || n.endsWith(".mp3") || n.endsWith(".amr") || n.endsWith(".aac") || n.endsWith(".wav") || n.endsWith(".ogg") || n.endsWith(".3gp") || n.endsWith(".opus"))) continue;
+                if (!isAudioName(n)) continue;
                 boolean nameHasNumber = want.length() == 10 && n.replaceAll("[^0-9]", "").contains(want);
                 if (best == null || nameHasNumber || f.lastModified() > best.lastModified()) best = f;
                 if (nameHasNumber) break;
@@ -154,6 +164,16 @@ public class KapPhonePlugin extends Plugin {
         }
         JSObject r = new JSObject();
         r.put("looked", looked);
+        // Android 11+ often hides recorder folders from listFiles(); ask the
+        // media index instead for audio added since the call started.
+        if (best == null) {
+            try {
+                JSObject m = fromMediaStore(since, want);
+                if (m != null) { m.put("looked", looked); call.resolve(m); return; }
+            } catch (Exception e) {
+                r.put("mediaError", e.getMessage());
+            }
+        }
         if (best == null) {
             r.put("found", false);
         } else {
@@ -165,8 +185,64 @@ public class KapPhonePlugin extends Plugin {
         call.resolve(r);
     }
 
+    /** Newest audio in the media index since `since`, preferring call-recorder folders and names with the number. */
+    private JSObject fromMediaStore(long since, String want) {
+        Uri coll = Build.VERSION.SDK_INT >= 29 ? MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) : MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+        String pathCol = Build.VERSION.SDK_INT >= 29 ? MediaStore.MediaColumns.RELATIVE_PATH : MediaStore.MediaColumns.DATA;
+        String[] cols = { MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_ADDED, pathCol };
+        long afterSec = Math.max(0, (since - 30000) / 1000);
+        JSObject best = null;
+        int bestScore = -1;
+        try (Cursor c = getContext().getContentResolver().query(coll, cols,
+                MediaStore.MediaColumns.DATE_ADDED + " >= ?", new String[] { String.valueOf(afterSec) },
+                MediaStore.MediaColumns.DATE_ADDED + " DESC")) {
+            if (c == null) return null;
+            while (c.moveToNext()) {
+                long id = c.getLong(0);
+                String name = c.getString(1) == null ? "" : c.getString(1);
+                String where = c.getString(4) == null ? "" : c.getString(4).toLowerCase();
+                String lower = name.toLowerCase();
+                int score = 0;
+                if (where.contains("call") || lower.contains("call")) score += 2;
+                if (where.contains("record")) score += 1;
+                if (want.length() == 10 && lower.replaceAll("[^0-9]", "").contains(want)) score += 4;
+                if (score == 0) continue; // not a call recording (music, voice notes)
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = new JSObject();
+                    best.put("found", true);
+                    best.put("uri", ContentUris.withAppendedId(coll, id).toString());
+                    best.put("name", name);
+                    best.put("size", c.getLong(2));
+                    best.put("from", "media");
+                }
+            }
+        }
+        return best;
+    }
+
     @PluginMethod
     public void readFile(PluginCall call) {
+        String uri = call.getString("uri", "");
+        if (uri != null && !uri.isEmpty()) {
+            try (InputStream in = getContext().getContentResolver().openInputStream(Uri.parse(uri))) {
+                if (in == null) { call.reject("Could not open the recording"); return; }
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] chunk = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(chunk)) > 0) {
+                    out.write(chunk, 0, n);
+                    if (out.size() > MAX_UPLOAD) { call.reject("Recording is too large"); return; }
+                }
+                JSObject r = new JSObject();
+                r.put("base64", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+                r.put("name", call.getString("name", "recording.m4a"));
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject("Could not read: " + e.getMessage());
+            }
+            return;
+        }
         String path = call.getString("path", "");
         File f = new File(path == null ? "" : path);
         if (!f.isFile()) { call.reject("File not found"); return; }

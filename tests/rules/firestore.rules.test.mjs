@@ -175,6 +175,22 @@ await t('manager reads centre calls', getDocs(query(collection(mgr, 'calls'), wh
 await t('recovery cannot log calls on tele leads', addDoc(collection(rec, 'calls'), { byUid: 'rec1', centerId: 'UN_COLLEGE' }), false);
 await t('manager creates an upload record', addDoc(collection(mgr, 'lead_uploads'), { centerId: 'UN_COLLEGE', fileName: 'a.csv' }), true);
 await t('telecaller cannot see uploads', getDocs(query(collection(tc1, 'lead_uploads'), where('centerId', '==', 'UN_COLLEGE'))), false);
+// Front desk "Take payment": a PENDING note for Accounts, settled only by Accounts/Director
+const intake = (by, extra = {}) => ({ status: 'PENDING', takenById: by, admissionId: 'a1', amount: 5000, mode: 'Cash', ...extra });
+await t('staff files a pending payment for own centre', setDoc(doc(staff, 'payment_intakes', 'pi1'), intake('staff1')), true);
+await t('staff cannot file an already-verified payment', setDoc(doc(staff, 'payment_intakes', 'pi2'), intake('staff1', { status: 'VERIFIED' })), false);
+await t('staff cannot file in someone else\'s name', setDoc(doc(staff, 'payment_intakes', 'pi3'), intake('staff2')), false);
+await t('staff cannot file a zero amount', setDoc(doc(staff, 'payment_intakes', 'pi4'), intake('staff1', { amount: 0 })), false);
+await t('staff cannot file for another centre\'s student', setDoc(doc(staff, 'payment_intakes', 'pi5'), intake('staff1', { admissionId: 'a2' })), false);
+await t('recovery cannot take payments', setDoc(doc(rec, 'payment_intakes', 'pi6'), intake('rec1')), false);
+await t('staff reads own intake', getDoc(doc(staff, 'payment_intakes', 'pi1')), true);
+await t('other staff cannot read the intake', getDoc(doc(staff2, 'payment_intakes', 'pi1')), false);
+await t('staff cannot verify own intake', updateDoc(doc(staff, 'payment_intakes', 'pi1'), { status: 'VERIFIED' }), false);
+await t('manager cannot verify an intake', updateDoc(doc(mgr, 'payment_intakes', 'pi1'), { status: 'VERIFIED' }), false);
+await t('accountant cannot change the amount', updateDoc(doc(acc, 'payment_intakes', 'pi1'), { status: 'VERIFIED', amount: 1 }), false);
+await t('accountant verifies the intake', updateDoc(doc(acc, 'payment_intakes', 'pi1'), { status: 'VERIFIED', settledById: 'acc1', paymentId: 'p1' }), true);
+await t('a settled intake cannot be reopened', updateDoc(doc(acc, 'payment_intakes', 'pi1'), { status: 'REJECTED' }), false);
+await t('nobody deletes an intake', deleteDoc(doc(dir, 'payment_intakes', 'pi1')), false);
 console.log(r.join('\n'));
 if (r.some((l) => l.startsWith('FAIL'))) process.exitCode = 1;
 await env.cleanup();

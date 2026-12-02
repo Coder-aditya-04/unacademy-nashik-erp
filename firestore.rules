@@ -343,6 +343,28 @@ service cloud.firestore {
                     && getAfter(/databases/$(database)/documents/admissions/$(resource.data.admissionId)).data.get('rollNumber', null) != roll;
     }
 
+    // G2. PAYMENT INTAKES: money a front desk (or counsellor) took at the
+    // counter. It is only a note for Accounts: the admission's totalPaid
+    // changes when Accounts verifies it (recordPayment.js). Staff file it
+    // PENDING in their own name; Director or Accountant settle it.
+    match /payment_intakes/{id} {
+      allow read: if isDirector() || isAccountant() || isManager()
+                  || (isVerified() && resource.data.get('takenById', '') == request.auth.uid);
+      allow create: if isSalesStaff()
+                    && request.resource.data.get('status', '') == 'PENDING'
+                    && request.resource.data.get('takenById', '') == request.auth.uid
+                    && request.resource.data.get('amount', 0) is number
+                    && request.resource.data.amount > 0
+                    && request.resource.data.get('admissionId', '') is string
+                    && exists(/databases/$(database)/documents/admissions/$(request.resource.data.admissionId))
+                    && canAccessCenter(get(/databases/$(database)/documents/admissions/$(request.resource.data.admissionId)).data.get('centerId', ''));
+      allow update: if (isDirector() || isAccountant())
+                    && resource.data.get('status', '') == 'PENDING'
+                    && request.resource.data.get('status', '') in ['VERIFIED', 'REJECTED']
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'settledById', 'settledByName', 'settledAt', 'paymentId', 'reason']);
+      allow delete: if false;
+    }
+
     // H. AUDIT LOGS
     match /bde_audit_logs/{logId} {
       allow read: if isDirector() || isManager();

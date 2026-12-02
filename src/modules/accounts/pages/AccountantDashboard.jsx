@@ -683,7 +683,7 @@ const AccountantDashboard = ({ userProfile }) => {
 
 
     // Board L2: the new Accounts overview first; the older ledger tools stay one click away.
-    if (!fullTools) return <AccountsHome onFullTools={() => setFullTools(true)} />;
+    if (!fullTools) return <AccountsHome userProfile={userProfile} onFullTools={() => setFullTools(true)} />;
     const accSel = 'jb-input !w-auto !py-2 !rounded-full text-[13px] font-semibold';
     const mismatches = allData.filter(student => (centerFilter === 'ALL' || student.centerId === centerFilter)).map(s => {
         const sumPayments = (Array.isArray(s.payments) ? s.payments : []).reduce((sum, p) => sum + Number(p.amount || 0), 0);

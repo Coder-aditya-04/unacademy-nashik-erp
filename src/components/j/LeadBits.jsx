@@ -2,6 +2,26 @@
 // Hot / Warm / Cold + stars rating.
 import { useState } from 'react';
 import { TEMPS, TEMP } from '../../utils/timeline';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../../firebase';
+import { RecordingPlayer } from './CallRecording';
+
+// Recording of a telecaller call on the timeline: looks up the call first.
+const TimelineRecording = ({ callId }) => {
+    const [state, setState] = useState({ s: 'idle' });
+    if (state.s === 'path') return <div className="mt-1.5"><RecordingPlayer path={state.path} compact /></div>;
+    const look = async () => {
+        setState({ s: 'loading' });
+        try {
+            const c = await getDoc(doc(db, 'calls', callId));
+            const path = c.exists() ? c.data().recordingPath : null;
+            setState(path ? { s: 'path', path } : { s: 'none' });
+        } catch (e) { console.error(e); setState({ s: 'denied' }); }
+    };
+    if (state.s === 'none') return <p className="text-[11.5px] mt-1" style={{ color: 'var(--muted)' }}>🎙️ No recording for this call</p>;
+    if (state.s === 'denied') return <p className="text-[11.5px] mt-1" style={{ color: 'var(--muted)' }}>🎙️ Only the Manager, Director or the caller can listen</p>;
+    return <button type="button" onClick={look} className="jb-act jb-act-soft mt-1.5 !py-1 !px-2.5 text-[12px]">{state.s === 'loading' ? 'Looking…' : '🎙️ Recording'}</button>;
+};
 
 const FILTERS = [['all', 'All'], ['call', '📞 Calls'], ['change', '✏️ Changes'], ['rating', '⭐ Rating'], ['fee', '💰 Fees']];
 const when = (ms) => new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -32,6 +52,7 @@ export const FullTimeline = ({ events = [], max = 60 }) => {
                             {(e.by || e.role) && <span className="jb-tag jb-tag-soft" style={{ fontSize: 11, padding: '1px 8px' }}>{[e.by, roleLabel(e.role)].filter(Boolean).join(' · ')}</span>}
                         </div>
                         {e.detail && <p className="text-[13px] mt-0.5" style={{ color: 'var(--ink)' }}>{e.detail}</p>}
+                        {e.callId && <TimelineRecording callId={e.callId} />}
                         <p className="text-[11.5px] mt-0.5" style={{ color: 'var(--muted)' }}>{when(e.ms)}</p>
                     </li>
                 ))}

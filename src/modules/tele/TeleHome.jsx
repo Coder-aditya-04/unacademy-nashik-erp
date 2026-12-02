@@ -3,6 +3,7 @@
 // already uses (import with history, allocation, call report).
 import React, { useEffect, useMemo, useState } from 'react';
 import { Seg, Card, Empty, Tile, Count, Avatar } from '../../components/j';
+import { RecordingPlayer } from '../../components/j/CallRecording';
 import { useToast } from '../../components/j/context';
 import { CENTRES, CENTRE_NAME, dateLabel, timeLabel, ago } from '../j/data';
 import { toMs, dayStart } from '../../components/j/util';
@@ -251,12 +252,17 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
 };
 
 /* ---------------- Calls today ---------------- */
+const DAYS = [{ value: 'TODAY', label: 'Today' }, { value: 'YESTERDAY', label: 'Yesterday' }, { value: 'WEEK', label: 'Last 7 days' }];
 const CallsToday = ({ centre, people }) => {
     const [calls, setCalls] = useState(null);
-    const [since] = useState(() => dayStart(Date.now()));
-    useEffect(() => subscribeCalls(centre, since, setCalls), [centre, since]);
+    const [range, setRange] = useState('TODAY');
+    const [who, setWho] = useState('');
+    const [recOnly, setRecOnly] = useState(false);
+    const since = useMemo(() => dayStart(Date.now()) - ({ TODAY: 0, YESTERDAY: 1, WEEK: 6 }[range]) * 864e5, [range]);
+    const until = range === 'YESTERDAY' ? dayStart(Date.now()) : Infinity;
+    useEffect(() => { setCalls(null); return subscribeCalls(centre, since, setCalls); }, [centre, since]);
     const v = useMemo(() => {
-        const list = (calls || []).slice().sort((a, b) => (toMs(b.startedAt) || 0) - (toMs(a.startedAt) || 0));
+        const list = (calls || []).filter(c => (toMs(c.startedAt) || 0) < until).slice().sort((a, b) => (toMs(b.startedAt) || 0) - (toMs(a.startedAt) || 0));
         const by = {};
         people.forEach(p => { by[p.uid] = { name: p.name, n: 0, conn: 0, talk: 0, warm: 0, first: null, last: null }; });
         list.forEach(c => {
@@ -266,8 +272,9 @@ const CallsToday = ({ centre, people }) => {
             r.first = r.first == null ? ms : Math.min(r.first, ms); r.last = r.last == null ? ms : Math.max(r.last, ms);
         });
         const hours = Array.from({ length: 13 }, (_, i) => ({ h: 8 + i, n: list.filter(c => new Date(toMs(c.startedAt)).getHours() === 8 + i).length }));
-        return { list, rows: Object.entries(by).sort((a, b) => b[1].n - a[1].n), hours, n: list.length, conn: list.filter(c => c.result === 'CONNECTED').length, talk: list.reduce((s, c) => s + (c.talkSeconds || 0), 0), warm: list.filter(c => STAGE[c.stage]?.promote).length };
-    }, [calls, people]);
+        const shown = list.filter(c => (!who || c.byUid === who) && (!recOnly || c.recordingPath));
+        return { list, shown, recs: list.filter(c => c.recordingPath).length, rows: Object.entries(by).sort((a, b) => b[1].n - a[1].n), hours, n: list.length, conn: list.filter(c => c.result === 'CONNECTED').length, talk: list.reduce((s, c) => s + (c.talkSeconds || 0), 0), warm: list.filter(c => STAGE[c.stage]?.promote).length };
+    }, [calls, people, until, who, recOnly]);
     if (calls === null) return <div className="jb-sk h-[360px] rounded-3xl" />;
     const peak = Math.max(1, ...v.hours.map(h => h.n));
     return (
@@ -275,7 +282,7 @@ const CallsToday = ({ centre, people }) => {
             <div className="jb-grid4">
                 <Tile tone="blue" emoji="📞" title="Calls today" value={<Count value={v.n} />} sub="All telecallers" />
                 <Tile tone="sage" emoji="✅" title="Connected" value={<Count value={v.conn} />} sub={v.n ? `${Math.round((v.conn / v.n) * 100)}% of calls` : 'No calls yet'} delay={60} />
-                <Tile tone="butter" emoji="⏱️" title="Talk time" value={mins(v.talk)} sub="Estimated until the app reads the call log" delay={120} />
+                <Tile tone="butter" emoji="⏱️" title="Talk time" value={mins(v.talk)} sub={`🎙️ ${v.recs} call${v.recs === 1 ? '' : 's'} recorded`} delay={120} />
                 <Tile tone="coral" emoji="🔥" title="Sent to Admissions" value={<Count value={v.warm} />} sub="Interested or visit booked" delay={180} />
             </div>
             <div className="jb-grid21">
@@ -304,17 +311,26 @@ const CallsToday = ({ centre, people }) => {
                     </div>
                 </Card>
             </div>
-            <Card title="Latest calls">
-                {v.list.length === 0 ? <Empty emoji="☕">No calls yet today.</Empty> : (
+            <Card title="Calls and recordings" sub="Press ▶ to listen to any recorded call"
+                right={<div className="flex flex-wrap items-center gap-2">
+                    <Seg size="sm" label="Days" value={range} onChange={setRange} options={DAYS} />
+                    <select value={who} onChange={e => setWho(e.target.value)} className="jb-act jb-act-line" aria-label="Telecaller">
+                        <option value="">All telecallers</option>
+                        {people.map(p => <option key={p.uid} value={p.uid}>{p.name}</option>)}
+                    </select>
+                    <button type="button" aria-pressed={recOnly} onClick={() => setRecOnly(x => !x)} className={`jb-act ${recOnly ? 'jb-act-ink' : 'jb-act-line'}`}>🎙️ Recorded only</button>
+                </div>}>
+                {v.shown.length === 0 ? <Empty emoji="☕">{recOnly ? 'No recorded calls here yet.' : 'No calls for this choice.'}</Empty> : (
                     <div className="space-y-1.5">
-                        {v.list.slice(0, 40).map(c => (
+                        {v.shown.slice(0, 80).map(c => (
                             <div key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2" style={{ background: 'var(--cream)' }}>
-                                <span className="text-[12px] tabular-nums w-16" style={{ color: 'var(--muted)' }}>{timeLabel(toMs(c.startedAt))}</span>
+                                <span className="text-[12px] tabular-nums min-w-16" style={{ color: 'var(--muted)' }}>{range === 'TODAY' ? '' : `${dateLabel(toMs(c.startedAt))} `}{timeLabel(toMs(c.startedAt))}</span>
                                 <b className="text-[13px]">{c.studentName}</b>
                                 <span className="text-[12px]">{RESULT[c.result]?.e} {RESULT[c.result]?.label}</span>
                                 <span className="jb-tag jb-tag-soft">{STAGE[c.stage]?.label}</span>
                                 {c.note && <span className="text-[12px] truncate max-w-[340px]" style={{ color: 'var(--sub)' }}>“{c.note}”</span>}
                                 <span className="ml-auto text-[12px]" style={{ color: 'var(--muted)' }}>{c.by} · {c.talkSeconds ? mins(c.talkSeconds) : '0m'}</span>
+                                {c.recordingPath ? <RecordingPlayer path={c.recordingPath} compact /> : c.result === 'CONNECTED' ? <span className="text-[11.5px] px-2 py-0.5 rounded-full" style={{ background: 'var(--cream2)', color: 'var(--muted)' }}>🎙️ no recording</span> : null}
                             </div>
                         ))}
                     </div>
@@ -346,7 +362,7 @@ const TeleHome = ({ userProfile }) => {
                 <div className="flex flex-wrap gap-2">
                     {isDir && <Seg size="sm" label="Centre" options={CENTRES.filter(c => c.value !== 'ALL')} value={centre} onChange={setCentre} />}
                     <Seg size="sm" label="View" value={tab} onChange={setTab} pillBg="var(--ink)" onInk="var(--on-ink)"
-                        options={[{ value: 'UPLOAD', label: '📥 Upload' }, { value: 'ALLOCATE', label: '🎧 Allocate' }, { value: 'CALLS', label: '📞 Calls today' }]} />
+                        options={[{ value: 'UPLOAD', label: '📥 Upload' }, { value: 'ALLOCATE', label: '🎧 Allocate' }, { value: 'CALLS', label: '📞 Calls & recordings' }]} />
                 </div>
             </div>
 

@@ -157,6 +157,8 @@ const TabBar = ({ role }) => {
     );
 };
 
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+
 const FOLD_KEY = 'kap-side-fold';
 const readFold = () => { try { return localStorage.getItem(FOLD_KEY) === '1'; } catch { return false; } };
 
@@ -204,7 +206,61 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                 </div>
             )}
 
-            <header className="sticky top-0 z-30" style={{ background: 'color-mix(in srgb, var(--cream) 82%, transparent)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' }}>
+            {/* Phone and app: green header (app-look.css) in place of the top bar. */}
+            <div className="app-hero lg:hidden">
+                <div className="app-hero-in flex items-center gap-2.5">
+                    <button type="button" className="app-hero-btn" onClick={() => setDrawer(true)} aria-label="Open menu"><Menu className="w-5 h-5" /></button>
+                    <Link to="/staff/profile" className="app-hero-avatar" aria-label="Account settings">{initials(userProfile?.name)}</Link>
+                    <div className="flex-1 min-w-0 leading-tight">
+                        <p className="text-[16px] font-extrabold truncate">{greeting()}, {String(userProfile?.name || 'there').split(' ')[0]} 👋</p>
+                        {isDirector ? (
+                            <label className="inline-flex items-center gap-1 text-[12.5px] font-semibold mt-0.5" style={{ color: '#E6F4DC' }}>
+                                <span aria-hidden="true">📍</span><span className="sr-only">Centre</span>
+                                <select value={currentCenter.id} onChange={(e) => setCurrentCenter(CENTERS[e.target.value])} className="!bg-transparent pr-1 outline-none font-semibold" style={{ color: '#fff' }}>
+                                    <option value="UN_COLLEGE">College Road</option>
+                                    <option value="UN_NASHIK_RD">Nashik Road</option>
+                                    <option value="PRAYAS">Prayaas</option>
+                                </select>
+                            </label>
+                        ) : (
+                            <p className="text-[12.5px] font-semibold truncate mt-0.5" style={{ color: '#E6F4DC' }}>📍 {currentCenter?.brand === 'PRAYAS' ? 'Prayaas' : (currentCenter?.id === 'UN_NASHIK_RD' ? 'Nashik Road' : 'College Road')} · {ROLE_LABEL[role] || role}</p>
+                        )}
+                    </div>
+                    <Link to="/staff/my-day" className="app-hero-btn relative" aria-label="My day" aria-current={pathname.startsWith('/staff/my-day') ? 'page' : undefined}>
+                        <span aria-hidden="true" className="text-[18px]">🔔</span><span className="app-hero-dot" aria-hidden="true" />
+                    </Link>
+                    <button type="button" onClick={handleLogout} className="app-hero-btn" aria-label="Log out"><LogOut className="w-[18px] h-[18px]" /></button>
+                </div>
+                <div className="app-hero-in app-search mt-3.5" style={{ animationDelay: '80ms' }}>
+                    <GlobalSearch role={role} centerId={userProfile?.centerId} className="w-full" />
+                </div>
+                <div className="app-hero-in flex items-center gap-2 mt-2.5" style={{ animationDelay: '140ms' }}>
+                    <p className="flex-1 min-w-0 text-[13px] font-bold truncate">{titleFor(pathname)}</p>
+                    <AcademicYearPicker />
+                    <ThemeSwitch />
+                </div>
+            </div>
+
+            {/* Phone: every place for this role as round chips (the reel's "Categories" row). */}
+            <nav aria-label="Go to" className="app-cats lg:hidden">
+                <div className="flex items-center justify-between px-4 mb-2">
+                    <p className="app-cats-title">Go to</p>
+                    <button type="button" onClick={() => setDrawer(true)} className="text-[13px] font-bold" style={{ color: 'var(--leaf, var(--ok))' }}>See all</button>
+                </div>
+                <div className="app-cats-row">
+                    {groups.flatMap(g => g.items).map((it, i) => {
+                        const on = pathname === it.to || pathname.startsWith(it.to + '/');
+                        return (
+                            <NavLink key={it.to} to={it.to} aria-current={on ? 'page' : undefined} className="app-cat" style={{ animationDelay: `${i * 35}ms` }}>
+                                <span aria-hidden="true" className="app-cat-ring">{it.emoji}</span>
+                                <span className="app-cat-label">{it.label}</span>
+                            </NavLink>
+                        );
+                    })}
+                </div>
+            </nav>
+
+            <header className="app-top-desk sticky top-0 z-30" style={{ background: 'color-mix(in srgb, var(--cream) 82%, transparent)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' }}>
                 <div className="min-h-[68px] px-4 sm:px-6 py-3 flex items-center gap-2.5 max-w-[1320px] mx-auto">
                     <button type="button" className="lg:hidden w-10 h-10 rounded-full flex items-center justify-center" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }} onClick={() => setDrawer(true)} aria-label="Open menu">
                         <Menu className="w-5 h-5" />

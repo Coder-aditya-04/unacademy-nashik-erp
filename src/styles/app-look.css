@@ -1,0 +1,91 @@
+/* ------------------------------------------------------------------
+   App look (2 Dec 2026): the ERP's inner screens on phones and in the
+   Android app, in the style of the green food-delivery reel Aditya chose
+   (instagram.com/reel/DeWc3DqvcFA): leaf-green header with greeting and
+   bell, mint page, white rounded cards, section titles with a green bar,
+   green pill buttons, circle badges, white bottom tab bar.
+   Phone and tablet widths only (desktop keeps board J), light theme only.
+   The public home page and login are not inside .kap, so they don't change.
+   ------------------------------------------------------------------ */
+@media (max-width: 1023px) {
+  .kap:not([data-theme="dark"]) {
+    --cream: #F3F8EE; --cream2: #E8F1DF; --line: #E1EBD6; --track: #E3ECDA;
+    --sage: #E6F1DC; --sage2: #CFE5BD;
+    --t-sage: #DDF0CF; --t-butter: #FFF0C2; --t-coral: #FFE1D4; --t-blue: #DCEBFA; --t-lilac: #ECE6F8;
+    --ok: #3B8526; --okbg: #E4F3DA; --pine: #2E6B1F;
+    --leaf: #4C9A2A; --leaf-dark: #2E6B1F; --leaf-soft: #EAF5E2;
+    --sk1: #E6EFDD; --sk2: #F1F7EB;
+    --card-sh: 0 1px 0 rgba(30,60,20,.03), 0 8px 24px rgba(30,60,20,.07);
+    --sh: var(--card-sh);
+    background: var(--cream);
+  }
+
+  /* Green header with greeting, centre and bell (StaffShell AppHero). */
+  .kap .app-hero { display: block; position: relative; z-index: 30; margin: 0 0 4px; padding: 14px 16px 18px;
+    color: #fff; border-radius: 0 0 28px 28px;
+    background: linear-gradient(135deg, #5DAE35 0%, #3E8A22 55%, #2E6B1F 100%);
+    box-shadow: 0 10px 28px rgba(46,107,31,.22); }
+  .kap[data-theme="dark"] .app-hero { background: linear-gradient(135deg, #2C4A22, #1C3215); }
+  .kap .app-hero-btn { width: 40px; height: 40px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(255,255,255,.18); color: #fff; flex-shrink: 0; transition: transform .2s cubic-bezier(.22,1,.36,1), background .2s ease; }
+  .kap .app-hero-btn:active { transform: scale(.92); background: rgba(255,255,255,.28); }
+  .kap .app-hero-avatar { width: 40px; height: 40px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+    background: #fff; color: #2E6B1F; font-weight: 800; font-size: 14px; flex-shrink: 0; box-shadow: 0 0 0 2px rgba(255,255,255,.5); }
+  .kap .app-hero select, .kap .app-hero .app-hero-chip { background: rgba(255,255,255,.18); color: #fff; border: 0; border-radius: 999px; }
+  .kap .app-hero select option { color: #1D2A22; }
+  .kap .app-hero .app-search label { background: #fff !important; box-shadow: 0 6px 18px rgba(20,50,10,.18) !important; height: 46px; }
+  .kap .app-hero-dot { position: absolute; top: 8px; right: 9px; width: 8px; height: 8px; border-radius: 999px; background: #FFC93C; box-shadow: 0 0 0 2px #3E8A22; }
+  .kap .app-hero-in { animation: appHeroIn .5s cubic-bezier(.22,1,.36,1) both; }
+  @keyframes appHeroIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+
+  /* Cards: white, rounder; section titles get the short green bar. */
+  .kap:not([data-theme="dark"]) .jb-card { border-radius: 22px; }
+  .kap .jb-card h2.jb-h { display: flex; align-items: center; gap: 8px; }
+  .kap .jb-card h2.jb-h::before { content: ''; width: 4px; height: 18px; border-radius: 4px; background: var(--leaf, var(--ok)); flex-shrink: 0; }
+
+  /* Green pill buttons and switches. */
+  .kap:not([data-theme="dark"]) .jb-act-ink { background: var(--leaf); color: #fff; box-shadow: 0 6px 14px rgba(76,154,42,.25); }
+  .kap:not([data-theme="dark"]) .jb-seg-pill[style*="var(--ink)"] { background: var(--leaf) !important; }
+  .kap:not([data-theme="dark"]) .jb-seg { background: #fff; box-shadow: 0 0 0 1px var(--line); }
+  .kap:not([data-theme="dark"]) :is(input, select, textarea):focus-visible { outline: 2px solid var(--leaf); outline-offset: 1px; }
+
+  /* KPI tiles: emoji sits in a white circle, like the reel's category chips. */
+  .kap .jb-grid4 > * > div:first-child > span[aria-hidden="true"] { width: 34px; height: 34px; border-radius: 999px; display: inline-flex;
+    align-items: center; justify-content: center; background: rgba(255,255,255,.85); font-size: 17px; flex-shrink: 0; }
+  .kap[data-theme="dark"] .jb-grid4 > * > div:first-child > span[aria-hidden="true"] { background: rgba(255,255,255,.08); }
+
+  /* Bottom tab bar: white, edge to edge, green active item with a small bar. */
+  .kap .jb-tabbar { left: 0; right: 0; bottom: 0; border-radius: 24px 24px 0 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    box-shadow: 0 -6px 24px rgba(30,60,20,.10); }
+  .kap:not([data-theme="dark"]) .jb-tabbar a[aria-current="page"] { color: var(--leaf); }
+  .kap .jb-tabbar a[aria-current="page"] > span { transform: translateY(-1px) scale(1.12); }
+  .kap .jb-tabbar a > span { transition: transform .35s cubic-bezier(.22,1,.36,1); }
+  .kap .jb-tabbar .jb-mark { top: auto; bottom: 2px; height: 4px; background: transparent; }
+  .kap .jb-tabbar .jb-mark::after { content: ''; position: absolute; left: 50%; top: 0; width: 22px; height: 4px; margin-left: -11px; border-radius: 4px; background: var(--leaf, var(--ok)); }
+
+  /* The desktop top bar is replaced by the green header on phones. */
+  .kap .app-top-desk { display: none; }
+  .kap main { padding-top: 14px !important; }
+}
+@media (min-width: 1024px) { .kap .app-hero { display: none; } }
+@media (prefers-reduced-motion: reduce) { .kap .app-hero-in { animation: none; } }
+
+/* "Go to" row of round chips under the green header (phones). */
+.app-cats { display: none; }
+@media (max-width: 1023px) {
+  .kap .app-cats { display: block; position: relative; z-index: 2; margin-top: 16px; }
+  .kap .app-cats-title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; color: var(--ink); }
+  .kap .app-cats-title::before { content: ''; width: 4px; height: 18px; border-radius: 4px; background: var(--leaf, var(--ok)); }
+  .kap .app-cats-row { display: flex; gap: 14px; overflow-x: auto; padding: 4px 16px 6px; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .kap .app-cats-row::-webkit-scrollbar { display: none; }
+  .kap .app-cat { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 66px; flex-shrink: 0; text-decoration: none;
+    scroll-snap-align: start; animation: appCatIn .45s cubic-bezier(.22,1,.36,1) both; }
+  .kap .app-cat-ring { width: 58px; height: 58px; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-size: 24px;
+    background: var(--panel); box-shadow: var(--card-sh); transition: box-shadow .3s ease, transform .25s cubic-bezier(.22,1,.36,1); }
+  .kap .app-cat:active .app-cat-ring { transform: scale(.92); }
+  .kap .app-cat[aria-current="page"] .app-cat-ring { box-shadow: 0 0 0 2.5px var(--leaf, var(--ok)), var(--card-sh); background: var(--leaf-soft, var(--okbg)); }
+  .kap .app-cat-label { font-size: 11.5px; font-weight: 700; color: var(--muted); text-align: center; line-height: 1.2; max-width: 66px; }
+  .kap .app-cat[aria-current="page"] .app-cat-label { color: var(--ink); }
+  @keyframes appCatIn { from { opacity: 0; transform: translateY(8px) scale(.9); } to { opacity: 1; transform: none; } }
+}
+@media (prefers-reduced-motion: reduce) { .kap .app-cat { animation: none; } }

@@ -261,7 +261,7 @@ const CallsToday = ({ centre, people }) => {
     const [recOnly, setRecOnly] = useState(false);
     const since = useMemo(() => dayStart(Date.now()) - ({ TODAY: 0, YESTERDAY: 1, WEEK: 6 }[range]) * 864e5, [range]);
     const until = range === 'YESTERDAY' ? dayStart(Date.now()) : Infinity;
-    useEffect(() => { setCalls(null); return subscribeCalls(centre, since, setCalls); }, [centre, since]);
+    useEffect(() => { setCalls(null); return subscribeCalls(centre, since, (list) => setCalls(list.filter(c => c.kind !== 'COUNSELLOR'))); }, [centre, since]);
     const v = useMemo(() => {
         const list = (calls || []).filter(c => (toMs(c.startedAt) || 0) < until).slice().sort((a, b) => (toMs(b.startedAt) || 0) - (toMs(a.startedAt) || 0));
         const by = {};

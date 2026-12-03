@@ -347,6 +347,39 @@ service cloud.firestore {
     // counter. It is only a note for Accounts: the admission's totalPaid
     // changes when Accounts verifies it (recordPayment.js). Staff file it
     // PENDING in their own name; Director or Accountant settle it.
+    // Daily talk time, calls and sessions per person (targets + leaderboard).
+    // Each person adds to their own day only; counters only go up, by at
+    // most 4 hours of talk per write. The team reads them for the leaderboard.
+    // The Manager adds a note after the review meeting.
+    match /perf_days/{id} {
+      allow read: if isVerified();
+      allow create: if isSalesStaff() && perfOwnDoc(id) && perfCounters(null);
+      allow update: if (isSalesStaff() && perfOwnDoc(id) && perfCounters(resource.data)
+                        && request.resource.data.get('managerNote', '') == resource.data.get('managerNote', ''))
+                    || (isLeadBoss(resource.data.get('centerId', ''))
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['managerNote', 'managerBy'])
+                        && shortString(request.resource.data.managerNote, 300));
+      allow delete: if isDirector();
+    }
+    function perfOwnDoc(id) {
+      let d = request.resource.data;
+      return d.uid == request.auth.uid && d.day is string && id == d.day + '_' + request.auth.uid
+        && d.keys().hasOnly(['uid', 'day', 'name', 'role', 'centerId', 'talkSeconds', 'calls', 'connected', 'warm', 'sessionsManual',
+                             'reason', 'reasonAt', 'managerNote', 'managerBy', 'updatedAt'])
+        && shortString(d.get('reason', ''), 300);
+    }
+    function perfCounters(old) {
+      let d = request.resource.data;
+      return perfStep(d.get('talkSeconds', 0), old == null ? 0 : old.get('talkSeconds', 0), 14400)
+        && perfStep(d.get('calls', 0), old == null ? 0 : old.get('calls', 0), 1)
+        && perfStep(d.get('connected', 0), old == null ? 0 : old.get('connected', 0), 1)
+        && perfStep(d.get('warm', 0), old == null ? 0 : old.get('warm', 0), 1)
+        && d.get('sessionsManual', 0) is int && d.get('sessionsManual', 0) >= 0 && d.get('sessionsManual', 0) <= 40;
+    }
+    function perfStep(v, was, most) {
+      return v is int && v >= was && v <= was + most;
+    }
+
     match /payment_intakes/{id} {
       allow read: if isDirector() || isAccountant() || isManager()
                   || (isVerified() && resource.data.get('takenById', '') == request.auth.uid);

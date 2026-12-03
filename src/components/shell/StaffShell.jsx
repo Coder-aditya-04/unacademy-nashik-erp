@@ -10,6 +10,8 @@ import KapLogo from '../KapLogo';
 import GlobalSearch from './GlobalSearch';
 import { readRecent, RECENT_EVENT } from '../../utils/recent';
 import { startPlanReminders } from '../../services/planReminders';
+import { setCallUser } from '../../services/callTracker';
+import AlertsBell from '../../modules/perf/AlertsBell';
 
 const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'U';
 
@@ -130,7 +132,7 @@ const TABS = {
     ACCOUNTANT: [['/staff/dashboard', '🏠', 'Home'], ['/staff/accounts', '🧾', 'Accounts'], ['/staff/recovery', '⏰', 'Dues'], ['/staff/take-admission', '➕', 'Admit']],
     COUNSELLOR: [['/staff/dashboard', '🏠', 'Home'], ['/staff/leads', '🎓', 'Leads'], ['/staff/calculator', '🧮', 'Quote'], ['/staff/my-admissions', '📁', 'Mine']],
     RECOVERY: [['/staff/dashboard', '📞', 'Calls']],
-    TELECALLER: [['/staff/tele/queue', '🎧', 'Queue'], ['/staff/my-day', '📅', 'My day']],
+    TELECALLER: [['/staff/tele/queue', '🎧', 'Queue'], ['/staff/leaderboard', '🏆', 'Ranks'], ['/staff/my-day', '📅', 'My day']],
     BDE: [['/staff/leads', '🎓', 'Leads'], ['/staff/calculator', '🧮', 'Quote']],
     FRONT_DESK: [['/staff/front-desk', '🛎️', 'Desk'], ['/staff/calculator', '🧮', 'Quote']],
 };
@@ -186,6 +188,8 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
     useEffect(() => { setDrawer(false); }, [pathname]);
     // Android app: ring the phone at each Plan my day task's time.
     useEffect(() => startPlanReminders(userProfile?.uid), [userProfile?.uid]);
+    // Android app: count a counsellor's calls from any Call button toward the talk-time target.
+    useEffect(() => { setCallUser(userProfile); }, [userProfile]);
 
     return (
         <div className={`kap min-h-screen ${fold ? 'lg:pl-[104px]' : 'lg:pl-64'} pb-24 lg:pb-0`} data-theme={theme} style={{ transition: 'padding-left .45s cubic-bezier(.65,0,.35,1), background-color .5s ease' }}>
@@ -226,9 +230,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                             <p className="text-[12.5px] font-semibold truncate mt-0.5" style={{ color: '#E6F4DC' }}>📍 {currentCenter?.brand === 'PRAYAS' ? 'Prayaas' : (currentCenter?.id === 'UN_NASHIK_RD' ? 'Nashik Road' : 'College Road')} · {ROLE_LABEL[role] || role}</p>
                         )}
                     </div>
-                    <Link to="/staff/my-day" className="app-hero-btn relative" aria-label="My day" aria-current={pathname.startsWith('/staff/my-day') ? 'page' : undefined}>
-                        <span aria-hidden="true" className="text-[18px]">🔔</span><span className="app-hero-dot" aria-hidden="true" />
-                    </Link>
+                    <AlertsBell userProfile={userProfile} hero />
                     <button type="button" onClick={handleLogout} className="app-hero-btn" aria-label="Log out"><LogOut className="w-[18px] h-[18px]" /></button>
                 </div>
                 <div className="app-hero-in app-search mt-3.5" style={{ animationDelay: '80ms' }}>
@@ -289,6 +291,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                     )}
                     <AcademicYearPicker className="hidden md:flex" />
                     <ThemeSwitch className="hidden sm:inline-flex" />
+                    <AlertsBell userProfile={userProfile} />
                     <Link to="/staff/my-day" aria-current={pathname.startsWith('/staff/my-day') ? 'page' : undefined} className="inline-flex items-center gap-2 px-3.5 h-[42px] rounded-full text-[13.5px] font-semibold" style={{ background: pathname.startsWith('/staff/my-day') ? 'var(--ink)' : 'var(--panel)', color: pathname.startsWith('/staff/my-day') ? 'var(--on-ink)' : 'var(--ink)', boxShadow: '0 0 0 1px var(--line)' }}>
                         <span aria-hidden="true">🗓️</span> <span className="hidden sm:inline">My day</span>
                     </Link>

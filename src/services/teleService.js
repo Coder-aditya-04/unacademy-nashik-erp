@@ -3,6 +3,7 @@
 // CRM. A lead moves into `leads` (the Admissions board) once it is Interested
 // or a centre visit is booked. Every call is one doc in `calls`.
 import { db } from '../firebase';
+import { bumpPerf } from './perfService';
 import {
     collection, doc, getDocs, query, where, writeBatch, addDoc, updateDoc, onSnapshot,
     serverTimestamp, Timestamp, increment, arrayUnion, limit, getCountFromServer,
@@ -127,6 +128,10 @@ export const logCall = async (lead, c, user) => {
         createdAt: serverTimestamp(),
     };
     const ref = await addDoc(collection(db, CALLS), call);
+    // Today's talk-time target and the leaderboard. Only talk time read from
+    // the phone's call log counts; a browser estimate is not real talk time.
+    bumpPerf(user, { talkSeconds: call.talkSource === 'calllog' ? call.talkSeconds : 0, connected: c.result === 'CONNECTED', warm: !!STAGE[c.stage]?.promote && !STAGE[lead.stage || 'NEW']?.promote, at: c.startedAt || Date.now() })
+        .catch(e => console.error('perf', e));
     const update = {
         stage: c.stage, lastResult: c.result, lastCallAt: startedAt, callCount: increment(1),
         nextFollowUp: c.nextFollowUp || null, lastNote: call.note,

@@ -8,6 +8,7 @@ import { monitorSession } from './services/sessionService'; // Import Session Mo
 // Pages
 import PublicHome from './pages/PublicHome';
 const CounsellorDashboard = lazy(() => import('./pages/CounsellorDashboard'));
+const Leaderboard = lazy(() => import('./modules/perf/Leaderboard'));
 const FrontDeskDashboard = lazy(() => import('./pages/FrontDeskDashboard'));
 const MainCalculator = lazy(() => import('./pages/MainCalculator'));
 const DirectorDashboard = lazy(() => import('./pages/DirectorDashboard'));
@@ -380,6 +381,12 @@ function App() {
         <Route path="/staff/tele/queue" element={
           <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
             {['TELECALLER', 'COUNSELLOR', 'MANAGER', 'DIRECTOR'].includes(normaliseRole(userProfile?.role)) ? <TeleQueue userProfile={userProfile} /> : <NoAccess />}
+          </StaffLayout>
+        } />
+
+        <Route path="/staff/leaderboard" element={
+          <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
+            {['TELECALLER', 'COUNSELLOR', 'MANAGER', 'DIRECTOR'].includes(normaliseRole(userProfile?.role)) ? <Leaderboard userProfile={userProfile} currentCenter={currentCenter} /> : <NoAccess />}
           </StaffLayout>
         } />
 

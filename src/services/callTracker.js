@@ -1,0 +1,48 @@
+// Counsellors (and managers) call parents from any Call button in the app.
+// In the Android app we note the call, and when the person comes back to the
+// app we read the real talk time from the phone's call log, save the call and
+// add it to today's talk-time target. Telecallers log calls in their queue,
+// so their calls are not tracked here. In a browser this does nothing.
+import { App } from '@capacitor/app';
+import { addDoc, collection, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { db } from '../firebase';
+import { inApp, talkTimeFromLog } from './phone';
+import { bumpPerf } from './perfService';
+
+export const CALL_LOGGED = 'kap-call-logged';
+let user = null;
+let pending = null;
+let listening = false;
+
+const finish = async () => {
+    const p = pending; pending = null;
+    if (!p || !user?.uid) return;
+    await new Promise(r => setTimeout(r, 1500)); // the call-log row lands a moment after the call ends
+    const log = await talkTimeFromLog(p.phone, p.at);
+    if (!log || log.type === 'NOT_FOUND') return;
+    const talkSeconds = Math.max(0, Math.round(log.talkSeconds || 0));
+    try {
+        await addDoc(collection(db, 'calls'), {
+            kind: 'COUNSELLOR', phone: String(p.phone).replace(/\D/g, '').slice(-10), studentName: p.name || '',
+            centerId: user.centerId || '', by: user.name || 'Staff', byUid: user.uid,
+            startedAt: Timestamp.fromMillis(p.at), talkSeconds, talkSource: 'calllog',
+            result: talkSeconds > 0 ? 'CONNECTED' : 'NO_ANSWER', note: '', recordingPath: null, createdAt: serverTimestamp(),
+        });
+        await bumpPerf(user, { talkSeconds, connected: talkSeconds > 0, at: p.at });
+        window.dispatchEvent(new CustomEvent(CALL_LOGGED, { detail: { name: p.name, talkSeconds } }));
+    } catch (e) { console.error('call tracker', e); }
+};
+
+// Called by the shell with the signed-in person.
+export const setCallUser = (profile) => {
+    user = profile || null;
+    if (listening || !inApp()) return;
+    listening = true;
+    App.addListener('appStateChange', ({ isActive }) => { if (isActive && pending) finish(); });
+};
+
+// Called by every Call button just before the dialler opens.
+export const noteCall = ({ phone, name }) => {
+    if (!inApp() || !user?.uid || String(user.role || '').toUpperCase() === 'TELECALLER') return;
+    pending = { phone, name, at: Date.now() };
+};

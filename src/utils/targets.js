@@ -1,0 +1,157 @@
+// Daily talk-time targets, the leaderboard and the in-app nudges.
+// Pure helpers, unit tested in tests/unit/targets.test.mjs.
+//
+// Director's rule (3 Dec 2026): every telecaller and counsellor has a daily
+// talk-time target (3 hours). A counsellor who counsels parents in person
+// needs less phone time: each classroom session takes some minutes off the
+// target (15 min each by default, so 4 sessions leave 2 hours). The Manager
+// changes these numbers in the Leaderboard settings.
+
+export const DEFAULT_TARGETS = { telecallerMin: 180, counsellorMin: 180, sessionMin: 15 };
+
+const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d);
+export const cleanTargets = (t = {}) => ({
+    telecallerMin: num(t.telecallerMin, DEFAULT_TARGETS.telecallerMin),
+    counsellorMin: num(t.counsellorMin, DEFAULT_TARGETS.counsellorMin),
+    sessionMin: num(t.sessionMin, DEFAULT_TARGETS.sessionMin),
+});
+
+export const isCaller = (role) => ['TELECALLER', 'COUNSELLOR', 'COUNSELOR', 'STAFF'].includes(String(role || '').toUpperCase());
+export const isCounsellor = (role) => ['COUNSELLOR', 'COUNSELOR', 'STAFF'].includes(String(role || '').toUpperCase());
+
+// Today's target in seconds for one person.
+export const talkTargetSec = (role, sessions = 0, targets = DEFAULT_TARGETS) => {
+    const t = cleanTargets(targets);
+    if (!isCounsellor(role)) return t.telecallerMin * 60;
+    return Math.max(0, t.counsellorMin - Math.max(0, sessions) * t.sessionMin) * 60;
+};
+
+export const pctOf = (done, target) => (target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 100);
+
+export const dur = (sec) => {
+    const s = Math.max(0, Math.round(sec || 0));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
+};
+
+export const ymdLocal = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// First and last day (YYYY-MM-DD) of a leaderboard period.
+export const periodDays = (period, now = new Date()) => {
+    const to = ymdLocal(now);
+    if (period === 'WEEK') return { from: ymdLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6)), to, days: 7 };
+    if (period === 'MONTH') return { from: ymdLocal(new Date(now.getFullYear(), now.getMonth(), 1)), to, days: now.getDate() };
+    return { from: to, to, days: 1 };
+};
+
+// Working-day share of the target that should be done by now (10 AM to 7 PM).
+export const expectedShare = (now = new Date(), startH = 10, endH = 19) => {
+    const h = now.getHours() + now.getMinutes() / 60;
+    return Math.max(0, Math.min(1, (h - startH) / (endH - startH)));
+};
+
+/**
+ * One leaderboard row per person.
+ * people:     [{ uid, name, role, centerId }]
+ * perf:       perf_days docs [{ uid, day, talkSeconds, calls, connected, warm, sessionsManual, reason, managerNote }]
+ * walkIns:    leads with walkIn [{ walkInDay, walkIn: { status, counsellorUid } }]
+ * money:      { [uid]: { collected, admissions } }  (from buildCounsellorReport)
+ * days:       number of days in the period (target is per day)
+ */
+export const buildBoard = ({ people = [], perf = [], walkIns = [], money = {}, targets = DEFAULT_TARGETS, days = 1, today = ymdLocal() }) => {
+    const rows = new Map();
+    const row = (uid, base = {}) => {
+        if (!rows.has(uid)) rows.set(uid, { uid, name: base.name || 'Staff', role: base.role || '', centerId: base.centerId || '', talk: 0, calls: 0, connected: 0, warm: 0, sessions: 0, collected: 0, admissions: 0, reason: '', managerNote: '', todayTalk: 0, todaySessions: 0 });
+        return rows.get(uid);
+    };
+    for (const p of people) row(p.uid, p);
+    for (const d of perf) {
+        if (!d?.uid) continue;
+        const r = row(d.uid, d);
+        r.talk += Number(d.talkSeconds) || 0; r.calls += Number(d.calls) || 0; r.connected += Number(d.connected) || 0;
+        r.warm += Number(d.warm) || 0; r.sessions += Number(d.sessionsManual) || 0;
+        if (d.day === today) { r.todayTalk += Number(d.talkSeconds) || 0; r.todaySessions += Number(d.sessionsManual) || 0; r.reason = d.reason || ''; r.managerNote = d.managerNote || ''; }
+    }
+    for (const l of walkIns) {
+        const w = l?.walkIn;
+        if (!w || w.status !== 'DONE' || !w.counsellorUid || !rows.has(w.counsellorUid)) continue;
+        const r = rows.get(w.counsellorUid);
+        r.sessions += 1; if (l.walkInDay === today) r.todaySessions += 1;
+    }
+    for (const [uid, m] of Object.entries(money)) {
+        if (!rows.has(uid)) continue;
+        rows.get(uid).collected += Number(m.collected) || 0; rows.get(uid).admissions += Number(m.admissions) || 0;
+    }
+    return [...rows.values()].map(r => {
+        // A counsellor's sessions lower the target of the day they happened;
+        // over a longer period the average session count is used.
+        const perDaySessions = days > 1 ? r.sessions / days : r.sessions;
+        const target = talkTargetSec(r.role, perDaySessions, targets) * days;
+        const todayTarget = talkTargetSec(r.role, r.todaySessions, targets);
+        return { ...r, target, pct: pctOf(r.talk, target), todayTarget, todayPct: pctOf(r.todayTalk, todayTarget) };
+    });
+};
+
+export const METRICS = {
+    talk: (r) => r.talk, pct: (r) => r.pct, calls: (r) => r.calls, connected: (r) => r.connected,
+    sessions: (r) => r.sessions, collected: (r) => r.collected, admissions: (r) => r.admissions, warm: (r) => r.warm,
+};
+
+// Sorted copy with rank (ties share a rank).
+export const ranked = (rows, metric = 'pct') => {
+    const f = METRICS[metric] || METRICS.pct;
+    const list = [...rows].sort((a, b) => f(b) - f(a) || b.talk - a.talk || String(a.name).localeCompare(String(b.name)));
+    let last = null, rank = 0;
+    return list.map((r, i) => { const v = f(r); if (v !== last) { rank = i + 1; last = v; } return { ...r, rank }; });
+};
+
+export const average = (rows, metric) => (rows.length ? rows.reduce((s, r) => s + (METRICS[metric] || METRICS.pct)(r), 0) / rows.length : 0);
+
+const inr = (n) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
+
+/**
+ * In-app alerts for one person. Each has a stable id per day, so the app
+ * rings the phone only once for it.
+ * me:      the person's board row for today (or null)
+ * team:    today's board rows of people with the same role
+ * feesToday:   [{ id, studentName, balance }] my students with a fee due today
+ * newLeads:    [{ id, studentName }] enquiries given to me today, not yet contacted
+ * behind:      for a Manager, today's rows under target (any role)
+ */
+export const buildAlerts = ({ role, me = null, team = [], feesToday = [], newLeads = [], behind = [], now = new Date() }) => {
+    const day = ymdLocal(now);
+    const out = [];
+    const h = now.getHours();
+    if (me && isCaller(role) && me.todayTarget > 0) {
+        const share = expectedShare(now);
+        if (me.todayTalk >= me.todayTarget) {
+            out.push({ id: `target-done-${day}`, emoji: '🎉', tone: 'var(--t-sage)', title: 'Talk-time target done', body: `${dur(me.todayTalk)} today. Well done!`, route: '/staff/leaderboard' });
+        } else if (h >= 11 && me.todayTalk < me.todayTarget * share * 0.8) {
+            // One reminder per time slot: late morning, afternoon, evening.
+            const slot = h < 14 ? 'am' : h < 17 ? 'pm' : 'eve';
+            const left = me.todayTarget - me.todayTalk;
+            out.push({ id: `target-behind-${day}-${slot}`, emoji: '⏱️', tone: 'var(--t-butter)', title: `${dur(left)} of talk time still to go`, body: `You are at ${me.todayPct}% of today's ${dur(me.todayTarget)}${isCounsellor(role) && me.todaySessions ? ` (${me.todaySessions} classroom session${me.todaySessions > 1 ? 's' : ''} counted)` : ''}.`, route: role === 'TELECALLER' ? '/staff/tele/queue' : '/staff/leaderboard' });
+        }
+    }
+    if (me && team.length > 1) {
+        const metric = isCounsellor(role) ? 'collected' : 'talk';
+        const list = ranked(team, metric);
+        const mine = list.find(r => r.uid === me.uid);
+        const top = list[0];
+        if (mine && top && top.uid !== me.uid && METRICS[metric](top) > 0) {
+            const what = metric === 'collected' ? `collected ${inr(top.collected)} today. You: ${inr(mine.collected)}` : `has ${dur(top.talk)} talk time today. You: ${dur(mine.talk)}`;
+            out.push({ id: `rank-${day}-${top.uid}-${h < 13 ? 'am' : 'pm'}`, emoji: '🏆', tone: 'var(--t-blue)', title: `You are #${mine.rank} of ${list.length}`, body: `${top.name.split(' ')[0]} ${what}.`, route: '/staff/leaderboard' });
+        }
+    }
+    if (feesToday.length) {
+        const total = feesToday.reduce((s, f) => s + (Number(f.balance) || 0), 0);
+        out.push({ id: `fees-${day}-${feesToday.length}`, emoji: '🧾', tone: 'var(--t-coral)', title: `${feesToday.length} fee${feesToday.length > 1 ? 's' : ''} due today`, body: `${inr(total)} from ${feesToday.slice(0, 2).map(f => f.studentName).join(', ')}${feesToday.length > 2 ? ` and ${feesToday.length - 2} more` : ''}. Remind the parents.`, route: '/staff/dashboard?plan=1' });
+    }
+    for (const l of newLeads.slice(0, 5)) {
+        out.push({ id: `lead-${l.id}`, emoji: '🆕', tone: 'var(--t-lilac)', title: 'New enquiry for you', body: `${l.studentName || 'A new student'}${l.source ? ` · ${l.source}` : ''}. Call them soon.`, route: `/staff/leads/${l.id}` });
+    }
+    if (behind.length && h >= 16) {
+        out.push({ id: `behind-${day}`, emoji: '📉', tone: 'var(--t-coral)', title: `${behind.length} behind today's target`, body: behind.slice(0, 3).map(r => `${r.name.split(' ')[0]} ${r.todayPct}%`).join(', ') + (behind.length > 3 ? '…' : ''), route: '/staff/leaderboard' });
+    }
+    return out;
+};

@@ -1,7 +1,7 @@
 // Side menu for each role. `roles` lists who sees an item; ALL = every role.
 import {
     LayoutDashboard, Users, UserPlus, Calculator, FolderOpen, Wallet, AlertCircle,
-    Settings2, Building2, PhoneCall, ClipboardList, GraduationCap, ConciergeBell, CalendarDays, Megaphone, Headphones, Undo2,
+    Settings2, Building2, PhoneCall, ClipboardList, GraduationCap, ConciergeBell, CalendarDays, Megaphone, Headphones, Undo2, Trophy,
 } from 'lucide-react';
 
 const ALL = ['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'COUNSELLOR', 'FRONT_DESK', 'BDE', 'RECOVERY', 'TELECALLER'];
@@ -25,6 +25,7 @@ export const NAV_GROUPS = [
             { to: '/staff/leads', emoji: '🎓', label: 'Admissions', icon: Users, roles: ['DIRECTOR', 'MANAGER', 'COUNSELLOR', 'BDE'] },
             { to: '/staff/tele/queue', emoji: '🎧', label: 'Calling queue', icon: Headphones, roles: ['TELECALLER'] },
             { to: '/staff/tele', emoji: '☎️', label: 'Telecalling', icon: Headphones, roles: ['DIRECTOR', 'MANAGER'] },
+            { to: '/staff/leaderboard', emoji: '🏆', label: 'Leaderboard', icon: Trophy, roles: ['DIRECTOR', 'MANAGER', 'COUNSELLOR', 'TELECALLER'] },
             { to: '/staff/calendar', emoji: '🗓️', label: 'Calendar', icon: CalendarDays, roles: ['DIRECTOR', 'MANAGER', 'COUNSELLOR'] },
             { to: '/staff/campaigns', emoji: '📣', label: 'Campaigns', icon: Megaphone, roles: ['DIRECTOR', 'MANAGER'] },
             { to: '/staff/take-admission', emoji: '📝', label: 'New admission', icon: UserPlus, roles: ['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'COUNSELLOR'] },

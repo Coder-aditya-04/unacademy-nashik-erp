@@ -16,6 +16,7 @@ import { inApp, dial as phoneDial, talkTimeFromLog, uploadRecording } from '../.
 import { ratingText } from '../../utils/timeline';
 import { STAGE, STAGES, RESULTS, RESULT } from './constants';
 import { workTime } from './workTime.js';
+import TargetCard from '../perf/TargetCard';
 
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
@@ -255,6 +256,8 @@ const TeleQueue = ({ userProfile }) => {
                     <button type="button" className="jb-act" style={{ background: 'rgba(255,255,255,.15)', color: '#fff' }} onClick={() => setCountdown(null)}>Stop</button>
                 </div>
             )}
+
+            <TargetCard userProfile={userProfile} compact />
 
             <div className="jb-grid4">
                 <Tile tone="blue" emoji="📋" title="Left to call" value={<Count value={v.queue.length} />} sub={`${(leads || []).length} leads with you`} />

@@ -7,7 +7,7 @@
 import { App } from '@capacitor/app';
 import { addDoc, collection, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { db } from '../firebase';
-import { inApp, talkTimeFromLog, uploadRecording } from './phone';
+import { inApp, talkTimeFromLog, uploadRecording, ensurePermissions } from './phone';
 import { bumpPerf } from './perfService';
 import { isCaller, isCounsellor } from '../utils/targets';
 
@@ -16,32 +16,48 @@ let user = null;
 let pending = null;
 let listening = false;
 
+export const CALL_PERMISSION = 'kap-call-permission';
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
 const finish = async () => {
     const p = pending; pending = null;
     if (!p || !user?.uid) return;
-    await new Promise(r => setTimeout(r, 1500)); // the call-log row lands a moment after the call ends
-    const log = await talkTimeFromLog(p.phone, p.at);
-    if (!log || log.type === 'NOT_FOUND') return;
-    const talkSeconds = Math.max(0, Math.round(log.talkSeconds || 0));
+    // The call-log row can land a few seconds after the call ends, so look a
+    // few times. A missing row or a missing permission never drops the call:
+    // it is saved anyway, so every call shows on Calls and recordings.
+    let log = null;
+    for (const ms of [1500, 2500, 4000]) {
+        await wait(ms);
+        log = await talkTimeFromLog(p.phone, p.at);
+        if (log && log.type !== 'NOT_FOUND') break;
+    }
+    const known = !!log && log.type !== 'NOT_FOUND';
+    if (!log) window.dispatchEvent(new CustomEvent(CALL_PERMISSION));
+    const talkSeconds = known ? Math.max(0, Math.round(log.talkSeconds || 0)) : 0;
     try {
         const ref = await addDoc(collection(db, 'calls'), {
             kind: isCounsellor(user.role) ? 'COUNSELLOR' : 'STAFF', role: String(user.role || '').toUpperCase(), phone: String(p.phone).replace(/\D/g, '').slice(-10), studentName: p.name || '',
             centerId: user.centerId || '', by: user.name || 'Staff', byUid: user.uid,
-            startedAt: Timestamp.fromMillis(p.at), talkSeconds, talkSource: 'calllog',
+            startedAt: Timestamp.fromMillis(p.at), talkSeconds, talkSource: known ? 'calllog' : 'none',
             result: talkSeconds > 0 ? 'CONNECTED' : 'NO_ANSWER', note: '', recordingPath: null, createdAt: serverTimestamp(),
         });
         // The talk-time counter must never stop the recording upload.
-        if (isCaller(user.role)) bumpPerf(user, { talkSeconds, connected: talkSeconds > 0, at: p.at }).catch(e => console.error('perf', e));
+        if (isCaller(user.role) && known) bumpPerf(user, { talkSeconds, connected: talkSeconds > 0, at: p.at }).catch(e => console.error('perf', e));
         window.dispatchEvent(new CustomEvent(CALL_LOGGED, { detail: { name: p.name, talkSeconds } }));
-        // The phone's own call recorder file, so the Director can play it from the laptop.
-        if (talkSeconds > 0) uploadRecording({ callId: ref.id, number: p.phone, since: p.at, uid: user.uid }).catch(e => console.error('recording', e));
+        // The phone's own call recorder file, so the Director can play it from
+        // the laptop. When the call log could not be read, look for one anyway.
+        if (talkSeconds > 0 || !known) uploadRecording({ callId: ref.id, number: p.phone, since: p.at, uid: user.uid }).catch(e => console.error('recording', e));
     } catch (e) { console.error('call tracker', e); }
 };
 
 // Called by the shell with the signed-in person.
 export const setCallUser = (profile) => {
     user = profile || null;
-    if (listening || !inApp()) return;
+    if (!inApp()) return;
+    // Ask once for the phone, call log and recordings permissions, so the talk
+    // time and recording of every call can be read (every role, not only telecallers).
+    if (user?.uid) ensurePermissions().catch(e => console.warn('permissions', e));
+    if (listening) return;
     listening = true;
     App.addListener('appStateChange', ({ isActive }) => { if (isActive && pending) finish(); });
     // Any tel: link anywhere in the app counts too, so no Call button is missed.

@@ -295,7 +295,8 @@ const CallsToday = ({ centre, people }) => {
             <div className="jb-grid21">
                 <Card title="Leaderboard" sub="By calls · working time counts gaps under 15 min between calls">
                     {v.rows.length === 0 ? <Empty emoji="🎧">No calls yet.</Empty> : (
-                        <table className="w-full text-[13px]">
+                        <div className="overflow-x-auto -mx-1 px-1">
+                        <table className="w-full text-[13px]" style={{ minWidth: 680 }}>
                             <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['#', team === 'TELE' ? 'Telecaller' : 'Caller', 'Calls', 'Connected', 'Talk', 'Working', 'Breaks', 'To Admissions', 'First – last call'].map(h => <th key={h} className="font-semibold py-1.5">{h}</th>)}</tr></thead>
                             <tbody>{v.rows.map(([uid, r], i) => (
                                 <tr key={uid} style={{ borderTop: '1px solid var(--line)' }}>
@@ -304,6 +305,7 @@ const CallsToday = ({ centre, people }) => {
                                     <td style={{ color: 'var(--muted)' }}>{r.first ? `${timeLabel(r.first)} – ${timeLabel(r.last)}` : 'Not started'}</td>
                                 </tr>))}</tbody>
                         </table>
+                        </div>
                     )}
                 </Card>
                 <Card title="Calls by hour" sub="8 AM to 8 PM">
@@ -378,7 +380,7 @@ const TeleHome = ({ userProfile }) => {
                     <Upload centre={centre} user={userProfile} onDone={(id) => { setUploadId(id); setTab('ALLOCATE'); }} />
                     <Card title="Upload history" sub={`${uploads.length} files for ${CENTRE_NAME[centre]}`}>
                         {uploads.length === 0 ? <Empty emoji="🗂️">No uploads yet.</Empty> : (
-                            <table className="w-full text-[13px]">
+                            <table className="w-full text-[13px] block sm:table overflow-x-auto">
                                 <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['Upload', 'Leads', 'Skipped', 'By', 'When', ''].map(h => <th key={h} className="font-semibold py-1.5">{h}</th>)}</tr></thead>
                                 <tbody>{uploads.map(u => (
                                     <tr key={u.id} style={{ borderTop: '1px solid var(--line)' }}>

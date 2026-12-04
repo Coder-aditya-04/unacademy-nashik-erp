@@ -11,9 +11,11 @@ import { useBoard } from './useBoard';
 import { subscribeMyNewLeads } from '../../services/perfService';
 import { fetchUpcomingInstallments } from '../../services/paymentService';
 import { inApp } from '../../services/phone';
-import { CALL_LOGGED } from '../../services/callTracker';
+import { CALL_LOGGED, CALL_PERMISSION } from '../../services/callTracker';
 import { CHAT_SEEN, chatRooms, chatSeenAt, subscribeLatest } from '../../services/chatService';
 import { buildAlerts, dur, isCaller, isCounsellor } from '../../utils/targets';
+
+const SEEN = {};
 
 const readSet = (k) => { try { return new Set(JSON.parse(localStorage.getItem(k) || '[]')); } catch { return new Set(); } };
 const writeSet = (k, set) => { try { localStorage.setItem(k, JSON.stringify([...set].slice(-200))); } catch { /* storage blocked */ } };
@@ -58,9 +60,13 @@ const AlertsBell = ({ userProfile, hero = false }) => {
     useEffect(() => (counsellor && uid ? subscribeMyNewLeads(uid, setNewLeads) : undefined), [counsellor, uid]);
     // A counsellor's call from the app was counted: say so.
     useEffect(() => {
-        const on = (e) => toast?.('📞', `Call with ${e.detail?.name || 'parent'} counted: ${dur(e.detail?.talkSeconds)}`);
+        // Two bells can be mounted (phone header and desk header): toast once.
+        const once = (k) => { if (SEEN[k] && Date.now() - SEEN[k] < 2000) return false; SEEN[k] = Date.now(); return true; };
+        const on = (e) => once('call') && toast?.('📞', `Call with ${e.detail?.name || 'parent'} saved${e.detail?.talkSeconds ? `: ${dur(e.detail.talkSeconds)}` : ''}`);
+        const ask = () => once('perm') && toast?.('⚠️', 'Allow "Call logs" and "Music and audio" for KAP ERP in phone Settings › Apps › Permissions, so talk time and recordings are saved.');
         window.addEventListener(CALL_LOGGED, on);
-        return () => window.removeEventListener(CALL_LOGGED, on);
+        window.addEventListener(CALL_PERMISSION, ask);
+        return () => { window.removeEventListener(CALL_LOGGED, on); window.removeEventListener(CALL_PERMISSION, ask); };
     }, [toast]);
 
     // Newest team-chat message in each of my rooms.

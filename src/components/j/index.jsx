@@ -157,8 +157,8 @@ export const Tile = ({ tone = 'sage', title, emoji, value, sub, spark, delay = 0
 export const Card = ({ title, sub, right, children, className = '', delay = 0, pad = 20, as: Tag = 'section' }) => (
     <Tag className={`jb-card jb-rise ${className}`} style={{ padding: pad, animationDelay: `${delay}ms` }}>
         {(title || right) && (
-            <div className="flex items-start justify-between gap-3 mb-4">
-                <div className="min-w-0">
+            <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+                <div className="min-w-0 flex-1 basis-[200px]">
                     {title && <h2 className="jb-h text-[18px] leading-tight">{title}</h2>}
                     {sub && <p className="jb-sub text-[13px] mt-0.5">{sub}</p>}
                 </div>

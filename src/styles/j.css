@@ -105,7 +105,11 @@
 .jb-scroll { scrollbar-width: thin; }
 
 /* Segmented control with the stretchy pill. */
-.jb-seg { position: relative; display: inline-flex; flex-wrap: nowrap; white-space: nowrap; gap: 4px; padding: 4px; border-radius: 999px; background: var(--panel); box-shadow: var(--card-sh); }
+.jb-seg { position: relative; display: inline-flex; flex-wrap: nowrap; white-space: nowrap; gap: 4px; padding: 4px; border-radius: 999px; background: var(--panel); box-shadow: var(--card-sh);
+  max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+.jb-seg::-webkit-scrollbar { display: none; }
+/* Phones: nothing may push the page sideways; wide tables scroll inside their card. */
+@media (max-width: 1023px) { .kap { overflow-x: clip; } .kap main { min-width: 0; } }
 .jb-seg-btn { position: relative; z-index: 1; border: 0; background: transparent; cursor: pointer; border-radius: 999px; padding: 8px 14px;
   font-weight: 600; font-size: 13.5px; white-space: nowrap; color: var(--ink); transition: color .3s ease; }
 .jb-seg-pill { position: absolute; top: 4px; bottom: 4px; border-radius: 999px; z-index: 0; pointer-events: none; }

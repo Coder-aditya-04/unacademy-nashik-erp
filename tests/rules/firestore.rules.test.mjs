@@ -2,6 +2,7 @@
 // Needs Java (firebase-tools and @firebase/rules-unit-testing are devDependencies).
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
+import { approveOnlinePayment, rejectOnlinePayment } from '../../src/services/onlinePaymentCore.js';
 import { doc, getDoc, setDoc, updateDoc, writeBatch, collection, query, where, getDocs, addDoc, deleteDoc } from 'firebase/firestore';
 const env = await initializeTestEnvironment({ projectId: 'demo-erp', firestore: { rules: readFileSync(process.argv[2], 'utf8'), host: '127.0.0.1', port: 8080 } });
 await env.withSecurityRulesDisabled(async (c) => {
@@ -129,6 +130,34 @@ await t('other admission fields still editable by accountant', updateDoc(doc(acc
 await t('reservation cannot be moved to another admission', updateDoc(doc(acc, 'roll_numbers', '111260001'), { admissionId: 'r2' }), false);
 await t('centre transfer keeps the roll (no reservation write needed)', updateDoc(doc(dir, 'admissions', 'r1'), { centerId: 'PRAYAS', centerName: 'Prayaas Education', batchAssigned: null, batchId: null, batchName: null }), true);
 await env.withSecurityRulesDisabled(async (c) => { const a = (await getDoc(doc(c.firestore(), 'admissions', 'r1'))).data(); r.push((a.rollNumber === '111260001' && a.centerId === 'PRAYAS' ? 'PASS' : 'FAIL') + ' transfer left rollNumber unchanged'); });
+// App payments (online_payments): written by KAP Connect's server only; Accounts reviews
+await env.withSecurityRulesDisabled(async (c) => {
+  await setDoc(doc(c.firestore(), 'online_payments', 'pay_1'), { admissionId: 'a2', amount: 5000, status: 'PENDING_VERIFICATION' });
+  await setDoc(doc(c.firestore(), 'online_payments', 'pay_2'), { admissionId: 'a2', amount: 5000, status: 'APPROVED' });
+});
+await t('counsellor cannot read app payments', getDoc(doc(staff, 'online_payments', 'pay_1')), false);
+await t('manager cannot read app payments', getDoc(doc(mgr, 'online_payments', 'pay_1')), false);
+await t('accountant reads app payments', getDocs(query(collection(acc, 'online_payments'), where('status', '==', 'PENDING_VERIFICATION'))), true);
+await t('nobody creates an app payment from the browser', setDoc(doc(dir, 'online_payments', 'pay_x'), { admissionId: 'a2', amount: 1, status: 'PENDING_VERIFICATION' }), false);
+await t('accountant cannot change the amount', updateDoc(doc(acc, 'online_payments', 'pay_1'), { amount: 50000 }), false);
+await t('accountant approves an app payment', updateDoc(doc(acc, 'online_payments', 'pay_1'), { status: 'APPROVED', reviewedBy: 'A', reviewedAt: new Date() }), true);
+await t('an approved app payment cannot be reviewed again', updateDoc(doc(acc, 'online_payments', 'pay_2'), { status: 'REJECTED', reviewedBy: 'A' }), false);
+await t('accountant cannot delete an app payment', deleteDoc(doc(acc, 'online_payments', 'pay_2')), false);
+// The real approve / reject code, run as the accountant
+await env.withSecurityRulesDisabled(async (c) => {
+  await setDoc(doc(c.firestore(), 'admissions', 'p1'), { status: 'ACTIVE', centerId: 'UN_COLLEGE', rollNumber: '111269001', amount: 100000, totalPaid: 20000, payments: [{ amount: 20000, type: 'Token / Booking' }] });
+  await setDoc(doc(c.firestore(), 'online_payments', 'pay_3'), { admissionId: 'p1', amount: 30000, razorpayPaymentId: 'pay_3', status: 'PENDING_VERIFICATION' });
+  await setDoc(doc(c.firestore(), 'online_payments', 'pay_4'), { admissionId: 'p1', amount: 5000, razorpayPaymentId: 'pay_4', status: 'PENDING_VERIFICATION' });
+});
+await t('accountant approves with the real approve code', approveOnlinePayment(acc, 'pay_3', { name: 'Acc' }), true);
+await t('approving twice is refused', approveOnlinePayment(acc, 'pay_3', { name: 'Acc' }).then(() => { throw new Error('approved twice'); }, (e) => { if (!/already approved/.test(e.message)) throw e; }), true);
+await t('accountant rejects with the real reject code', rejectOnlinePayment(acc, 'pay_4', 'wrong student', { name: 'Acc' }), true);
+await t('counsellor cannot approve', approveOnlinePayment(staff, 'pay_4', { name: 'X' }), false);
+await env.withSecurityRulesDisabled(async (c) => {
+  const a = (await getDoc(doc(c.firestore(), 'admissions', 'p1'))).data();
+  const ok = a.totalPaid === 50000 && a.payments.length === 2 && a.payments[1].razorpayPaymentId === 'pay_3' && a.payments[1].mode === 'Online (Razorpay)';
+  r.push((ok ? 'PASS' : 'FAIL ' + JSON.stringify(a)) + ' approval added the payment once, rejection added nothing');
+});
 console.log(r.join('\n'));
 if (r.some((l) => l.startsWith('FAIL'))) process.exitCode = 1;
 await env.cleanup();

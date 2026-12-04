@@ -95,8 +95,8 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
             toast(r.promotedLeadId ? '🔥' : '✅', r.promotedLeadId ? `${lead.studentName} sent to ${who || 'the Admissions board'}` : 'Call saved');
             if (inApp() && started && result === 'CONNECTED') {
                 // Upload the phone recorder's file in the background; the queue moves on.
-                uploadRecording({ callId: r.id, number: number || lead.phone, since: started, uid: user?.uid })
-                    .then(u => { if (u.uploaded) toast('🎙️', 'Call recording saved'); else if (u.reason === 'no recording found') toast('🎙️', 'No recording found. Turn on auto call recording in the Phone app, or attach it under Today’s calls.'); })
+                uploadRecording({ callId: r.id, number: number || lead.phone, since: started, uid: user?.uid, talkSeconds: result === 'CONNECTED' ? secs : 0 })
+                    .then(u => { if (u.uploaded) toast('🎙️', 'Call recording saved'); else if (u.reason === 'no recording found') toast('🎙️', 'No recording found yet. In the Phone app open the call, press Share and pick KAP ERP.'); })
                     .catch(e => { console.error(e); toast('⚠️', 'Could not upload the recording'); });
             }
             onSaved();

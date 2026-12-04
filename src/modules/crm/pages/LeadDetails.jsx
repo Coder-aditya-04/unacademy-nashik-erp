@@ -259,7 +259,7 @@ const LeadDetails = ({ userProfile }) => {
 
             <div className="jb-grid21">
                 <Card title="🧭 Journey with us" sub="Every call, change, rating and payment, from telecaller to Director" delay={120}>
-                    <FullTimeline events={buildTimeline({ lead: { ...lead, timeline: timelineEvents }, admission: lead.admissionDetails })} />
+                    <FullTimeline events={buildTimeline({ lead: { ...lead, timeline: timelineEvents }, admission: lead.admissionDetails })} user={userProfile} phones={[lead.phone, lead.parentPhone, lead.fatherPhone, lead.motherPhone, lead.studentPhone, lead.alternatePhone]} />
                 </Card>
 
                 <div className="flex flex-col gap-4">

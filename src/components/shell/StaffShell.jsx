@@ -12,6 +12,7 @@ import { readRecent, RECENT_EVENT } from '../../utils/recent';
 import { startPlanReminders } from '../../services/planReminders';
 import { setCallUser } from '../../services/callTracker';
 import AlertsBell from '../../modules/perf/AlertsBell';
+import SharedRecording from '../j/SharedRecording';
 
 const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'U';
 
@@ -193,6 +194,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
 
     return (
         <div className={`kap min-h-screen ${fold ? 'lg:pl-[104px]' : 'lg:pl-64'} pb-24 lg:pb-0`} data-theme={theme} style={{ transition: 'padding-left .45s cubic-bezier(.65,0,.35,1), background-color .5s ease' }}>
+            <SharedRecording userProfile={userProfile} />
             <div className="kap-wash" aria-hidden="true" />
             {/* Desktop sidebar: folds into an icon rail with the ‹ button or the [ key */}
             <aside className="jb-side hidden lg:block fixed top-3 bottom-3 left-3 kap-bar rounded-[28px] overflow-hidden z-40" style={{ width: fold ? 84 : 236 }}>

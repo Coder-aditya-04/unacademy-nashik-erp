@@ -93,6 +93,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
     const [src, setSrc] = useState(null);
     const [phoneCol, setPhoneCol] = useState('ENQ');
     const [adding, setAdding] = useState(false);
+    const [q, setQ] = useState('');
 
     useEffect(() => subscribeToLeads(userProfile, (d) => setLeads(Array.isArray(d) ? d : [])), [userProfile]);
     useEffect(() => {
@@ -184,6 +185,42 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                     <button type="button" className="jb-act jb-act-ink !py-3 !px-5" onClick={() => setAdding(true)}>＋ New enquiry</button>
                 </div>
             </div>
+
+            <div className="jb-rise relative">
+                <span aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-[16px]">🔎</span>
+                <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Find an enquiry: name, phone or roll no" aria-label="Find an enquiry"
+                    className="jb-input w-full !pl-11 !rounded-full" style={{ minHeight: 48 }} />
+            </div>
+            {q.trim().length >= 2 && (() => {
+                const t = q.trim().toLowerCase(), d = t.replace(/\D/g, '');
+                const admOf = {}; admissions.forEach(a => { if (a.leadId) admOf[a.leadId] = a; });
+                const hits = (leads || []).filter(l => {
+                    const a = admOf[l.id];
+                    const text = [l.studentName, l.parentName, l.fatherName, l.schoolName, a?.rollNumber, a?.studentName].filter(Boolean).join(' ').toLowerCase();
+                    const nums = [l.phone, l.parentPhone, l.studentPhone, l.alternatePhone, a?.rollNumber].map(x => String(x || '').replace(/\D/g, '')).join(' ');
+                    return text.includes(t) || (d.length >= 3 && nums.includes(d));
+                }).slice(0, 30);
+                return (
+                    <Card title={`${hits.length === 30 ? '30+' : hits.length} found`} sub="Tap one to open the full profile">
+                        {hits.length === 0 ? <Empty emoji="🔎">No enquiry matches “{q.trim()}”.</Empty> : (
+                            <div className="flex flex-col gap-1.5">
+                                {hits.map(l => {
+                                    const a = admOf[l.id];
+                                    return (
+                                        <div key={l.id} className="flex items-center gap-3 rounded-2xl px-3 py-2.5" style={{ background: 'var(--cream)' }}>
+                                            <Link to={a ? `/staff/student/${a.id}` : `/staff/leads/${l.id}`} className="flex-1 min-w-0">
+                                                <b className="text-[14px] block truncate">{l.studentName || 'No name'}{a?.rollNumber ? ` · ${a.rollNumber}` : ''}</b>
+                                                <span className="text-[12.5px] block truncate" style={{ color: 'var(--muted)' }}>{[phoneOf(l), programLabel(l.courseInterest), CENTRE_NAME[l.centerId], COLS.find(c => c.id === stageOf(l, a))?.l].filter(Boolean).join(' · ')}</span>
+                                            </Link>
+                                            {phoneOf(l) && <Contact name={l.studentName} phone={phoneOf(l)} size="sm" />}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </Card>
+                );
+            })()}
 
             {leads === null ? (
                 <div className="flex flex-col gap-4" aria-busy="true"><div className="jb-grid4"><div className="jb-sk h-36" /><div className="jb-sk h-36" /><div className="jb-sk h-36" /><div className="jb-sk h-36" /></div><div className="jb-sk h-96" /></div>

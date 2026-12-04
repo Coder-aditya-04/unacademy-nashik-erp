@@ -17,6 +17,7 @@ let pending = null;
 let listening = false;
 
 export const CALL_PERMISSION = 'kap-call-permission';
+export const REC_MISSING = 'kap-recording-missing';
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
 const finish = async () => {
@@ -46,7 +47,9 @@ const finish = async () => {
         window.dispatchEvent(new CustomEvent(CALL_LOGGED, { detail: { name: p.name, talkSeconds } }));
         // The phone's own call recorder file, so the Director can play it from
         // the laptop. When the call log could not be read, look for one anyway.
-        if (talkSeconds > 0 || !known) uploadRecording({ callId: ref.id, number: p.phone, since: p.at, uid: user.uid }).catch(e => console.error('recording', e));
+        if (talkSeconds > 0 || !known) uploadRecording({ callId: ref.id, number: p.phone, since: p.at, uid: user.uid, talkSeconds })
+            .then(u => { if (!u?.uploaded && talkSeconds > 0) window.dispatchEvent(new CustomEvent(REC_MISSING)); })
+            .catch(e => console.error('recording', e));
     } catch (e) { console.error('call tracker', e); }
 };
 

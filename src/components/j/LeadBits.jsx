@@ -1,8 +1,9 @@
 // Shared lead pieces: the full timeline everyone sees, and the TeleCRM-style
 // Hot / Warm / Cold + stars rating.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { TEMPS, TEMP } from '../../utils/timeline';
 import { doc, getDoc } from 'firebase/firestore';
+import { usePhoneCalls, withCalls } from '../../utils/phoneCalls';
 import { db } from '../../firebase';
 import { RecordingPlayer } from './CallRecording';
 
@@ -28,7 +29,9 @@ const when = (ms) => new Date(ms).toLocaleString('en-IN', { day: 'numeric', mont
 const ROLE = { TELECALLER: 'Telecaller', COUNSELLOR: 'Counsellor', MANAGER: 'Manager', DIRECTOR: 'Director', ACCOUNTANT: 'Accounts', RECOVERY: 'Recovery', BDE: 'BDE', FRONT_DESK: 'Front desk' };
 const roleLabel = (r) => ROLE[String(r || '').toUpperCase()] || r || '';
 
-export const FullTimeline = ({ events = [], max = 60 }) => {
+export const FullTimeline = ({ events: base = [], max = 60, phones, user }) => {
+    const calls = usePhoneCalls(phones || [], user);
+    const events = useMemo(() => withCalls(base, calls), [base, calls]);
     const [f, setF] = useState('all');
     const [more, setMore] = useState(false);
     const list = events.filter(e => f === 'all' || e.kind === f);
@@ -52,7 +55,8 @@ export const FullTimeline = ({ events = [], max = 60 }) => {
                             {(e.by || e.role) && <span className="jb-tag jb-tag-soft" style={{ fontSize: 11, padding: '1px 8px' }}>{[e.by, roleLabel(e.role)].filter(Boolean).join(' · ')}</span>}
                         </div>
                         {e.detail && <p className="text-[13px] mt-0.5" style={{ color: 'var(--ink)' }}>{e.detail}</p>}
-                        {e.callId && <TimelineRecording callId={e.callId} />}
+                        {e.recordingPath ? <div className="mt-1.5"><RecordingPlayer path={e.recordingPath} compact /></div>
+                            : e.callId ? <TimelineRecording callId={e.callId} /> : null}
                         <p className="text-[11.5px] mt-0.5" style={{ color: 'var(--muted)' }}>{when(e.ms)}</p>
                     </li>
                 ))}

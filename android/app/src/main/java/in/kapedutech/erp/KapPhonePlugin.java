@@ -26,6 +26,9 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import android.provider.OpenableColumns;
 
 /**
  * Telecalling from the ERP app on the telecaller's own SIM.
@@ -47,6 +50,54 @@ import java.io.ByteArrayOutputStream;
 )
 public class KapPhonePlugin extends Plugin {
 
+    /** A recording shared into the app, copied to the app's cache. */
+    private JSObject shared = null;
+
+    @Override
+    public void load() {
+        if (getActivity() != null) takeShared(getActivity().getIntent());
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        takeShared(intent);
+    }
+
+    /** Copies a shared audio file into the cache at once (the read grant is short-lived). */
+    private void takeShared(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (uri == null) return;
+        String name = "recording.m4a";
+        try (Cursor c = getContext().getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+        } catch (Exception ignored) { }
+        File out = new File(getContext().getCacheDir(), "shared-" + System.currentTimeMillis() + "-" + name.replaceAll("[^A-Za-z0-9._-]", "_"));
+        try (InputStream in = getContext().getContentResolver().openInputStream(uri); OutputStream os = new FileOutputStream(out)) {
+            if (in == null) return;
+            byte[] chunk = new byte[64 * 1024];
+            int n; long total = 0;
+            while ((n = in.read(chunk)) > 0) { os.write(chunk, 0, n); total += n; if (total > MAX_UPLOAD) { out.delete(); return; } }
+        } catch (Exception e) { return; }
+        intent.setAction(Intent.ACTION_MAIN); // handle it once
+        shared = new JSObject();
+        shared.put("path", out.getAbsolutePath());
+        shared.put("name", name);
+        shared.put("size", out.length());
+        shared.put("at", System.currentTimeMillis());
+        notifyListeners("sharedRecording", shared, true);
+    }
+
+    /** The recording last shared into the app, if any; clears it. */
+    @PluginMethod
+    public void takeSharedRecording(PluginCall call) {
+        JSObject r = shared == null ? new JSObject() : shared;
+        r.put("found", shared != null);
+        shared = null;
+        call.resolve(r);
+    }
+
     private static final long MAX_UPLOAD = 25L * 1024 * 1024;
 
     private static final String[] RECORDER_DIRS = {
@@ -54,7 +105,9 @@ public class KapPhonePlugin extends Plugin {
         "MIUI/sound_recorder/call_rec", "Music/Recordings/Call Recordings", "Record/Call",
         "Sounds/CallRecord", "PhoneRecord", "Android/media/com.google.android.dialer/CallRecordings",
         "Download/Call Recordings", "Recordings/Call Recordings", "Music/Call Recordings", "Recorder/call",
-        "Sounds/CallRecordings", "Call recordings", "Record/PhoneRecord", "VoiceRecorder/Call", "Recordings/Sound records"
+        "Sounds/CallRecordings", "Call recordings", "Record/PhoneRecord", "VoiceRecorder/Call", "Recordings/Sound records",
+        "Recordings/Record/Call", "Record/Call recordings", "Music/Recordings/Call", "Recordings/Voice Recorder", "Recorder",
+        "Music/Recorder", "SoundRecorder", "Sounds", "Documents/Recordings", "Android/media/com.samsung.android.app.voicenote/Call"
     };
 
     private static boolean isAudioName(String n) {
@@ -145,6 +198,7 @@ public class KapPhonePlugin extends Plugin {
     public void findRecording(PluginCall call) {
         long since = call.getLong("since", 0L);
         String want = last10(call.getString("number", ""));
+        long talk = call.getLong("talkSeconds", 0L);
         File root = Environment.getExternalStorageDirectory();
         File best = null;
         JSArray looked = new JSArray();
@@ -168,7 +222,7 @@ public class KapPhonePlugin extends Plugin {
         // media index instead for audio added since the call started.
         if (best == null) {
             try {
-                JSObject m = fromMediaStore(since, want);
+                JSObject m = fromMediaStore(since, want, talk, r);
                 if (m != null) { m.put("looked", looked); call.resolve(m); return; }
             } catch (Exception e) {
                 r.put("mediaError", e.getMessage());
@@ -186,10 +240,11 @@ public class KapPhonePlugin extends Plugin {
     }
 
     /** Newest audio in the media index since `since`, preferring call-recorder folders and names with the number. */
-    private JSObject fromMediaStore(long since, String want) {
+    private JSObject fromMediaStore(long since, String want, long talk, JSObject debug) {
         Uri coll = Build.VERSION.SDK_INT >= 29 ? MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) : MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
         String pathCol = Build.VERSION.SDK_INT >= 29 ? MediaStore.MediaColumns.RELATIVE_PATH : MediaStore.MediaColumns.DATA;
-        String[] cols = { MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_ADDED, pathCol };
+        String[] cols = { MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_ADDED, pathCol, MediaStore.Audio.AudioColumns.DURATION };
+        JSArray seen = new JSArray();
         long afterSec = Math.max(0, (since - 30000) / 1000);
         JSObject best = null;
         int bestScore = -1;
@@ -202,10 +257,15 @@ public class KapPhonePlugin extends Plugin {
                 String name = c.getString(1) == null ? "" : c.getString(1);
                 String where = c.getString(4) == null ? "" : c.getString(4).toLowerCase();
                 String lower = name.toLowerCase();
+                long durSec = c.isNull(5) ? -1 : c.getLong(5) / 1000;
+                if (seen.length() < 8) seen.put(where + name + " (" + durSec + "s)");
                 int score = 0;
                 if (where.contains("call") || lower.contains("call")) score += 2;
                 if (where.contains("record")) score += 1;
                 if (want.length() == 10 && lower.replaceAll("[^0-9]", "").contains(want)) score += 4;
+                // Same length as the call in the call log: almost surely this call,
+                // whatever folder or name the phone's recorder uses.
+                if (talk > 0 && durSec >= 0 && Math.abs(durSec - talk) <= Math.max(6, talk / 10)) score += 3;
                 if (score == 0) continue; // not a call recording (music, voice notes)
                 if (score > bestScore) {
                     bestScore = score;
@@ -218,6 +278,7 @@ public class KapPhonePlugin extends Plugin {
                 }
             }
         }
+        if (debug != null) debug.put("media", seen);
         return best;
     }
 

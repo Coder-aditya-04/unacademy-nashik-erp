@@ -11,7 +11,7 @@ import { useBoard } from './useBoard';
 import { subscribeMyNewLeads } from '../../services/perfService';
 import { fetchUpcomingInstallments } from '../../services/paymentService';
 import { inApp } from '../../services/phone';
-import { CALL_LOGGED, CALL_PERMISSION } from '../../services/callTracker';
+import { CALL_LOGGED, CALL_PERMISSION, REC_MISSING } from '../../services/callTracker';
 import { CHAT_SEEN, chatRooms, chatSeenAt, subscribeLatest } from '../../services/chatService';
 import { buildAlerts, dur, isCaller, isCounsellor } from '../../utils/targets';
 
@@ -64,9 +64,11 @@ const AlertsBell = ({ userProfile, hero = false }) => {
         const once = (k) => { if (SEEN[k] && Date.now() - SEEN[k] < 2000) return false; SEEN[k] = Date.now(); return true; };
         const on = (e) => once('call') && toast?.('📞', `Call with ${e.detail?.name || 'parent'} saved${e.detail?.talkSeconds ? `: ${dur(e.detail.talkSeconds)}` : ''}`);
         const ask = () => once('perm') && toast?.('⚠️', 'Allow "Call logs" and "Music and audio" for KAP ERP in phone Settings › Apps › Permissions, so talk time and recordings are saved.');
+        const rec = () => once('rec') && toast?.('🎙️', 'Recording not found on the phone. Open the call in the Phone app, press Share and pick KAP ERP.');
         window.addEventListener(CALL_LOGGED, on);
         window.addEventListener(CALL_PERMISSION, ask);
-        return () => { window.removeEventListener(CALL_LOGGED, on); window.removeEventListener(CALL_PERMISSION, ask); };
+        window.addEventListener(REC_MISSING, rec);
+        return () => { window.removeEventListener(CALL_LOGGED, on); window.removeEventListener(CALL_PERMISSION, ask); window.removeEventListener(REC_MISSING, rec); };
     }, [toast]);
 
     // Newest team-chat message in each of my rooms.

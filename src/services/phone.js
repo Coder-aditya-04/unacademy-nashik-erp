@@ -64,15 +64,15 @@ const saveRecording = async ({ callId, uid, base64 = null, file = null, name }) 
 // call_recordings/{uid}/{callId}.{ext}; saves the path on the call.
 // The recorder often finishes writing a few seconds after the call ends,
 // so it looks again after 4 s and 12 s before giving up.
-export const uploadRecording = async ({ callId, number, since, uid }) => {
+export const uploadRecording = async ({ callId, number, since, uid, talkSeconds = 0 }) => {
     if (!inApp() || !callId || !uid) return { uploaded: false, reason: 'not in app' };
     let f = null;
-    for (const delay of [0, 4000, 8000]) {
+    for (const delay of [0, 4000, 8000, 15000]) {
         if (delay) await wait(delay);
-        f = await KapPhone.findRecording({ number: tenDigits(number), since });
+        f = await KapPhone.findRecording({ number: tenDigits(number), since, talkSeconds: Math.round(talkSeconds || 0) });
         if (f.found) break;
     }
-    if (!f?.found) return { uploaded: false, reason: 'no recording found', looked: f?.looked };
+    if (!f?.found) { console.warn('recording not found', f); return { uploaded: false, reason: 'no recording found', looked: f?.looked, media: f?.media }; }
     const { base64, name } = await KapPhone.readFile(f.uri ? { uri: f.uri, name: f.name } : { path: f.path });
     const path = await saveRecording({ callId, uid, base64, name });
     return { uploaded: true, path };
@@ -85,6 +85,23 @@ export const attachRecordingFile = async ({ callId, uid, file }) => {
     if (!String(file.type || '').startsWith('audio/') && !/\.(m4a|mp3|amr|aac|wav|ogg|opus|3gp|awb)$/i.test(file.name)) throw new Error('That is not an audio file.');
     if (file.size > 25 * 1024 * 1024) throw new Error('Recording must be 25 MB or smaller.');
     return saveRecording({ callId, uid, file });
+};
+
+// A recording shared into the app from the phone's own Phone app (Google
+// Phone on Motorola / Pixel keeps its recordings private, so they can only
+// come in by Share). cb gets { path, name, size }.
+export const onSharedRecording = (cb) => {
+    if (!inApp()) return () => {};
+    let seen = '';
+    const take = (r) => { if (r?.path && r.path !== seen) { seen = r.path; cb(r); } };
+    const h = KapPhone.addListener('sharedRecording', take);
+    KapPhone.takeSharedRecording().then(r => r?.found && take(r)).catch(() => {});
+    return () => { Promise.resolve(h).then(x => x?.remove?.()); };
+};
+
+export const attachSharedRecording = async ({ callId, uid, shared }) => {
+    const { base64, name } = await KapPhone.readFile({ path: shared.path });
+    return saveRecording({ callId, uid, base64, name: name || shared.name });
 };
 
 export const recordingUrl = (path) => getDownloadURL(ref(storage, path));

@@ -319,7 +319,7 @@ const StudentProfile = ({ userProfile }) => {
             {tab === 'tests' && <Card key="tests" title="📝 Tests"><Later emoji="🔗" text="Tests run in the CBT system and reach the ERP through KAP Core. Scores, subject split and rank in batch show here after the link." /></Card>}
             {tab === 'hist' && (
                 <Card key="hist" title="🧭 Full history" sub="Every call, change, rating and payment, from telecaller to Director" right={<RatingTag lead={lead} />}>
-                    <FullTimeline events={v.events} />
+                    <FullTimeline events={v.events} user={userProfile} phones={[phoneOf(a), a.motherPhone, studentPhone(a), lead?.phone, lead?.parentPhone]} />
                 </Card>
             )}
 

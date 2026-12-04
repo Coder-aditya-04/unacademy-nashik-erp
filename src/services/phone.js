@@ -52,7 +52,7 @@ const extOf = (name, type = '') => {
 
 const saveRecording = async ({ callId, uid, base64 = null, file = null, name }) => {
     const ext = extOf(name || file?.name, file?.type);
-    const path = `call_recordings/${uid}/${callId}.${ext}`;
+    const path = `call_recordings/${uid}/${callId}-${Date.now().toString(36)}.${ext}`; // new name each time: files are never overwritten
     const meta = { contentType: file?.type?.startsWith('audio/') ? file.type : (MIME[ext] || 'audio/mpeg') };
     if (file) await uploadBytes(ref(storage, path), file, meta);
     else await uploadString(ref(storage, path), base64, 'base64', meta);

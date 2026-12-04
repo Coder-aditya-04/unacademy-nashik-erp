@@ -7,7 +7,7 @@ test('telecaller target is 3 hours', () => {
     assert.equal(talkTargetSec('TELECALLER', 5), 3 * 3600); // sessions only count for counsellors
 });
 
-test('counsellor target drops 15 min per classroom session (4 sessions -> 2 hours)', () => {
+test('counsellor target drops 15 min per parent counselled (4 -> 2 hours)', () => {
     assert.equal(talkTargetSec('COUNSELLOR', 0), 3 * 3600);
     assert.equal(talkTargetSec('COUNSELLOR', 4), 2 * 3600);
     assert.equal(talkTargetSec('Counselor', 12), 0);

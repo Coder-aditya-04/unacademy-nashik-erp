@@ -200,8 +200,7 @@ const FeeStructureManager = ({ userProfile }) => {
                 </div>
                 <div className="max-w-full overflow-x-auto jb-scroll">
                     <Seg label="Fee list" value={activeTab} onChange={(v) => { setActiveTab(v); setEditingKey(null); }} options={[
-                        { value: 'STANDARD', label: 'College Rd & Nashik Rd' },
-                        { value: 'PRAYAS', label: 'Prayas' },
+                        { value: 'STANDARD', label: 'Course fees' },
                         { value: 'HOSTEL', label: '🏠 Hostel' },
                     ]} />
                 </div>

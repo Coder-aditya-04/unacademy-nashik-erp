@@ -3,7 +3,7 @@
 //
 // Director's rule (3 Dec 2026): every telecaller and counsellor has a daily
 // talk-time target (3 hours). A counsellor who counsels parents in person
-// needs less phone time: each classroom session takes some minutes off the
+// needs less phone time: each parent counselled takes some minutes off the
 // target (15 min each by default, so 4 sessions leave 2 hours). The Manager
 // changes these numbers in the Leaderboard settings.
 
@@ -130,7 +130,7 @@ export const buildAlerts = ({ role, me = null, team = [], feesToday = [], newLea
             // One reminder per time slot: late morning, afternoon, evening.
             const slot = h < 14 ? 'am' : h < 17 ? 'pm' : 'eve';
             const left = me.todayTarget - me.todayTalk;
-            out.push({ id: `target-behind-${day}-${slot}`, emoji: '⏱️', tone: 'var(--t-butter)', title: `${dur(left)} of talk time still to go`, body: `You are at ${me.todayPct}% of today's ${dur(me.todayTarget)}${isCounsellor(role) && me.todaySessions ? ` (${me.todaySessions} classroom session${me.todaySessions > 1 ? 's' : ''} counted)` : ''}.`, route: role === 'TELECALLER' ? '/staff/tele/queue' : '/staff/leaderboard' });
+            out.push({ id: `target-behind-${day}-${slot}`, emoji: '⏱️', tone: 'var(--t-butter)', title: `${dur(left)} of talk time still to go`, body: `You are at ${me.todayPct}% of today's ${dur(me.todayTarget)}${isCounsellor(role) && me.todaySessions ? ` (${me.todaySessions} parent${me.todaySessions > 1 ? 's' : ''} counselled counted)` : ''}.`, route: role === 'TELECALLER' ? '/staff/tele/queue' : '/staff/leaderboard' });
         }
     }
     if (me && team.length > 1) {

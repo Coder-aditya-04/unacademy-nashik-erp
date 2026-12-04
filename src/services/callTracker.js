@@ -6,7 +6,7 @@
 import { App } from '@capacitor/app';
 import { addDoc, collection, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { db } from '../firebase';
-import { inApp, talkTimeFromLog } from './phone';
+import { inApp, talkTimeFromLog, uploadRecording } from './phone';
 import { bumpPerf } from './perfService';
 
 export const CALL_LOGGED = 'kap-call-logged';
@@ -22,7 +22,7 @@ const finish = async () => {
     if (!log || log.type === 'NOT_FOUND') return;
     const talkSeconds = Math.max(0, Math.round(log.talkSeconds || 0));
     try {
-        await addDoc(collection(db, 'calls'), {
+        const ref = await addDoc(collection(db, 'calls'), {
             kind: 'COUNSELLOR', phone: String(p.phone).replace(/\D/g, '').slice(-10), studentName: p.name || '',
             centerId: user.centerId || '', by: user.name || 'Staff', byUid: user.uid,
             startedAt: Timestamp.fromMillis(p.at), talkSeconds, talkSource: 'calllog',
@@ -30,6 +30,8 @@ const finish = async () => {
         });
         await bumpPerf(user, { talkSeconds, connected: talkSeconds > 0, at: p.at });
         window.dispatchEvent(new CustomEvent(CALL_LOGGED, { detail: { name: p.name, talkSeconds } }));
+        // The phone's own call recorder file, so the Director can play it from the laptop.
+        if (talkSeconds > 0) uploadRecording({ callId: ref.id, number: p.phone, since: p.at, uid: user.uid }).catch(e => console.error('recording', e));
     } catch (e) { console.error('call tracker', e); }
 };
 

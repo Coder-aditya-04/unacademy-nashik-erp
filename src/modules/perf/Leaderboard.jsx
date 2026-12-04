@@ -1,5 +1,5 @@
 // Leaderboard (Director's ask, 3 Dec 2026): every telecaller and counsellor
-// sees where they stand on talk time, calls, classroom sessions, admissions
+// sees where they stand on talk time, calls, parents counselled, admissions
 // and money collected. The Manager also sees who is behind today with their
 // reason, adds a note after the review meeting, and sets the daily targets.
 import React, { useMemo, useState } from 'react';
@@ -13,7 +13,7 @@ import TargetCard from './TargetCard';
 const inr = (n) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
 const PERIODS = [{ value: 'TODAY', label: 'Today' }, { value: 'WEEK', label: 'Last 7 days' }, { value: 'MONTH', label: 'This month' }];
 const SORTS = {
-    COUNSELLOR: [['pct', 'Target %'], ['talk', 'Talk time'], ['collected', 'Collected'], ['admissions', 'Admissions'], ['sessions', 'Sessions'], ['calls', 'Calls']],
+    COUNSELLOR: [['pct', 'Target %'], ['talk', 'Talk time'], ['collected', 'Collected'], ['admissions', 'Admissions'], ['sessions', 'Counselled'], ['calls', 'Calls']],
     TELECALLER: [['pct', 'Target %'], ['talk', 'Talk time'], ['calls', 'Calls'], ['connected', 'Connected'], ['warm', 'To Admissions']],
 };
 const MEDAL = ['🥇', '🥈', '🥉'];
@@ -27,7 +27,7 @@ const Bar = ({ value, max, tone = 'var(--leaf, var(--ok))' }) => (
 // You against the team average and the top person, one bar each.
 const Compare = ({ me, team, counsellor }) => {
     const items = counsellor
-        ? [['talk', '⏱️ Talk time', dur], ['sessions', '🧑‍🏫 Sessions', (v) => Math.round(v * 10) / 10], ['admissions', '🎓 Admissions', (v) => Math.round(v * 10) / 10], ['collected', '💰 Collected', inr]]
+        ? [['talk', '⏱️ Talk time', dur], ['sessions', '🧑‍🏫 Parents counselled', (v) => Math.round(v * 10) / 10], ['admissions', '🎓 Admissions', (v) => Math.round(v * 10) / 10], ['collected', '💰 Collected', inr]]
         : [['talk', '⏱️ Talk time', dur], ['calls', '📞 Calls', (v) => Math.round(v)], ['connected', '✅ Connected', (v) => Math.round(v)], ['warm', '🔥 To Admissions', (v) => Math.round(v)]];
     return (
         <Card title="You and the team" sub="Your number, the team average and the best">
@@ -72,10 +72,10 @@ const TargetsEditor = ({ targets, userProfile }) => {
             <div className="grid sm:grid-cols-3 gap-4">
                 {field('telecallerMin', 'Telecaller', `min (${dur((Number(v.telecallerMin) || 0) * 60)})`)}
                 {field('counsellorMin', 'Counsellor', `min (${dur((Number(v.counsellorMin) || 0) * 60)})`)}
-                {field('sessionMin', 'Less per classroom session', 'min')}
+                {field('sessionMin', 'Less per parent counselled', 'min')}
             </div>
             <p className="text-[12.5px] mt-3" style={{ color: 'var(--muted)' }}>
-                Example: with {Number(v.sessionMin) || 0} min per session, a counsellor who counsels 4 parents in the classroom needs {dur(Math.max(0, (Number(v.counsellorMin) || 0) - 4 * (Number(v.sessionMin) || 0)) * 60)} on the phone.
+                Example: with {Number(v.sessionMin) || 0} min per session, a counsellor who counsels 4 parents in person needs {dur(Math.max(0, (Number(v.counsellorMin) || 0) - 4 * (Number(v.sessionMin) || 0)) * 60)} on the phone.
             </p>
             {t && <div className="mt-3 flex gap-2"><button type="button" className="jb-act jb-act-ink" onClick={save}>Save targets</button><button type="button" className="jb-act jb-act-line" onClick={() => setT(null)}>Cancel</button></div>}
         </Card>
@@ -112,14 +112,14 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
     const me = list.find(r => r.uid === userProfile?.uid);
     const behind = boss ? (rows || []).filter(r => r.todayTarget > 0 && r.todayPct < 100).sort((a, b) => a.todayPct - b.todayPct) : [];
     const counsellor = who === 'COUNSELLOR';
-    const cols = counsellor ? ['Talk time', 'Sessions', 'Admissions', 'Collected'] : ['Talk time', 'Calls', 'Connected', 'To Admissions'];
+    const cols = counsellor ? ['Talk time', 'Counselled', 'Admissions', 'Collected'] : ['Talk time', 'Calls', 'Connected', 'To Admissions'];
 
     return (
         <div className="space-y-5 max-w-[1180px]">
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="jb-h text-[28px]">🏆 Leaderboard</h1>
-                    <p className="jb-sub text-[14px]">Talk time against the daily target{counsellor ? ', classroom sessions, admissions and money collected' : ', calls and leads sent to Admissions'}.</p>
+                    <p className="jb-sub text-[14px]">Talk time against the daily target{counsellor ? ', parents counselled, admissions and money collected' : ', calls and leads sent to Admissions'}.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <Seg size="sm" label="Team" value={who} onChange={(v) => { setWho(v); setSort('pct'); }} options={[{ value: 'COUNSELLOR', label: '🎓 Counsellors' }, { value: 'TELECALLER', label: '🎧 Telecallers' }]} />
@@ -150,7 +150,7 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
                     {me && list.length > 1 && <Compare me={me} team={list} counsellor={counsellor} />}
 
                     <Card title={`${counsellor ? 'Counsellors' : 'Telecallers'} · ${PERIODS.find(p => p.value === period).label.toLowerCase()}`}
-                        sub={days > 1 ? `Target is ${days} days of the daily target` : `Target today: ${dur((counsellor ? targets.counsellorMin : targets.telecallerMin) * 60)}${counsellor ? `, ${targets.sessionMin} min less per classroom session` : ''}`}
+                        sub={days > 1 ? `Target is ${days} days of the daily target` : `Target today: ${dur((counsellor ? targets.counsellorMin : targets.telecallerMin) * 60)}${counsellor ? `, ${targets.sessionMin} min less per parent counselled` : ''}`}
                         right={<div className="flex flex-wrap gap-1.5 justify-end">{SORTS[who].map(([k, label]) => (
                             <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className={`jb-act ${sort === k ? 'jb-act-ink' : 'jb-act-line'} !py-1.5 !px-3 text-[12.5px]`}>{label}</button>
                         ))}</div>}>

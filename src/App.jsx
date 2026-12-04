@@ -9,6 +9,7 @@ import { monitorSession } from './services/sessionService'; // Import Session Mo
 import PublicHome from './pages/PublicHome';
 const CounsellorDashboard = lazy(() => import('./pages/CounsellorDashboard'));
 const Leaderboard = lazy(() => import('./modules/perf/Leaderboard'));
+const TeamChat = lazy(() => import('./modules/chat/TeamChat'));
 const FrontDeskDashboard = lazy(() => import('./pages/FrontDeskDashboard'));
 const MainCalculator = lazy(() => import('./pages/MainCalculator'));
 const DirectorDashboard = lazy(() => import('./pages/DirectorDashboard'));
@@ -357,6 +358,12 @@ function App() {
             {(userProfile?.role === 'DIRECTOR' || userProfile?.role === 'MANAGER') ?
               <StudentRecords center={currentCenter} isManager={userProfile?.role === 'MANAGER'} userProfile={userProfile} />
               : <NoAccess />}
+          </StaffLayout>
+        } />
+
+        <Route path="/staff/chat" element={
+          <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
+            <TeamChat userProfile={userProfile} />
           </StaffLayout>
         } />
 

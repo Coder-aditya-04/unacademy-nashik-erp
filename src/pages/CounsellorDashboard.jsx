@@ -109,7 +109,7 @@ const CounsellorDashboard = ({ userProfile, center }) => {
                     </div>
                 </div>
 
-                {/* Talk-time target, classroom sessions and my rank */}
+                {/* Talk-time target, parents counselled and my rank */}
                 <TargetCard userProfile={userProfile} />
 
                 {/* Today in numbers */}

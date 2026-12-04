@@ -2,7 +2,7 @@
 // Needs Java (firebase-tools and @firebase/rules-unit-testing are devDependencies).
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { doc, getDoc, setDoc, updateDoc, writeBatch, collection, query, where, getDocs, addDoc, deleteDoc, increment } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, writeBatch, collection, query, where, getDocs, addDoc, deleteDoc, increment, serverTimestamp } from 'firebase/firestore';
 const env = await initializeTestEnvironment({ projectId: 'demo-erp', firestore: { rules: readFileSync(process.argv[2], 'utf8'), host: '127.0.0.1', port: 8080 } });
 await env.withSecurityRulesDisabled(async (c) => {
   const db = c.firestore();
@@ -201,7 +201,7 @@ await t('staff cannot lower own talk time', updateDoc(doc(staff, 'perf_days', `$
 await t('staff cannot write someone else\'s day', setDoc(doc(staff, 'perf_days', `${day}_staff2`), pd('staff2', { talkSeconds: 60 })), false);
 await t('staff cannot file under a wrong doc id', setDoc(doc(staff, 'perf_days', `2026-12-04_staff1`), pd('staff1', { talkSeconds: 60 })), false);
 await t('staff writes a reason for missing the target', setDoc(doc(staff, 'perf_days', `${day}_staff1`), { reason: 'Seminar at school' }, { merge: true }), true);
-await t('staff adds a classroom session', setDoc(doc(staff, 'perf_days', `${day}_staff1`), { sessionsManual: increment(1) }, { merge: true }), true);
+await t('staff adds a parent counselled', setDoc(doc(staff, 'perf_days', `${day}_staff1`), { sessionsManual: increment(1) }, { merge: true }), true);
 await t('staff cannot write the manager note', setDoc(doc(staff, 'perf_days', `${day}_staff1`), { managerNote: 'all good' }, { merge: true }), false);
 await t('other staff read the leaderboard', getDocs(query(collection(staff2, 'perf_days'), where('day', '>=', day), where('day', '<=', day))), true);
 await t('manager adds a meeting note', updateDoc(doc(mgr, 'perf_days', `${day}_staff1`), { managerNote: 'Talked, will catch up', managerBy: 'Mgr' }), true);
@@ -209,6 +209,26 @@ await t('manager cannot change the talk time', updateDoc(doc(mgr, 'perf_days', `
 await t('recovery has no talk-time day', setDoc(doc(rec, 'perf_days', `${day}_rec1`), pd('rec1', { talkSeconds: 60 })), false);
 await t('manager edits targets', setDoc(doc(mgr, 'settings', 'targets'), { telecallerMin: 180, counsellorMin: 180, sessionMin: 15 }), true);
 await t('counsellor cannot edit targets', setDoc(doc(staff, 'settings', 'targets'), { telecallerMin: 10 }), false);
+// Team chat
+const cm = (uid, text = 'Hello team') => ({ text, by: 'Name', byUid: uid, role: 'COUNSELOR', createdAt: serverTimestamp() });
+await t('staff writes in the whole-team room', addDoc(collection(staff, 'chat_rooms', 'ALL', 'messages'), cm('staff1')), true);
+await t('staff writes in own centre room', addDoc(collection(staff, 'chat_rooms', 'UN_COLLEGE', 'messages'), cm('staff1')), true);
+await t('staff cannot write in another centre room', addDoc(collection(staff, 'chat_rooms', 'UN_NASHIK_RD', 'messages'), cm('staff1')), false);
+await t('staff cannot read another centre room', getDocs(collection(staff, 'chat_rooms', 'UN_NASHIK_RD', 'messages')), false);
+await t('staff cannot write as someone else', addDoc(collection(staff, 'chat_rooms', 'ALL', 'messages'), cm('staff2')), false);
+await t('staff cannot send an empty message', addDoc(collection(staff, 'chat_rooms', 'ALL', 'messages'), cm('staff1', '')), false);
+await t('staff cannot add extra fields', addDoc(collection(staff, 'chat_rooms', 'ALL', 'messages'), { ...cm('staff1'), pinned: true }), false);
+await t('unapproved staff cannot chat', addDoc(collection(pending, 'chat_rooms', 'ALL', 'messages'), cm('pending1')), false);
+await t('signed-out cannot read chat', getDocs(collection(anon, 'chat_rooms', 'ALL', 'messages')), false);
+await t('other centre staff read the whole-team room', getDocs(collection(staff2, 'chat_rooms', 'ALL', 'messages')), true);
+await t('director reads every centre room', getDocs(collection(dir, 'chat_rooms', 'UN_COLLEGE', 'messages')), true);
+{
+  const m = await getDocs(collection(dir, 'chat_rooms', 'ALL', 'messages'));
+  const id = m.docs[0].id;
+  await t('nobody edits a message', updateDoc(doc(staff, 'chat_rooms', 'ALL', 'messages', id), { text: 'changed' }), false);
+  await t('staff cannot delete a message', deleteDoc(doc(staff, 'chat_rooms', 'ALL', 'messages', id)), false);
+  await t('director deletes a message', deleteDoc(doc(dir, 'chat_rooms', 'ALL', 'messages', id)), true);
+}
 console.log(r.join('\n'));
 if (r.some((l) => l.startsWith('FAIL'))) process.exitCode = 1;
 await env.cleanup();

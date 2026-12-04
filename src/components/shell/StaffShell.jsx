@@ -223,7 +223,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                                 <select value={currentCenter.id} onChange={(e) => setCurrentCenter(CENTERS[e.target.value])} className="!bg-transparent pr-1 outline-none font-semibold" style={{ color: '#fff' }}>
                                     <option value="UN_COLLEGE">College Road</option>
                                     <option value="UN_NASHIK_RD">Nashik Road</option>
-                                    <option value="PRAYAS">Prayaas</option>
+                                    
                                 </select>
                             </label>
                         ) : (
@@ -281,7 +281,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                             <select value={currentCenter.id} onChange={(e) => setCurrentCenter(CENTERS[e.target.value])} className="bg-transparent outline-none cursor-pointer">
                                 <option value="UN_COLLEGE">College Road</option>
                                 <option value="UN_NASHIK_RD">Nashik Road</option>
-                                <option value="PRAYAS">Prayaas</option>
+                                
                             </select>
                         </label>
                     ) : (
@@ -309,7 +309,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                         <select aria-label="Centre" value={currentCenter.id} onChange={(e) => setCurrentCenter(CENTERS[e.target.value])} className="md:hidden flex-1 min-w-0 px-3 h-[42px] rounded-full text-[13px] font-semibold" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)', color: 'var(--ink)' }}>
                             <option value="UN_COLLEGE">College Road</option>
                             <option value="UN_NASHIK_RD">Nashik Road</option>
-                            <option value="PRAYAS">Prayaas</option>
+                            
                         </select>
                     )}
                     <AcademicYearPicker className="md:hidden" />

@@ -32,7 +32,7 @@ export const addTalk = async (user, seconds, at = Date.now()) => {
     await setDoc(doc(db, PERF, perfId(day, user.uid)), { ...base(user, day), talkSeconds: increment(Math.min(4 * 3600, Math.round(seconds))), updatedAt: serverTimestamp() }, { merge: true });
 };
 
-// A counsellor's classroom session that did not come through the front desk.
+// A counsellor's parent counselled that did not come through the front desk.
 export const addSession = async (user, delta = 1) => {
     const day = ymdLocal();
     await setDoc(doc(db, PERF, perfId(day, user.uid)), { ...base(user, day), sessionsManual: increment(delta > 0 ? 1 : -1), updatedAt: serverTimestamp() }, { merge: true });
@@ -58,7 +58,7 @@ const rows = (s) => s.docs.map(d => ({ id: d.id, ...d.data() }));
 // data. One Firestore listener per query is shared between them (several
 // identical listeners opened and closed together upset the Firestore SDK).
 const shared = new Map(); // key -> { cbs:Set, last, stop, timer }
-const share = (key, open, cb) => {
+export const share = (key, open, cb) => {
     let e = shared.get(key);
     if (!e) {
         e = { cbs: new Set(), last: undefined, stop: null, timer: null };

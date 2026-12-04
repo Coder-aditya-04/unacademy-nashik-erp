@@ -510,7 +510,7 @@ const LeadDashboard = ({ userProfile }) => {
 
             {isDirector && (
                 <div className="max-w-full overflow-x-auto jb-scroll self-start"><Seg label="Centre" value={viewCenter} onChange={setViewCenter} size="sm"
-                    options={[{ value: 'ALL', label: 'All centres' }, { value: 'UN_COLLEGE', label: 'College Road' }, { value: 'UN_NASHIK_RD', label: 'Nashik Road' }, { value: 'PRAYAS', label: 'Prayaas' }]} /></div>
+                    options={[{ value: 'ALL', label: 'All centres' }, { value: 'UN_COLLEGE', label: 'College Road' }, { value: 'UN_NASHIK_RD', label: 'Nashik Road' }]} /></div>
             )}
 
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">

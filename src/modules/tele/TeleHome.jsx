@@ -254,18 +254,22 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
 
 /* ---------------- Calls today ---------------- */
 const DAYS = [{ value: 'TODAY', label: 'Today' }, { value: 'YESTERDAY', label: 'Yesterday' }, { value: 'WEEK', label: 'Last 7 days' }];
+const TEAMS = [{ value: 'TELE', label: '🎧 Telecallers' }, { value: 'COUNSELLOR', label: '🧑‍🏫 Counsellors' }, { value: 'ALL', label: 'Everyone' }];
+const TEAM_SUB = { TELE: 'All telecallers', COUNSELLOR: 'All counsellors', ALL: 'Everyone' };
 const CallsToday = ({ centre, people }) => {
     const [calls, setCalls] = useState(null);
     const [range, setRange] = useState('TODAY');
     const [who, setWho] = useState('');
     const [recOnly, setRecOnly] = useState(false);
+    const [team, setTeam] = useState('TELE');
     const since = useMemo(() => dayStart(Date.now()) - ({ TODAY: 0, YESTERDAY: 1, WEEK: 6 }[range]) * 864e5, [range]);
     const until = range === 'YESTERDAY' ? dayStart(Date.now()) : Infinity;
-    useEffect(() => { setCalls(null); return subscribeCalls(centre, since, (list) => setCalls(list.filter(c => c.kind !== 'COUNSELLOR'))); }, [centre, since]);
+    useEffect(() => { setCalls(null); return subscribeCalls(centre, since, setCalls); }, [centre, since]);
     const v = useMemo(() => {
-        const list = (calls || []).filter(c => (toMs(c.startedAt) || 0) < until).slice().sort((a, b) => (toMs(b.startedAt) || 0) - (toMs(a.startedAt) || 0));
+        const inTeam = (c) => team === 'ALL' || (team === 'COUNSELLOR') === (c.kind === 'COUNSELLOR');
+        const list = (calls || []).filter(c => inTeam(c) && (toMs(c.startedAt) || 0) < until).slice().sort((a, b) => (toMs(b.startedAt) || 0) - (toMs(a.startedAt) || 0));
         const by = {};
-        people.forEach(p => { by[p.uid] = { name: p.name, n: 0, conn: 0, talk: 0, warm: 0, first: null, last: null }; });
+        if (team !== 'COUNSELLOR') people.forEach(p => { by[p.uid] = { name: p.name, n: 0, conn: 0, talk: 0, warm: 0, first: null, last: null }; });
         list.forEach(c => {
             const r = by[c.byUid] || (by[c.byUid] = { name: c.by, n: 0, conn: 0, talk: 0, warm: 0, first: null, last: null });
             const ms = toMs(c.startedAt);
@@ -275,22 +279,23 @@ const CallsToday = ({ centre, people }) => {
         const hours = Array.from({ length: 13 }, (_, i) => ({ h: 8 + i, n: list.filter(c => new Date(toMs(c.startedAt)).getHours() === 8 + i).length }));
         const shown = list.filter(c => (!who || c.byUid === who) && (!recOnly || c.recordingPath));
         return { list, shown, recs: list.filter(c => c.recordingPath).length, rows: Object.entries(by).sort((a, b) => b[1].n - a[1].n), hours, n: list.length, conn: list.filter(c => c.result === 'CONNECTED').length, talk: list.reduce((s, c) => s + (c.talkSeconds || 0), 0), warm: list.filter(c => STAGE[c.stage]?.promote).length };
-    }, [calls, people, until, who, recOnly]);
+    }, [calls, people, until, who, recOnly, team]);
     if (calls === null) return <div className="jb-sk h-[360px] rounded-3xl" />;
     const peak = Math.max(1, ...v.hours.map(h => h.n));
     return (
         <div className="space-y-5">
+            <Seg label="Team" value={team} onChange={(t) => { setTeam(t); setWho(''); }} options={TEAMS} />
             <div className="jb-grid4">
-                <Tile tone="blue" emoji="📞" title="Calls today" value={<Count value={v.n} />} sub="All telecallers" />
+                <Tile tone="blue" emoji="📞" title="Calls today" value={<Count value={v.n} />} sub={TEAM_SUB[team]} />
                 <Tile tone="sage" emoji="✅" title="Connected" value={<Count value={v.conn} />} sub={v.n ? `${Math.round((v.conn / v.n) * 100)}% of calls` : 'No calls yet'} delay={60} />
                 <Tile tone="butter" emoji="⏱️" title="Talk time" value={mins(v.talk)} sub={`🎙️ ${v.recs} call${v.recs === 1 ? '' : 's'} recorded`} delay={120} />
                 <Tile tone="coral" emoji="🔥" title="Sent to Admissions" value={<Count value={v.warm} />} sub="Interested or visit booked" delay={180} />
             </div>
             <div className="jb-grid21">
                 <Card title="Leaderboard" sub="By calls · working time counts gaps under 15 min between calls">
-                    {v.rows.length === 0 ? <Empty emoji="🎧">No telecallers yet.</Empty> : (
+                    {v.rows.length === 0 ? <Empty emoji="🎧">No calls yet.</Empty> : (
                         <table className="w-full text-[13px]">
-                            <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['#', 'Telecaller', 'Calls', 'Connected', 'Talk', 'Working', 'Breaks', 'To Admissions', 'First – last call'].map(h => <th key={h} className="font-semibold py-1.5">{h}</th>)}</tr></thead>
+                            <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['#', team === 'TELE' ? 'Telecaller' : 'Caller', 'Calls', 'Connected', 'Talk', 'Working', 'Breaks', 'To Admissions', 'First – last call'].map(h => <th key={h} className="font-semibold py-1.5">{h}</th>)}</tr></thead>
                             <tbody>{v.rows.map(([uid, r], i) => (
                                 <tr key={uid} style={{ borderTop: '1px solid var(--line)' }}>
                                     <td className="py-2">{i === 0 && r.n ? '🏆' : i + 1}</td><td className="font-bold">{r.name}</td>
@@ -315,9 +320,9 @@ const CallsToday = ({ centre, people }) => {
             <Card title="Calls and recordings" sub="Press ▶ to listen to any recorded call"
                 right={<div className="flex flex-wrap items-center gap-2">
                     <Seg size="sm" label="Days" value={range} onChange={setRange} options={DAYS} />
-                    <select value={who} onChange={e => setWho(e.target.value)} className="jb-act jb-act-line" aria-label="Telecaller">
-                        <option value="">All telecallers</option>
-                        {people.map(p => <option key={p.uid} value={p.uid}>{p.name}</option>)}
+                    <select value={who} onChange={e => setWho(e.target.value)} className="jb-act jb-act-line" aria-label="Caller">
+                        <option value="">{TEAM_SUB[team]}</option>
+                        {v.rows.map(([uid, r]) => <option key={uid} value={uid}>{r.name}</option>)}
                     </select>
                     <button type="button" aria-pressed={recOnly} onClick={() => setRecOnly(x => !x)} className={`jb-act ${recOnly ? 'jb-act-ink' : 'jb-act-line'}`}>🎙️ Recorded only</button>
                 </div>}>

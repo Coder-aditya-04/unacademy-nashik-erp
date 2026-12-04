@@ -585,7 +585,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                         {step === 2 && (
                             <div className="grid sm:grid-cols-2 gap-4">
                                 <label className="block"><span className="block text-[12.5px] font-bold mb-1.5">Centre <span className="font-medium" style={{ color: 'var(--muted)' }}>· where the student studies</span></span>
-                                    <select value={selectedCenterId} onChange={(e) => setSelectedCenterId(e.target.value)} className="jb-input">{Object.entries(CENTERS).map(([id, info]) => <option key={id} value={id}>{info.name}</option>)}</select></label>
+                                    <select value={selectedCenterId} onChange={(e) => setSelectedCenterId(e.target.value)} className="jb-input">{Object.entries(CENTERS).filter(([id]) => id !== 'PRAYAS' || selectedCenterId === 'PRAYAS').map(([id, info]) => <option key={id} value={id}>{info.name}</option>)}</select></label>
                                 <Chips label="Mode" value={formData.admissionMode} onPick={(v) => set('admissionMode', v)} list={[['OFFLINE', '🏫 Classroom'], ['ONLINE', '💻 Online']]} />
                                 <label className="block sm:col-span-2"><span className="block text-[12.5px] font-bold mb-1.5">Course <span style={{ color: 'var(--late)' }}>*</span></span>
                                     <select value={optValue} onChange={(e) => pickCourse(e.target.value)} className="jb-input">

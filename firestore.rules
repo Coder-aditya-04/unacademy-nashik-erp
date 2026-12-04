@@ -351,6 +351,23 @@ service cloud.firestore {
     // Each person adds to their own day only; counters only go up, by at
     // most 4 hours of talk per write. The team reads them for the leaderboard.
     // The Manager adds a note after the review meeting.
+    // Team chat: one room for everyone ('ALL') and one per centre. People
+    // write only as themselves; nobody edits; only the Director removes.
+    function chatRoomOk(room) {
+      return room == 'ALL' || canAccessCenter(room);
+    }
+    match /chat_rooms/{room}/messages/{id} {
+      allow read: if isVerified() && chatRoomOk(room);
+      allow create: if isVerified() && chatRoomOk(room)
+                    && request.resource.data.keys().hasOnly(['text', 'by', 'byUid', 'role', 'createdAt'])
+                    && request.resource.data.byUid == request.auth.uid
+                    && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+                    && shortString(request.resource.data.get('by', ''), 80) && shortString(request.resource.data.get('role', ''), 30)
+                    && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isDirector();
+    }
+
     match /perf_days/{id} {
       allow read: if isVerified();
       allow create: if isSalesStaff() && perfOwnDoc(id) && perfCounters(null);

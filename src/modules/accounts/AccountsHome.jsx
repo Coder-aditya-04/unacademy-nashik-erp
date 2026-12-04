@@ -183,6 +183,49 @@ const Drawer = ({ a, onClose }) => {
     );
 };
 
+// Any card opens the students behind its number (Director, 4 Dec: "click on
+// KAP QR card and see the KAP QR payment students").
+const ListSheet = ({ list, onClose }) => {
+    const navigate = useNavigate();
+    useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
+    const total = list.rows.reduce((x, r) => x + (r.p ? r.p.amount : balanceOf(r.a)), 0);
+    return (
+        <Layer>
+            <button type="button" aria-label="Close" onClick={onClose} className="fixed inset-0 z-[70] shell-fade" style={{ background: 'rgba(17,25,21,.32)' }} />
+            <aside aria-label={list.title} role="dialog" aria-modal="true"
+                className="fixed z-[71] top-0 right-0 bottom-0 w-full max-w-[480px] overflow-y-auto shell-slide-in p-5"
+                style={{ background: 'var(--panel)', color: 'var(--ink)', boxShadow: '-10px 0 30px rgba(29,42,34,.18)' }}>
+                <div className="flex items-start gap-3 mb-4">
+                    <div className="flex-1 min-w-0">
+                        <h2 className="jb-h text-[20px]">{list.title}</h2>
+                        <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{list.rows.length} {list.rows[0]?.p ? (list.rows.length === 1 ? 'payment' : 'payments') : (list.rows.length === 1 ? 'student' : 'students')} · {inr(total)}</p>
+                    </div>
+                    <button type="button" onClick={onClose} aria-label="Close" className="w-[38px] h-[38px] rounded-full shrink-0" style={{ background: 'var(--cream2)' }}>✕</button>
+                </div>
+                {list.rows.length === 0 ? <Empty emoji="🌿">Nothing here for this period.</Empty> : (
+                    <ul className="flex flex-col gap-2">
+                        {list.rows.slice(0, 300).map(({ a, p }, i) => (
+                            <li key={`${a.id}-${p?.ms || i}-${i}`}>
+                                <button type="button" onClick={() => navigate(`/staff/student/${a.id}`)} className="jb-lift w-full text-left flex items-center gap-3 rounded-2xl px-3 py-2.5" style={{ background: 'var(--cream)' }}>
+                                    <Avatar name={a.studentName} size={36} />
+                                    <span className="flex-1 min-w-0">
+                                        <b className="block text-[13.5px] truncate">{a.studentName}{a.rollNumber ? <span className="font-semibold" style={{ color: 'var(--muted)' }}> · {a.rollNumber}</span> : null}</b>
+                                        <span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>
+                                            {p ? `${modeOf(p.mode).n} · ${dateLabel(p.ms)} · ${a.counsellorName || a.bookedBy || 'desk'}` : `${programLabel(a.program)} · ${CENTRE_NAME[centreOf(a)]} · paid ${inr(a.totalPaid)} of ${inr(a.amount)}`}
+                                        </span>
+                                    </span>
+                                    <b className="text-[14px] tabular-nums" style={{ color: p ? 'var(--ink)' : 'var(--late)' }}>{inr(p ? p.amount : balanceOf(a))}</b>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {list.rows.length > 300 && <p className="text-[12px] mt-2" style={{ color: 'var(--muted)' }}>Showing the first 300. Use the full ledger for the rest.</p>}
+            </aside>
+        </Layer>
+    );
+};
+
 const AccountsHome = ({ onFullTools, userProfile }) => {
     const [centre, setCentre] = useState('ALL');
     const [period, setPeriod] = useState('MONTH');
@@ -190,19 +233,24 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
     const [admissions, setAdmissions] = useState(null);
     const [sel, setSel] = useState(null);
     const [month, setMonth] = useState(5);
+    const [list, setList] = useState(null);
     const now = Date.now();
 
     useEffect(() => subscribeAdmissions('ALL', (d) => setAdmissions(d || [])), []);
+    // The "To verify" queue spans every session: a token taken before 1 Dec
+    // (last session) still needs Accounts to check it.
+    const [everyAdm, setEveryAdm] = useState(null);
+    useEffect(() => subscribeAdmissions('ALL', (d) => setEveryAdm(d || []), { allSessions: true }), []);
     const [intakes, setIntakes] = useState([]);
     useEffect(() => subscribePendingIntakes(setIntakes), []);
-    const admById = useMemo(() => new Map((admissions || []).map(a => [a.id, a])), [admissions]);
+    const admById = useMemo(() => new Map((everyAdm || admissions || []).map(a => [a.id, a])), [admissions, everyAdm]);
     const desk = intakes.filter(i => centre === 'ALL' || inCentre({ centerId: i.centerId }, centre));
 
     const v = useMemo(() => {
         const all = (admissions || []).filter(a => inCentre(a, centre));
         const live = all.filter(isLive);
         const range = rangeFor(period, now);
-        const queue = all.filter(a => QUEUE.includes(a.status)).sort((x, y) => (createdMs(x) || 0) - (createdMs(y) || 0));
+        const queue = (everyAdm || admissions || []).filter(a => inCentre(a, centre) && QUEUE.includes(a.status)).sort((x, y) => (createdMs(x) || 0) - (createdMs(y) || 0));
         const cheques = live.flatMap(a => paymentsOf(a).filter(p => modeOf(p.mode).key === 'CHEQUE' && p.ms > now - 45 * DAY).map(p => ({ a, p })))
             .sort((x, y) => y.p.ms - x.p.ms);
         const refunds = all.filter(a => a.status === 'REFUNDED' || Number(a.refundAmount) > 0);
@@ -236,11 +284,11 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
         });
 
         return {
-            queue, cheques, refunds, collected, outstanding, dueInRange, promised, coun, accts, months, payCount: pays.length,
+            pays, live, range, queue, cheques, refunds, collected, outstanding, dueInRange, promised, coun, accts, months, payCount: pays.length,
             spark: buckets.map(b => collectedIn(live, b)),
             todayIn: collectedIn(live, rangeFor('TODAY', now)),
         };
-    }, [admissions, centre, period, now]);
+    }, [admissions, everyAdm, centre, period, now]);
 
     const loading = admissions === null;
     const pctIn = v.collected + v.dueInRange > 0 ? Math.round((v.collected / (v.collected + v.dueInRange)) * 100) : 100;
@@ -249,6 +297,14 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
     const rows = tab === 'VERIFY' ? v.queue : tab === 'CHEQUES' ? v.cheques : v.refunds;
     const periodWord = { TODAY: 'today', MONTH: 'this month', SESSION: 'this session' }[period];
     const TICKS = 40;
+    const byMs = (x, y) => (y.p?.ms || 0) - (x.p?.ms || 0);
+    const openPays = (title, keep) => setList({ title, rows: v.pays.filter(keep).map(p => ({ a: p.a, p })).sort(byMs) });
+    const openToday = () => { const r = rangeFor('TODAY', now); setList({ title: 'Money in today', rows: v.live.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, r)).map(p => ({ a, p }))).sort(byMs) }); };
+    const openDue = (title, keep) => setList({ title, rows: v.live.filter(a => balanceOf(a) > 0 && keep(a)).sort((x, y) => balanceOf(y) - balanceOf(x)).map(a => ({ a })) });
+    const openMonth = (i) => {
+        const d = new Date(now); const r = [new Date(d.getFullYear(), d.getMonth() - 5 + i, 1).getTime(), new Date(d.getFullYear(), d.getMonth() - 4 + i, 1).getTime()];
+        setList({ title: `Money in ${v.months[i].l}`, rows: v.live.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, r)).map(p => ({ a, p }))).sort(byMs) });
+    };
 
     return (
         <div className="flex flex-col gap-5">
@@ -268,9 +324,9 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                 <div className="flex flex-col gap-4" aria-busy="true"><div className="jb-grid4"><div className="jb-sk h-36" /><div className="jb-sk h-36" /><div className="jb-sk h-36" /><div className="jb-sk h-36" /></div><div className="jb-sk h-96" /></div>
             ) : (<>
                 <div className="jb-grid4">
-                    <Tile tone="sage" title="Collected" emoji="💰" spark={v.spark} value={<Count value={v.collected} format={inr} />} sub={`${v.payCount} payments ${periodWord}`} />
-                    <Tile tone="blue" title="Money in today" emoji="📥" delay={60} value={<Count value={v.todayIn} format={inr} />} sub="All modes, all desks" />
-                    <Tile tone="coral" title="Still to collect" emoji="⏰" delay={120} value={<Count value={v.outstanding} format={lakh} />} sub="Balance across live admissions" />
+                    <Tile tone="sage" title="Collected" emoji="💰" onClick={() => openPays(`Collected ${periodWord}`, () => true)} spark={v.spark} value={<Count value={v.collected} format={inr} />} sub={`${v.payCount} payments ${periodWord}`} />
+                    <Tile tone="blue" title="Money in today" emoji="📥" delay={60} onClick={() => openToday()} value={<Count value={v.todayIn} format={inr} />} sub="All modes, all desks" />
+                    <Tile tone="coral" title="Still to collect" emoji="⏰" delay={120} onClick={() => openDue('Still to collect', () => true)} value={<Count value={v.outstanding} format={lakh} />} sub="Balance across live admissions" />
                     <div className="jb-rise flex flex-col rounded-[24px] p-5" style={{ background: 'var(--pine)', color: '#FFFFFF', animationDelay: '180ms', minHeight: 150 }}>
                         <div className="flex justify-between items-center"><span className="text-[13px] font-bold" style={{ color: '#C9D8BC' }}>Waiting for you</span><span aria-hidden="true" className="text-[20px]">✅</span></div>
                         <p className="text-[40px] font-extrabold leading-none mt-2"><Count value={v.queue.length + desk.length} /></p>
@@ -333,21 +389,21 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                                 </div>
                             </div>
                             <div className="grid grid-cols-3 gap-2 mt-1">
-                                <div className="rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-sage)' }}><p className="text-[11.5px] font-bold">Collected</p><b className="text-[14px]">{lakh(v.collected)}</b></div>
-                                <div className="rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-coral)' }}><p className="text-[11.5px] font-bold">Still due</p><b className="text-[14px]">{lakh(v.dueInRange)}</b></div>
-                                <div className="rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-butter)' }}><p className="text-[11.5px] font-bold">Promised</p><b className="text-[14px]">{lakh(v.promised)}</b></div>
+                                <button type="button" onClick={() => openPays(`Collected ${periodWord}`, () => true)} className="jb-lift text-left rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-sage)' }}><p className="text-[11.5px] font-bold">Collected</p><b className="text-[14px]">{lakh(v.collected)}</b></button>
+                                <button type="button" onClick={() => openDue(`Due ${periodWord}`, (a) => { const d = parseDay(a.nextPaymentDate); return d != null && d < v.range[1]; })} className="jb-lift text-left rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-coral)' }}><p className="text-[11.5px] font-bold">Still due</p><b className="text-[14px]">{lakh(v.dueInRange)}</b></button>
+                                <button type="button" onClick={() => openDue('Promised to pay', (a) => { const d = parseDay(a.promisedDate); return d != null && d >= dayStart(now); })} className="jb-lift text-left rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-butter)' }}><p className="text-[11.5px] font-bold">Promised</p><b className="text-[14px]">{lakh(v.promised)}</b></button>
                             </div>
                         </Card>
                         <Card title="Collected by" right={<span className="text-[12px]" style={{ color: 'var(--muted)' }}>counsellor or desk</span>} delay={240}>
                             {v.coun.length === 0 && <Empty emoji="🌿">No payments {periodWord} yet.</Empty>}
                             <div className="flex flex-col gap-3">
                                 {v.coun.map((c, i) => (
-                                    <div key={c.n}>
+                                    <button type="button" key={c.n} onClick={() => openPays(`Collected by ${c.n}`, (p) => (p.a.counsellorName || p.a.bookedBy || 'Front desk') === c.n)} className="block w-full text-left jb-lift rounded-xl">
                                         <div className="flex justify-between text-[13px] mb-1"><span>{c.n} <span style={{ color: 'var(--muted)' }}>· {c.c}</span></span><b>{lakh(c.v)}</b></div>
                                         <div className="h-2 rounded-md overflow-hidden" style={{ background: 'var(--cream2)' }}>
                                             <span className="jb-growx block h-full rounded-md" style={{ width: `${(c.v / maxCoun) * 100}%`, background: i ? 'var(--sage2)' : 'var(--ok)', animationDelay: `${i * 70}ms` }} />
                                         </div>
-                                    </div>
+                                    </button>
                                 ))}
                             </div>
                         </Card>
@@ -362,7 +418,7 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                         </div>}>
                         <div className="grid grid-cols-6 gap-3.5 items-end h-[200px]">
                             {v.months.map((m, i) => (
-                                <button key={m.l} type="button" onClick={() => setMonth(i)} aria-pressed={month === i}
+                                <button key={m.l} type="button" onClick={() => { setMonth(i); openMonth(i); }} aria-pressed={month === i}
                                     aria-label={`${m.l}: booked ${lakh(m.booked)}, collected ${lakh(m.got)}`}
                                     className="relative h-full flex items-end justify-center gap-1 rounded-xl" style={{ background: month === i ? 'var(--cream)' : 'transparent' }}>
                                     {month === i && <span className="absolute -top-1 left-1/2 -translate-x-1/2 jb-tag jb-tag-soft jb-pop whitespace-nowrap" style={{ background: 'var(--ink)', color: 'var(--on-ink)' }}>{lakh(m.got)}</span>}
@@ -378,18 +434,19 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                     <Card title="Where money landed" sub={`By payment mode, ${periodWord}`} delay={340}>
                         {v.accts.length === 0 && <Empty emoji="🌿">No payments {periodWord} yet.</Empty>}
                         {v.accts.map(a => (
-                            <div key={a.key} className="jb-lift flex items-center gap-3 px-3 py-2.5 rounded-2xl mb-2" style={{ background: 'var(--cream)' }}>
+                            <button type="button" key={a.key} onClick={() => openPays(`${a.n} · ${periodWord}`, (p) => modeOf(p.mode).key === a.key)} className="jb-lift w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-2xl mb-2" style={{ background: 'var(--cream)' }}>
                                 <span aria-hidden="true" className="w-9 h-9 rounded-xl flex items-center justify-center text-[17px]" style={{ background: a.bg }}>{a.e}</span>
                                 <div className="flex-1 min-w-0"><p className="text-[13.5px] font-bold">{a.n}</p><p className="text-[11.5px]" style={{ color: 'var(--muted)' }}>{a.cnt} payment{a.cnt === 1 ? '' : 's'}</p></div>
                                 <Spark points={a.spark} color={a.c} w={64} h={24} />
                                 <b className="text-[14px] min-w-[62px] text-right">{lakh(a.v)}</b>
-                            </div>
+                            </button>
                         ))}
                     </Card>
                 </div>
             </>)}
 
             {sel && <Drawer a={sel} onClose={() => setSel(null)} />}
+            {list && <ListSheet list={list} onClose={() => setList(null)} />}
         </div>
     );
 };

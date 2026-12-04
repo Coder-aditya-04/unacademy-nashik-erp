@@ -279,7 +279,7 @@ const FeeRecovery = ({ userProfile }) => {
                     <div className="flex flex-wrap gap-2 items-center">
                         <Seg size="sm" label="Show" value={showUpcomingOnly ? 'SOON' : 'ALL'} onChange={(v) => setShowUpcomingOnly(v === 'SOON')} options={[{ value: 'SOON', label: 'Late + next 7 days' }, { value: 'ALL', label: 'All balances' }]} />
                         {isDirector && (
-                            <div className="max-w-full overflow-x-auto jb-scroll"><Seg size="sm" label="Centre" value={viewCenter} onChange={setViewCenter} options={[{ value: 'ALL', label: 'All centres' }, { value: 'UN_COLLEGE', label: 'College Road' }, { value: 'UN_NASHIK_RD', label: 'Nashik Road' }, { value: 'PRAYAS', label: 'Prayaas' }]} /></div>
+                            <div className="max-w-full overflow-x-auto jb-scroll"><Seg size="sm" label="Centre" value={viewCenter} onChange={setViewCenter} options={[{ value: 'ALL', label: 'All centres' }, { value: 'UN_COLLEGE', label: 'College Road' }, { value: 'UN_NASHIK_RD', label: 'Nashik Road' }]} /></div>
                         )}
                     </div>
                 </div>

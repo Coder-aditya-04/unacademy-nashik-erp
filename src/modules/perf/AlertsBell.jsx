@@ -12,6 +12,7 @@ import { subscribeMyNewLeads } from '../../services/perfService';
 import { fetchUpcomingInstallments } from '../../services/paymentService';
 import { inApp } from '../../services/phone';
 import { CALL_LOGGED } from '../../services/callTracker';
+import { CHAT_SEEN, chatRooms, chatSeenAt, subscribeLatest } from '../../services/chatService';
 import { buildAlerts, dur, isCaller, isCounsellor } from '../../utils/targets';
 
 const readSet = (k) => { try { return new Set(JSON.parse(localStorage.getItem(k) || '[]')); } catch { return new Set(); } };
@@ -42,6 +43,9 @@ const AlertsBell = ({ userProfile, hero = false }) => {
     const [open, setOpen] = useState(false);
     const seenKey = `kap_alerts_seen_${uid}`, rungKey = `kap_alerts_rung_${uid}`;
     const [seen, setSeen] = useState(() => readSet(seenKey));
+    const [chat, setChat] = useState({}); // room -> latest message
+    const [chatTick, setChatTick] = useState(0);
+    const rooms = useMemo(() => chatRooms(userProfile), [userProfile]);
 
     useEffect(() => { const t = setInterval(() => setNow(new Date()), 120000); return () => clearInterval(t); }, []);
     useEffect(() => {
@@ -59,13 +63,31 @@ const AlertsBell = ({ userProfile, hero = false }) => {
         return () => window.removeEventListener(CALL_LOGGED, on);
     }, [toast]);
 
+    // Newest team-chat message in each of my rooms.
+    useEffect(() => {
+        if (!uid) return undefined;
+        const stops = rooms.map(r => subscribeLatest(r.id, (m) => setChat(c => ({ ...c, [r.id]: m }))));
+        const on = () => setChatTick(t => t + 1);
+        window.addEventListener(CHAT_SEEN, on);
+        return () => { stops.forEach(f => f()); window.removeEventListener(CHAT_SEEN, on); };
+    }, [uid, rooms]);
+    const chatAlerts = useMemo(() => {
+        void chatTick;
+        return rooms.flatMap(r => {
+            const m = chat[r.id];
+            const ms = m?.createdAt?.toMillis ? m.createdAt.toMillis() : 0;
+            if (!m || m.byUid === uid || !ms || ms <= chatSeenAt(uid, r.id)) return [];
+            return [{ id: `chat-${r.id}-${m.id}`, emoji: '💬', tone: 'var(--t-blue)', title: `${m.by} in ${r.label.replace(/^\S+\s/, '')}`, body: m.text.length > 90 ? `${m.text.slice(0, 90)}…` : m.text, route: '/staff/chat' }];
+        });
+    }, [chat, rooms, uid, chatTick]);
+
     const alerts = useMemo(() => {
-        if (!rows) return [];
+        if (!rows) return chatAlerts;
         const me = caller ? rows.find(r => r.uid === uid) || null : null;
         const team = me ? rows.filter(r => isCounsellor(r.role) === counsellor) : [];
         const behind = boss ? rows.filter(r => r.todayTarget > 0 && r.todayPct < 60) : [];
-        return buildAlerts({ role, me, team, feesToday: fees, newLeads, behind, now });
-    }, [rows, caller, counsellor, boss, uid, role, fees, newLeads, now]);
+        return [...chatAlerts, ...buildAlerts({ role, me, team, feesToday: fees, newLeads, behind, now })];
+    }, [rows, caller, counsellor, boss, uid, role, fees, newLeads, now, chatAlerts]);
 
     const unread = alerts.filter(a => !seen.has(a.id));
 

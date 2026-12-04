@@ -5,7 +5,9 @@ import { FullTimeline, RatingPicker, RatingTag } from '../../../components/j/Lea
 import { buildTimeline } from '../../../utils/timeline';
 import { rememberRecent } from '../../../utils/recent';
 import { db } from '../../../firebase';
-import { doc, getDoc } from 'firebase/firestore'; // Import Firestore functions
+import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore'; // Import Firestore functions
+import { addSession } from '../../../services/perfService';
+import { isCounsellor, ymdLocal } from '../../../utils/targets';
 import { Card, Empty, Contact, Layer } from '../../../components/j';
 import { CENTRE_NAME, centreOf, programLabel } from '../../j/data';
 import AddLead from './AddLead'; // Import logic-rich form
@@ -25,6 +27,23 @@ const LeadDetails = ({ userProfile }) => {
     const [nextDate, setNextDate] = useState(''); // New State for Date
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [ratingBusy, setRatingBusy] = useState(false);
+    const [counselBusy, setCounselBusy] = useState(false);
+    // Parents counselled in person today: counts toward the counsellor's
+    // talk-time target (15 min less each). Walk-ins the front desk marked
+    // done are already counted, so they are not counted twice.
+    const todayYmd = ymdLocal();
+    const counselledToday = lead && (lead.counselledOn === todayYmd || (lead.walkInDay === todayYmd && lead.walkIn?.status === 'DONE'));
+    const markCounselled = async () => {
+        if (!lead || counselledToday) return;
+        setCounselBusy(true);
+        try {
+            const entry = { type: 'VISIT', result: 'Parents counselled in person', note: '', date: new Date(), by: userProfile?.name || 'Counsellor', byId: userProfile?.uid || 'unknown', role: 'Counsellor' };
+            await updateDoc(doc(db, 'leads', lead.id), { counselledOn: todayYmd, timeline: arrayUnion(entry) });
+            await addSession(userProfile, 1);
+            setLead(l => ({ ...l, counselledOn: todayYmd, timeline: [...(l.timeline || []), entry] }));
+        } catch (e) { console.error(e); alert('Could not save. Check the connection and try again.'); }
+        setCounselBusy(false);
+    };
 
     // Load Lead Data
     useEffect(() => {
@@ -210,6 +229,12 @@ const LeadDetails = ({ userProfile }) => {
                     <div className="flex flex-wrap items-center gap-2">
                         <Contact name={lead.studentName} phone={lead.parentPhone || lead.phone} labelled who={lead.parentPhone ? 'parent' : 'student'} message={message} />
                         {lead.parentPhone && lead.phone && lead.parentPhone !== lead.phone && <Contact name={lead.studentName} phone={lead.phone} who="student" message={message} />}
+                        {isCounsellor(userProfile?.role) && (
+                            <button type="button" className={`jb-act ${counselledToday ? 'jb-act-soft' : 'jb-act-ink'}`} disabled={counselBusy || counselledToday} onClick={markCounselled}
+                                title="Met the parents in person today. Takes time off your talk-time target.">
+                                {counselledToday ? '✅ Counselled today' : counselBusy ? 'Saving…' : '🧑‍🏫 Parents counselled'}
+                            </button>
+                        )}
                         {canEdit && <button type="button" className="jb-act jb-act-line" onClick={() => setEditingLead(lead)}>✏️ Edit</button>}
                     </div>
                 </div>

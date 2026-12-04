@@ -1,7 +1,7 @@
 // L1 · Director home (design canvas board, approved 20 Nov 2026).
 // Same screen for the Manager, fixed to their own centre.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { collection, doc, onSnapshot, query, where, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { subscribeAdmissions, subscribeLeads } from '../../services/cacheService';
@@ -60,6 +60,7 @@ const Ask = ({ ask, onDecide }) => {
 };
 
 const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
+    const go = useNavigate();
     const toast = useToast();
     const [centre, setCentre] = useState(isManager ? (center?.id || 'UN_COLLEGE') : 'ALL');
     const [period, setPeriod] = useState('MONTH');
@@ -124,7 +125,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
         });
 
         // Collection by centre (All view).
-        const byCentre = ['UN_NASHIK_RD', 'UN_COLLEGE', 'PRAYAS'].map(c => ({ c, amount: collectedIn((admissions || []).filter(a => isLive(a) && centreOf(a) === c), range) }));
+        const byCentre = ['UN_NASHIK_RD', 'UN_COLLEGE'].map(c => ({ c, amount: collectedIn((admissions || []).filter(a => isLive(a) && centreOf(a) === c), range) }));
 
         // Counsellors by admissions this period.
         const board = {};
@@ -305,14 +306,14 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
                                 </div>
                             </Card>
                             <div className="grid grid-cols-2 gap-4">
-                                <Tile size="sm" tone="sage" title="Collected" emoji="💰" delay={60} spark={v.spark.col}
+                                <Tile size="sm" tone="sage" title="Collected" emoji="💰" delay={60} onClick={() => go(isManager ? '/staff/student-records' : '/staff/accounts')} spark={v.spark.col}
                                     value={<Money value={v.collected} animate />}
                                     sub={growth == null ? `Fees received ${periodWord}` : `${growth >= 0 ? '▲' : '▼'} ${Math.abs(growth)}% on the period before`} />
-                                <Tile size="sm" tone="butter" title="New admissions" emoji="🎓" delay={120} spark={v.spark.adm}
+                                <Tile size="sm" tone="butter" title="New admissions" emoji="🎓" delay={120} onClick={() => go('/staff/student-records')} spark={v.spark.adm}
                                     value={<Count value={v.newAdm} />} sub={`${v.waitingDocs} waiting for Accounts`} />
-                                <Tile size="sm" tone="blue" title="Enquiries" emoji="📞" delay={180} spark={v.spark.enq}
+                                <Tile size="sm" tone="blue" title="Enquiries" emoji="📞" delay={180} onClick={() => go('/staff/leads')} spark={v.spark.enq}
                                     value={<Count value={v.enq} />} sub={v.enq ? `${Math.round((v.enqJoined / v.enq) * 100)}% joined` : `None ${periodWord}`} />
-                                <Tile size="sm" tone="coral" title="Overdue" emoji="⏰" delay={240}
+                                <Tile size="sm" tone="coral" title="Overdue" emoji="⏰" delay={240} onClick={() => go('/staff/recovery')}
                                     value={<Money value={v.overdueSum} animate />}
                                     sub={v.overdue.length ? `${v.overdue.length} students, oldest ${v.overdue[0].d.daysOverdue} days` : 'Nobody is late 🎉'} />
                             </div>

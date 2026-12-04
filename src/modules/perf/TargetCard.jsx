@@ -1,4 +1,4 @@
-// "My talk time today": progress to the daily target, classroom sessions for
+// "My talk time today": progress to the daily target, parents counselled for
 // counsellors, my rank, and a reason box when the target will be missed.
 // Shown on the calling queue (telecallers) and the counsellor's home.
 import React, { useState } from 'react';
@@ -41,7 +41,7 @@ const TargetCard = ({ userProfile, compact = false }) => {
 
     const session = async (d) => {
         setBusy(true);
-        try { await addSession(userProfile, d); toast?.('🧑‍🏫', d > 0 ? `Session added. Target now ${dur(Math.max(0, me.todayTarget - targets.sessionMin * 60))}` : 'Session removed'); }
+        try { await addSession(userProfile, d); toast?.('🧑‍🏫', d > 0 ? `Counted. Target now ${dur(Math.max(0, me.todayTarget - targets.sessionMin * 60))}` : 'Removed one'); }
         catch (e) { console.error(e); toast?.('⚠️', 'Could not save the session'); }
         setBusy(false);
     };
@@ -64,13 +64,13 @@ const TargetCard = ({ userProfile, compact = false }) => {
                     <p className="text-[12px] font-bold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>⏱️ Talk time today</p>
                     <p className="text-[24px] font-extrabold tracking-[-0.02em] tabular-nums leading-tight">{dur(me.todayTalk)} <span className="text-[15px] font-bold" style={{ color: 'var(--muted)' }}>of {dur(me.todayTarget)}</span></p>
                     <p className="text-[13px] mt-0.5" style={{ color: 'var(--sub, var(--muted))' }}>
-                        {me.todayTarget === 0 ? 'No phone target today: your classroom sessions cover it.'
+                        {me.todayTarget === 0 ? 'No phone target today: the parents you counselled cover it.'
                             : left === 0 ? '🎉 Target done for today.'
                             : `${dur(left)} to go · ${me.calls} calls, ${me.connected} connected`}
                     </p>
                     {counsellor && (
                         <p className="text-[12.5px] mt-1" style={{ color: 'var(--muted)' }}>
-                            🧑‍🏫 {me.todaySessions} classroom session{me.todaySessions === 1 ? '' : 's'} today · each takes {targets.sessionMin} min off the {dur(targets.counsellorMin * 60)} target
+                            🧑‍🏫 {me.todaySessions} parent{me.todaySessions === 1 ? '' : 's'} counselled today · each takes {targets.sessionMin} min off the {dur(targets.counsellorMin * 60)} target
                         </p>
                     )}
                 </div>
@@ -80,7 +80,7 @@ const TargetCard = ({ userProfile, compact = false }) => {
                     )}
                     {counsellor && (
                         <span className="inline-flex gap-1.5">
-                            <button type="button" disabled={busy} onClick={() => session(1)} className="jb-act jb-act-line flex-1 justify-center">+ Session</button>
+                            <button type="button" disabled={busy} onClick={() => session(1)} className="jb-act jb-act-line flex-1 justify-center">+ Parents counselled</button>
                             {me.todaySessions > 0 && <button type="button" disabled={busy} onClick={() => session(-1)} className="jb-act jb-act-line" aria-label="Remove a session">−</button>}
                         </span>
                     )}

@@ -255,7 +255,6 @@ const LeadManager = ({ userProfile }) => {
                                     <option value="ALL">All Centers</option>
                                     <option value="UN_COLLEGE">Unacademy College Road</option>
                                     <option value="UN_NASHIK_RD">Unacademy Nashik Road</option>
-                                    <option value="PRAYAS">Prayaas Center</option>
                                 </select>
                             </div>
 

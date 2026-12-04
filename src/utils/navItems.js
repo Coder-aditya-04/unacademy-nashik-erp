@@ -1,7 +1,7 @@
 // Side menu for each role. `roles` lists who sees an item; ALL = every role.
 import {
     LayoutDashboard, Users, UserPlus, Calculator, FolderOpen, Wallet, AlertCircle,
-    Settings2, Building2, PhoneCall, ClipboardList, GraduationCap, ConciergeBell, CalendarDays, Megaphone, Headphones, Undo2, Trophy,
+    Settings2, Building2, PhoneCall, ClipboardList, GraduationCap, ConciergeBell, CalendarDays, Megaphone, Headphones, Undo2, Trophy, MessagesSquare,
 } from 'lucide-react';
 
 const ALL = ['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'COUNSELLOR', 'FRONT_DESK', 'BDE', 'RECOVERY', 'TELECALLER'];
@@ -17,6 +17,7 @@ export const NAV_GROUPS = [
         items: [
             { to: '/staff/dashboard', emoji: '🏠', label: 'Home', icon: LayoutDashboard, roles: ALL.filter(r => r !== 'FRONT_DESK' && r !== 'BDE' && r !== 'TELECALLER') },
             { to: '/staff/front-desk', emoji: '🛎️', label: 'Front desk', icon: ConciergeBell, roles: ['FRONT_DESK', 'DIRECTOR', 'MANAGER'] },
+            { to: '/staff/chat', emoji: '💬', label: 'Team chat', icon: MessagesSquare, roles: ALL },
         ],
     },
     {

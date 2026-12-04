@@ -128,7 +128,7 @@ const Login = () => {
                         ))}
                     </div>
                 </div>
-                <p className="text-xs" style={{ color: 'rgba(29,42,34,.65)' }}>Unacademy Nashik · Prayaas Education</p>
+                <p className="text-xs" style={{ color: 'rgba(29,42,34,.65)' }}>Unacademy Nashik · College Road · Nashik Road</p>
             </aside>
 
             {/* Right: sign in */}

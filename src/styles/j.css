@@ -20,17 +20,19 @@
    text becomes light. */
 .kap[data-theme="dark"] {
   color-scheme: dark;
-  --cream: #111915; --cream2: #1B241F; --paper: #18211C; --panel: #18211C; --sage: #1C2A22; --sage2: #2E4536;
-  --ink: #ECF1EA; --ink2: #DCE3DB; --ink3: #C3CCC4; --ink4: #A4B0A8; --muted: #A4B0A8; --line: #29342D;
-  --frame: #29342D; --frame2: #313D35; --edge: #3A473F;
-  --t-sage: #22362A; --t-coral: #3E2A23; --t-butter: #3A3320; --t-blue: #1E2D3A; --t-lilac: #29283E;
-  --ok: #72C391; --late: #F2907A; --coral: #E8956F; --on-ink: #111915; --pine: #20372A; --track: #26302A;
+  /* 4 Dec: calmer, near-neutral charcoal; tiles are quiet tints, not
+     saturated blocks, so dark mode reads classy rather than loud. */
+  --cream: #0F1311; --cream2: #191E1B; --paper: #161B18; --panel: #161B18; --sage: #171D19; --sage2: #2A3A30;
+  --ink: #EDF0EC; --ink2: #DDE2DC; --ink3: #C3CAC4; --ink4: #9EA8A1; --muted: #9EA8A1; --line: #252B27;
+  --frame: #252B27; --frame2: #2D3430; --edge: #363E39;
+  --t-sage: #18231C; --t-coral: #261B18; --t-butter: #24211A; --t-blue: #171F26; --t-lilac: #1F1E27;
+  --ok: #72C391; --late: #F2907A; --coral: #E8956F; --on-ink: #111915; --pine: #20372A; --track: #232A26;
   --okbg: #1E3326; --latebg: #3A2420; --nextbg: #353019; --coral-ink: #F6BFA9; --butter-ink: #F0D98A;
-  --sub: #B9C3BC; --glass: rgba(255,255,255,.06); --sk1: #1C2520; --sk2: #242F28; --pf1: #1D2630; --pf2: #222D38; --pf-ink: #A9BED3;
+  --sub: #B9C3BC; --glass: rgba(255,255,255,.06); --sk1: #181D1A; --sk2: #212724; --pf1: #1D2630; --pf2: #222D38; --pf-ink: #A9BED3;
   --wa: #5BD68A; --wa-bg: #173826; --brand: #72C391; --brandsoft: rgba(114,195,145,.14);
-  --card-sh: 0 1px 0 rgba(0,0,0,.2), 0 10px 30px rgba(0,0,0,.25); --sh: var(--card-sh);
+  --card-sh: 0 0 0 1px rgba(255,255,255,.04), 0 10px 30px rgba(0,0,0,.35); --sh: var(--card-sh);
 
-  --color-white: #18211C;
+  --color-white: #161B18;
   --color-slate-50: #1B241F; --color-slate-100: #222C26; --color-slate-200: #2C3830; --color-slate-300: #3A473F;
   --color-slate-400: #7E8A82; --color-slate-500: #A4B0A8; --color-slate-600: #B9C3BC; --color-slate-700: #CDD5CF;
   --color-slate-800: #DCE3DB; --color-slate-900: #ECF1EA; --color-slate-950: #F5F8F4;
@@ -49,7 +51,7 @@
   --color-purple-50: #1E2D3A; --color-purple-100: #29283E; --color-purple-600: #A9BED3; --color-purple-700: #C5D4E3;
   --color-teal-50: #1E2D3A; --color-teal-100: #1E2D3A; --color-teal-600: #A9BED3; --color-teal-700: #C5D4E3;
 }
-.kap[data-theme="dark"] .g4-head { background: rgba(17,25,21,.88); }
+.kap[data-theme="dark"] .g4-head { background: rgba(15,19,17,.88); }
 .kap[data-theme="dark"] :is(.g4-btn, .g4-btn:hover) { background: var(--panel); }
 .kap[data-theme="dark"] .g4-tile-on { color: var(--on-ink); }
 .kap[data-theme="dark"] .j-navpill { background: var(--panel); box-shadow: 0 6px 16px rgba(0,0,0,.3); }
@@ -187,3 +189,8 @@
 .in-app body { overscroll-behavior-y: none; }
 .in-app :is(button, a, nav, label, [role="tab"], [role="radio"]) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .in-app img { -webkit-user-drag: none; }
+
+/* Dark mode, 4 Dec: a hairline outline on cards and tiles instead of colour
+   blocks, so every screen looks calm and even. */
+.kap[data-theme="dark"] .jb-card,
+.kap[data-theme="dark"] .jb-grid4 > * { box-shadow: inset 0 0 0 1px rgba(255,255,255,.05), 0 10px 30px rgba(0,0,0,.3); }

@@ -25,7 +25,9 @@
     color: #fff; border-radius: 0 0 28px 28px;
     background: linear-gradient(135deg, #5DAE35 0%, #3E8A22 55%, #2E6B1F 100%);
     box-shadow: 0 10px 28px rgba(46,107,31,.22); }
-  .kap[data-theme="dark"] .app-hero { background: linear-gradient(135deg, #2C4A22, #1C3215); }
+  .kap[data-theme="dark"] .app-hero { background: linear-gradient(160deg, #1D2B21 0%, #141B17 100%); box-shadow: 0 1px 0 rgba(255,255,255,.04), 0 10px 28px rgba(0,0,0,.35); }
+  .kap[data-theme="dark"] .app-hero .app-search label { background: #1E2420 !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08) !important; }
+  .kap[data-theme="dark"] .app-hero .app-search input { background: transparent !important; color: var(--ink) !important; }
   .kap .app-hero-btn { width: 40px; height: 40px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
     background: rgba(255,255,255,.18); color: #fff; flex-shrink: 0; transition: transform .2s cubic-bezier(.22,1,.36,1), background .2s ease; }
   .kap .app-hero-btn:active { transform: scale(.92); background: rgba(255,255,255,.28); }

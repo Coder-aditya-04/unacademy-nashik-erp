@@ -225,7 +225,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
                 <div>
                     <h2 className="jb-h text-[30px] sm:text-[44px] leading-[1.05]">{greetingFor(new Date())}, {firstName} <span aria-hidden="true">👋</span></h2>
                     <p className="jb-sub text-[14px] mt-1.5">
-                        {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · day {v.dayOf} of {v.daysIn} · {centre === 'ALL' ? 'all three centres' : CENTRE_NAME[centre]}
+                        {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · day {v.dayOf} of {v.daysIn} · {centre === 'ALL' ? 'both centres' : CENTRE_NAME[centre]}
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

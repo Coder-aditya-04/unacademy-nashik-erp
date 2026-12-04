@@ -28,7 +28,8 @@ const finish = async () => {
             startedAt: Timestamp.fromMillis(p.at), talkSeconds, talkSource: 'calllog',
             result: talkSeconds > 0 ? 'CONNECTED' : 'NO_ANSWER', note: '', recordingPath: null, createdAt: serverTimestamp(),
         });
-        await bumpPerf(user, { talkSeconds, connected: talkSeconds > 0, at: p.at });
+        // The talk-time counter must never stop the recording upload.
+        bumpPerf(user, { talkSeconds, connected: talkSeconds > 0, at: p.at }).catch(e => console.error('perf', e));
         window.dispatchEvent(new CustomEvent(CALL_LOGGED, { detail: { name: p.name, talkSeconds } }));
         // The phone's own call recorder file, so the Director can play it from the laptop.
         if (talkSeconds > 0) uploadRecording({ callId: ref.id, number: p.phone, since: p.at, uid: user.uid }).catch(e => console.error('recording', e));

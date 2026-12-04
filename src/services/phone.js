@@ -104,4 +104,7 @@ export const attachSharedRecording = async ({ callId, uid, shared }) => {
     return saveRecording({ callId, uid, base64, name: name || shared.name });
 };
 
+// Recording check (Profile): what the app can see on this phone.
+export const scanRecordings = () => (inApp() ? KapPhone.scanRecordings({ since: Date.now() - 3 * 86400000 }) : Promise.resolve(null));
+
 export const recordingUrl = (path) => getDownloadURL(ref(storage, path));

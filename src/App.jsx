@@ -385,6 +385,12 @@ function App() {
           </StaffLayout>
         } />
 
+        <Route path="/staff/hostel-receipt/:id/:n" element={
+          <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
+            <ReceiptPage hostel />
+          </StaffLayout>
+        } />
+
         <Route path="/staff/tele/queue" element={
           <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
             {['TELECALLER', 'COUNSELLOR', 'MANAGER', 'DIRECTOR'].includes(normaliseRole(userProfile?.role)) ? <TeleQueue userProfile={userProfile} /> : <NoAccess />}

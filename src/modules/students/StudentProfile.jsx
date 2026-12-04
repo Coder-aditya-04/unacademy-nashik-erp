@@ -19,6 +19,7 @@ import { dueInfo, parseDay } from '../../utils/recovery';
 import { normaliseRole } from '../../utils/navItems';
 import { FullTimeline, RatingTag } from '../../components/j/LeadBits';
 import { buildTimeline } from '../../utils/timeline';
+import HostelCard from '../../components/j/HostelCard';
 import { rememberRecent } from '../../utils/recent';
 
 const CAN_COLLECT = ['DIRECTOR', 'MANAGER', 'ACCOUNTANT'];
@@ -145,7 +146,7 @@ const StudentProfile = ({ userProfile }) => {
     const canPay = canRecordPayment(userProfile?.role);
     const goCollect = () => { setTab('fees'); setTimeout(() => { amountRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); amountRef.current?.focus({ preventScroll: true }); }, 450); };
     const location = useLocation();
-    const [tab, setTab] = useState(location.state?.tab || 'over');
+    const [tab, setTab] = useState(location.state?.tab || new URLSearchParams(location.search).get('tab') || 'over');
     const [err, setErr] = useState('');
 
     useEffect(() => onSnapshot(doc(db, 'admissions', id),
@@ -224,7 +225,7 @@ const StudentProfile = ({ userProfile }) => {
                             {feeTag && <span className="text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: feeTag[1] }}>{feeTag[0]}</span>}
                             {v.disc > 0 && <span className="text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: 'var(--t-butter)' }}>🏅 {inr(v.disc)} off</span>}
                             {a.admissionMode && <span className="text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: 'var(--t-blue)' }}>{a.admissionMode === 'ONLINE' ? '💻 Online' : '🏫 Classroom'}</span>}
-                            {a.hosteller && <span className="text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: 'var(--t-lilac)' }}>🏠 Hosteller{a.hostelFee ? ` · ${inr(a.hostelFee)}${a.hostelBilling === 'MONTHLY' ? '/month' : '/yr'}` : ''}</span>}
+                            {a.hosteller && <span role="button" tabIndex={0} onClick={() => setTab('hostel')} className="cursor-pointer text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: 'var(--t-lilac)' }}>🏠 Hosteller{a.hostelFee ? ` · ${inr(a.hostelFee)}${a.hostelBilling === 'MONTHLY' ? '/month' : '/yr'}` : ''}</span>}
                         </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 lg:justify-end">
@@ -238,7 +239,7 @@ const StudentProfile = ({ userProfile }) => {
 
             <div className="jb-rise flex justify-between items-center gap-3 flex-wrap" style={{ animationDelay: '80ms' }}>
                 <div className="max-w-full overflow-x-auto -mx-1 px-1 pb-1"><Seg label="Profile sections" value={tab} onChange={setTab} pillBg="var(--ink)" onInk="var(--on-ink)"
-                    options={[{ value: 'over', label: 'Overview' }, { value: 'fees', label: 'Fees' }, { value: 'att', label: 'Attendance' }, { value: 'tests', label: 'Tests' }, { value: 'hist', label: 'History' }]} /></div>
+                    options={[{ value: 'over', label: 'Overview' }, { value: 'fees', label: 'Fees' }, { value: 'hostel', label: 'Hostel' }, { value: 'att', label: 'Attendance' }, { value: 'tests', label: 'Tests' }, { value: 'hist', label: 'History' }]} /></div>
                 <p className="text-[12.5px]" style={{ color: 'var(--muted)' }}>Fees from ERP · attendance and tests from KAP Core · same data parents see in KAP Connect</p>
             </div>
 
@@ -315,6 +316,7 @@ const StudentProfile = ({ userProfile }) => {
                 </div>
             )}
 
+            {tab === 'hostel' && <HostelCard key="hostel" a={a} userProfile={userProfile} />}
             {tab === 'att' && <Card key="att" title="🗓️ Attendance"><Later emoji="🔗" text="Attendance is managed in KAP Core. Once the ERP and KAP Core are linked, the month view and the last 14 class days show here, the same as in the parent app." /></Card>}
             {tab === 'tests' && <Card key="tests" title="📝 Tests"><Later emoji="🔗" text="Tests run in the CBT system and reach the ERP through KAP Core. Scores, subject split and rank in batch show here after the link." /></Card>}
             {tab === 'hist' && (

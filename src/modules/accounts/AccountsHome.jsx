@@ -14,6 +14,7 @@ import {
 import { parseDay } from '../../utils/recovery';
 import { subscribePendingIntakes, verifyIntake, rejectIntake, intakeMs } from '../../services/paymentIntake';
 import { useToast } from '../../components/j/context';
+import { hostelBalance, hostelLabel, hostelPaidOf } from '../../services/hostelPay';
 
 // One payment the front desk took: open proof, Verify (adds it to the
 // student's fees in one go) or Send back with a reason.
@@ -443,11 +444,50 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                         ))}
                     </Card>
                 </div>
+                <HostelMoney list={(everyAdm || admissions || []).filter(a => inCentre(a, centre))} />
             </>)}
 
             {sel && <Drawer a={sel} onClose={() => setSel(null)} />}
             {list && <ListSheet list={list} onClose={() => setList(null)} />}
         </div>
+    );
+};
+
+// Hostel money on its own (Aditya, 4 Dec): never part of the course numbers above.
+const HostelMoney = ({ list }) => {
+    const v = useMemo(() => {
+        const hs = list.filter(a => a.hosteller);
+        const m0 = new Date(); m0.setDate(1); m0.setHours(0, 0, 0, 0);
+        let month = 0, all = 0;
+        hs.forEach(a => (a.hostelPayments || []).forEach(p => {
+            const ms = p.date?.toMillis ? p.date.toMillis() : p.date?.seconds ? p.date.seconds * 1000 : 0;
+            all += Number(p.amount) || 0; if (ms >= m0.getTime()) month += Number(p.amount) || 0;
+        }));
+        const due = hs.reduce((s, a) => s + (hostelBalance(a) || 0), 0);
+        return { hs: hs.sort((a, b) => (hostelBalance(b) || 0) - (hostelBalance(a) || 0)), month, all, due };
+    }, [list]);
+    return (
+        <Card title="🏠 Hostel fees" sub="Separate from the course fee · hostel receipts have their own numbers (H-roll-01)" delay={380}>
+            <div className="grid grid-cols-3 gap-2.5 mb-3">
+                {[['This month', inr(v.month), 'var(--t-sage)'], ['Hostel still to collect', inr(v.due), 'var(--t-coral)'], ['Hostellers', String(v.hs.length), 'var(--t-lilac)']].map(([k, x, bg]) => (
+                    <div key={k} className="rounded-2xl p-3" style={{ background: bg }}><p className="text-[12px] font-bold" style={{ color: 'var(--sub)' }}>{k}</p><p className="text-[18px] font-extrabold tabular-nums">{x}</p></div>
+                ))}
+            </div>
+            {v.hs.length === 0 ? <Empty emoji="🏫">No hostellers here yet.</Empty> : (
+                <div className="flex flex-col gap-2">
+                    {v.hs.slice(0, 40).map(a => {
+                        const bal = hostelBalance(a);
+                        return (
+                            <Link key={a.id} to={`/staff/student/${a.id}?tab=hostel`} className="jb-lift flex items-center gap-3 px-3 py-2.5 rounded-2xl" style={{ background: 'var(--cream)' }}>
+                                <Avatar name={a.studentName} size={34} />
+                                <div className="flex-1 min-w-0"><b className="text-[14px] block truncate">{a.studentName}{a.rollNumber ? ` · ${a.rollNumber}` : ''}</b><p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>{hostelLabel(a)} · paid {inr(hostelPaidOf(a))}</p></div>
+                                <b className="text-[13.5px] tabular-nums" style={{ color: bal > 0 ? 'var(--late)' : 'var(--ok)' }}>{bal == null ? 'Monthly' : bal > 0 ? inr(bal) : 'Paid'}</b>
+                            </Link>
+                        );
+                    })}
+                </div>
+            )}
+        </Card>
     );
 };
 

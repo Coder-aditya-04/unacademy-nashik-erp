@@ -193,6 +193,53 @@ public class KapPhonePlugin extends Plugin {
         call.resolve(r);
     }
 
+    /**
+     * Recording check: what this app can see on this phone, so we can tell
+     * where the phone's call recorder saves its files.
+     */
+    @PluginMethod
+    public void scanRecordings(PluginCall call) {
+        long since = call.getLong("since", System.currentTimeMillis() - 3L * 86400000L);
+        JSObject r = new JSObject();
+        r.put("model", Build.MANUFACTURER + " " + Build.MODEL);
+        r.put("android", Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")");
+        r.put("callLog", getPermissionState("callLog") == PermissionState.GRANTED);
+        r.put("audio", getPermissionState(audioAlias()) == PermissionState.GRANTED);
+        String dialer = "";
+        try {
+            android.telecom.TelecomManager tm = (android.telecom.TelecomManager) getContext().getSystemService(android.content.Context.TELECOM_SERVICE);
+            if (tm != null && tm.getDefaultDialerPackage() != null) dialer = tm.getDefaultDialerPackage();
+        } catch (Exception ignored) { }
+        r.put("dialer", dialer);
+        File root = Environment.getExternalStorageDirectory();
+        JSArray dirs = new JSArray();
+        for (String rel : RECORDER_DIRS) {
+            File[] files = new File(root, rel).listFiles();
+            if (files == null) continue;
+            int audio = 0;
+            for (File f : files) if (f.isFile() && isAudioName(f.getName().toLowerCase())) audio++;
+            dirs.put(rel + " (" + audio + " audio)");
+        }
+        r.put("folders", dirs);
+        JSArray media = new JSArray();
+        try {
+            Uri coll = Build.VERSION.SDK_INT >= 29 ? MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) : MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+            String pathCol = Build.VERSION.SDK_INT >= 29 ? MediaStore.MediaColumns.RELATIVE_PATH : MediaStore.MediaColumns.DATA;
+            String[] cols = { MediaStore.MediaColumns.DISPLAY_NAME, pathCol, MediaStore.Audio.AudioColumns.DURATION, MediaStore.MediaColumns.DATE_ADDED };
+            try (Cursor c = getContext().getContentResolver().query(coll, cols, MediaStore.MediaColumns.DATE_ADDED + " >= ?",
+                    new String[] { String.valueOf(since / 1000) }, MediaStore.MediaColumns.DATE_ADDED + " DESC")) {
+                while (c != null && c.moveToNext() && media.length() < 12) {
+                    long dur = c.isNull(2) ? -1 : c.getLong(2) / 1000;
+                    media.put((c.getString(1) == null ? "" : c.getString(1)) + (c.getString(0) == null ? "" : c.getString(0)) + " · " + dur + "s");
+                }
+            }
+        } catch (Exception e) {
+            r.put("mediaError", e.getMessage());
+        }
+        r.put("media", media);
+        call.resolve(r);
+    }
+
     /** Newest audio file in the usual recorder folders, changed since `since` (ms). */
     @PluginMethod
     public void findRecording(PluginCall call) {

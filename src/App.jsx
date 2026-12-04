@@ -30,13 +30,14 @@ const FinalizeAdmission = lazy(() => import('./modules/accounts/pages/FinalizeAd
 const TakeAdmission = lazy(() => import('./modules/crm/components/AdmissionForm'));
 const MyAdmissions = lazy(() => import('./modules/crm/components/MyAdmissions'));
 const FeeRecovery = lazy(() => import('./modules/accounts/pages/FeeRecovery'));
+const OnlinePayments = lazy(() => import('./modules/accounts/pages/OnlinePayments'));
 const RecoveryDashboard = lazy(() => import('./modules/recovery/pages/RecoveryDashboard'));
 
 // Config
 import { CENTERS } from './utils/centers';
 import { MoneyVisibilityProvider } from './components/Money';
 import { AcademicYearProvider, AcademicYearPicker } from './components/AcademicYear';
-import { PhoneCall, MapPin, LogOut, LayoutDashboard, Calculator, CreditCard, Users, Printer, AlertCircle, UserPlus, Settings, ClipboardList, Menu, X } from 'lucide-react';
+import { PhoneCall, MapPin, LogOut, LayoutDashboard, Calculator, CreditCard, Users, Printer, AlertCircle, UserPlus, Settings, ClipboardList, Menu, X, Smartphone } from 'lucide-react';
 
 // Wrapper for Internal Staff Pages
 const StaffLayout = ({ children, user, userProfile, handleLogout, currentCenter, setCurrentCenter }) => {
@@ -140,6 +141,7 @@ const StaffLayout = ({ children, user, userProfile, handleLogout, currentCenter,
                 <>
                   <Link to="/staff/accounts" title="Accounts"><Printer className="w-5 h-5 text-gray-600 hover:text-green-600" /></Link>
                   <Link to="/staff/recovery" title="Fee Recovery"><AlertCircle className="w-5 h-5 text-gray-600 hover:text-red-600" /></Link>
+                  <Link to="/staff/online-payments" title="App payments"><Smartphone className="w-5 h-5 text-gray-600 hover:text-emerald-600" /></Link>
                   <Link to="/staff/fees" title="Fee Structure Manager"><Settings className="w-5 h-5 text-gray-600 hover:text-blue-800" /></Link>
                 </>
               )}
@@ -262,6 +264,14 @@ const StaffLayout = ({ children, user, userProfile, handleLogout, currentCenter,
                 >
                   <AlertCircle className="w-5 h-5 text-slate-500 shrink-0" />
                   <span>Fee Recovery</span>
+                </Link>
+                <Link 
+                  to="/staff/online-payments" 
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-50 text-slate-700 font-bold text-sm transition"
+                >
+                  <Smartphone className="w-5 h-5 text-slate-500 shrink-0" />
+                  <span>App payments</span>
                 </Link>
                 <Link 
                   to="/staff/fees" 
@@ -588,6 +598,12 @@ function App() {
         <Route path="/staff/recovery" element={
           <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
             {(userProfile?.role === 'ACCOUNTANT' || userProfile?.role === 'DIRECTOR' || userProfile?.role === 'MANAGER') ? <FeeRecovery userProfile={userProfile} /> : <div className="text-center p-10 text-red-500">Access Denied</div>}
+          </StaffLayout>
+        } />
+
+        <Route path="/staff/online-payments" element={
+          <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
+            {(userProfile?.role === 'ACCOUNTANT' || userProfile?.role === 'DIRECTOR') ? <OnlinePayments userProfile={userProfile} /> : <div className="text-center p-10 text-red-500">Access Denied</div>}
           </StaffLayout>
         } />
 

@@ -276,7 +276,7 @@ const TeleQueue = ({ userProfile }) => {
                                         <div key={l.id} className="flex items-center gap-2 rounded-2xl px-3 py-2" style={{ background: bg }}>
                                             <span className="flex-1 min-w-0"><b className="block text-[13.5px] truncate">{l.studentName}</b>
                                                 <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>⏰ {l.nextFollowUp} · {STAGE[l.stage || 'NEW'].label}{l.lastNote ? ` · ${l.lastNote}` : ''}</span></span>
-                                            <a href={`tel:+91${l.phone}`} onClick={(e) => { setSelId(l.id); setView('QUEUE'); dial(l, l.phone, e); }} className="jb-act jb-act-ink !py-2">📞 Call</a>
+                                            <a data-queue="1" href={`tel:+91${l.phone}`} onClick={(e) => { setSelId(l.id); setView('QUEUE'); dial(l, l.phone, e); }} className="jb-act jb-act-ink !py-2">📞 Call</a>
                                         </div>
                                     ))}
                                 </div>
@@ -337,8 +337,8 @@ const TeleQueue = ({ userProfile }) => {
                         }} /></div>
                         {cur.lastNote && <p className="mt-3 rounded-xl px-3 py-2 text-[13px]" style={{ background: 'var(--cream)' }}>📝 {cur.lastNote}</p>}
                         <div className="flex flex-wrap gap-2 mt-5">
-                            <a href={`tel:+91${cur.phone}`} onClick={(e) => dial(cur, cur.phone, e)} className="jb-act jb-act-ink" style={{ padding: '13px 22px', fontSize: 16 }}>📞 Call {cur.studentName.split(' ')[0]}</a>
-                            {cur.parentPhone && <a href={`tel:+91${cur.parentPhone}`} onClick={(e) => dial(cur, cur.parentPhone, e)} className="jb-act jb-act-soft" style={{ padding: '13px 18px', fontSize: 15 }}>📞 Call parent</a>}
+                            <a data-queue="1" href={`tel:+91${cur.phone}`} onClick={(e) => dial(cur, cur.phone, e)} className="jb-act jb-act-ink" style={{ padding: '13px 22px', fontSize: 16 }}>📞 Call {cur.studentName.split(' ')[0]}</a>
+                            {cur.parentPhone && <a data-queue="1" href={`tel:+91${cur.parentPhone}`} onClick={(e) => dial(cur, cur.parentPhone, e)} className="jb-act jb-act-soft" style={{ padding: '13px 18px', fontSize: 15 }}>📞 Call parent</a>}
                             <Contact name={cur.studentName} phone={cur.phone} who="student" message={`Hello ${cur.studentName.split(' ')[0]}, this is Unacademy Nashik.`} />
                             <button type="button" className="jb-act jb-act-line" onClick={() => setSheet({ lead: cur, started: null })}>✍️ Log a call</button>
                             <button type="button" className="jb-act jb-act-line" onClick={() => { const i = v.queue.indexOf(cur); setSelId(v.queue[(i + 1) % v.queue.length]?.id); }}>Skip ›</button>

@@ -254,8 +254,9 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
 
 /* ---------------- Calls today ---------------- */
 const DAYS = [{ value: 'TODAY', label: 'Today' }, { value: 'YESTERDAY', label: 'Yesterday' }, { value: 'WEEK', label: 'Last 7 days' }];
-const TEAMS = [{ value: 'TELE', label: '🎧 Telecallers' }, { value: 'COUNSELLOR', label: '🧑‍🏫 Counsellors' }, { value: 'ALL', label: 'Everyone' }];
-const TEAM_SUB = { TELE: 'All telecallers', COUNSELLOR: 'All counsellors', ALL: 'Everyone' };
+const TEAMS = [{ value: 'TELE', label: '🎧 Telecallers' }, { value: 'COUNSELLOR', label: '🧑‍🏫 Counsellors' }, { value: 'STAFF', label: '⏰ Recovery & others' }, { value: 'ALL', label: 'Everyone' }];
+const TEAM_SUB = { TELE: 'All telecallers', COUNSELLOR: 'All counsellors', STAFF: 'Recovery, front desk, BDE, managers', ALL: 'Everyone' };
+const teamOf = (c) => (c.kind === 'COUNSELLOR' ? 'COUNSELLOR' : c.kind === 'STAFF' ? 'STAFF' : 'TELE');
 const CallsToday = ({ centre, people }) => {
     const [calls, setCalls] = useState(null);
     const [range, setRange] = useState('TODAY');
@@ -266,7 +267,7 @@ const CallsToday = ({ centre, people }) => {
     const until = range === 'YESTERDAY' ? dayStart(Date.now()) : Infinity;
     useEffect(() => { setCalls(null); return subscribeCalls(centre, since, setCalls); }, [centre, since]);
     const v = useMemo(() => {
-        const inTeam = (c) => team === 'ALL' || (team === 'COUNSELLOR') === (c.kind === 'COUNSELLOR');
+        const inTeam = (c) => team === 'ALL' || teamOf(c) === team;
         const list = (calls || []).filter(c => inTeam(c) && (toMs(c.startedAt) || 0) < until).slice().sort((a, b) => (toMs(b.startedAt) || 0) - (toMs(a.startedAt) || 0));
         const by = {};
         if (team !== 'COUNSELLOR') people.forEach(p => { by[p.uid] = { name: p.name, n: 0, conn: 0, talk: 0, warm: 0, first: null, last: null }; });

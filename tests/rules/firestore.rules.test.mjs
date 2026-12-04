@@ -172,7 +172,9 @@ await t('telecaller attaches recording to own call', updateDoc(doc(tc1, 'calls',
 await t('telecaller cannot change call result later', updateDoc(doc(tc1, 'calls', 'c1'), { result: 'CONNECTED' }), false);
 await t('other telecaller cannot read the call', getDoc(doc(tc2, 'calls', 'c1')), false);
 await t('manager reads centre calls', getDocs(query(collection(mgr, 'calls'), where('centerId', '==', 'UN_COLLEGE'))), true);
-await t('recovery cannot log calls on tele leads', addDoc(collection(rec, 'calls'), { byUid: 'rec1', centerId: 'UN_COLLEGE' }), false);
+await t('recovery saves its own app call', addDoc(collection(rec, 'calls'), { byUid: 'rec1', centerId: 'UN_COLLEGE', kind: 'STAFF' }), true);
+await t('recovery cannot save a call as someone else', addDoc(collection(rec, 'calls'), { byUid: 'tc1', centerId: 'UN_COLLEGE' }), false);
+await t('unapproved staff cannot save a call', addDoc(collection(pending, 'calls'), { byUid: 'pending1', centerId: 'UN_COLLEGE' }), false);
 await t('manager creates an upload record', addDoc(collection(mgr, 'lead_uploads'), { centerId: 'UN_COLLEGE', fileName: 'a.csv' }), true);
 await t('telecaller cannot see uploads', getDocs(query(collection(tc1, 'lead_uploads'), where('centerId', '==', 'UN_COLLEGE'))), false);
 // Front desk "Take payment": a PENDING note for Accounts, settled only by Accounts/Director

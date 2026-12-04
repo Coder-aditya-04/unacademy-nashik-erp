@@ -133,7 +133,7 @@ const Dossier = ({ a, userProfile, onSaved }) => {
             <div className="flex gap-2 mt-4">
                 <Contact name={a.studentName} phone={phoneOf(a)} size="lg"
                     message={`Namaste, a reminder from Unacademy Nashik: ${a.studentName}'s fee of ${inr(d.balance)} is pending since ${dateLabel(d.due)}. Please pay at the earliest or call us. Thank you.`} />
-                <a href={`tel:+91${String(phoneOf(a)).replace(/\D/g, '').slice(-10)}`} className="jb-act jb-act-ink flex-1 justify-center">📞 Call parent</a>
+                <a href={`tel:+91${String(phoneOf(a)).replace(/\D/g, '').slice(-10)}`} data-name={a.studentName} className="jb-act jb-act-ink flex-1 justify-center">📞 Call parent</a>
             </div>
 
             <p className="mt-5 mb-2 text-[14px] font-extrabold">How did the call go?</p>

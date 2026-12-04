@@ -189,7 +189,8 @@ service cloud.firestore {
 
     match /calls/{id} {
       allow read: if isLeadBoss(resource.data.get('centerId', '')) || (isVerified() && resource.data.get('byUid', '') == request.auth.uid);
-      allow create: if isSalesStaff() && request.resource.data.get('byUid', '') == request.auth.uid;
+      // Every verified person's app calls are saved (Recovery included), only as themselves.
+      allow create: if isVerified() && request.resource.data.get('byUid', '') == request.auth.uid;
       // The phone app attaches the recording once it is uploaded; nothing else changes.
       allow update: if isVerified() && resource.data.get('byUid', '') == request.auth.uid
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['recordingPath', 'talkSeconds', 'talkSource']);

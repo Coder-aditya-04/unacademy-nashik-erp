@@ -1,4 +1,5 @@
-// Counsellors (and managers) call parents from any Call button in the app.
+// Everyone except telecallers (counsellors, recovery, front desk, BDE,
+// managers) calls parents from any Call button or tel: link in the app.
 // In the Android app we note the call, and when the person comes back to the
 // app we read the real talk time from the phone's call log, save the call and
 // add it to today's talk-time target. Telecallers log calls in their queue,
@@ -8,6 +9,7 @@ import { addDoc, collection, serverTimestamp, Timestamp } from 'firebase/firesto
 import { db } from '../firebase';
 import { inApp, talkTimeFromLog, uploadRecording } from './phone';
 import { bumpPerf } from './perfService';
+import { isCaller, isCounsellor } from '../utils/targets';
 
 export const CALL_LOGGED = 'kap-call-logged';
 let user = null;
@@ -23,13 +25,13 @@ const finish = async () => {
     const talkSeconds = Math.max(0, Math.round(log.talkSeconds || 0));
     try {
         const ref = await addDoc(collection(db, 'calls'), {
-            kind: 'COUNSELLOR', phone: String(p.phone).replace(/\D/g, '').slice(-10), studentName: p.name || '',
+            kind: isCounsellor(user.role) ? 'COUNSELLOR' : 'STAFF', role: String(user.role || '').toUpperCase(), phone: String(p.phone).replace(/\D/g, '').slice(-10), studentName: p.name || '',
             centerId: user.centerId || '', by: user.name || 'Staff', byUid: user.uid,
             startedAt: Timestamp.fromMillis(p.at), talkSeconds, talkSource: 'calllog',
             result: talkSeconds > 0 ? 'CONNECTED' : 'NO_ANSWER', note: '', recordingPath: null, createdAt: serverTimestamp(),
         });
         // The talk-time counter must never stop the recording upload.
-        bumpPerf(user, { talkSeconds, connected: talkSeconds > 0, at: p.at }).catch(e => console.error('perf', e));
+        if (isCaller(user.role)) bumpPerf(user, { talkSeconds, connected: talkSeconds > 0, at: p.at }).catch(e => console.error('perf', e));
         window.dispatchEvent(new CustomEvent(CALL_LOGGED, { detail: { name: p.name, talkSeconds } }));
         // The phone's own call recorder file, so the Director can play it from the laptop.
         if (talkSeconds > 0) uploadRecording({ callId: ref.id, number: p.phone, since: p.at, uid: user.uid }).catch(e => console.error('recording', e));
@@ -42,10 +44,21 @@ export const setCallUser = (profile) => {
     if (listening || !inApp()) return;
     listening = true;
     App.addListener('appStateChange', ({ isActive }) => { if (isActive && pending) finish(); });
+    // Any tel: link anywhere in the app counts too, so no Call button is missed.
+    document.addEventListener('click', (e) => {
+        const a = e.target?.closest?.('a[href^="tel:"]');
+        if (!a || a.dataset.queue) return; // the calling queue logs its own calls
+        const phone = decodeURIComponent(a.getAttribute('href').slice(4));
+        const name = a.dataset.name || (a.title || '').replace(/^Call\s+/i, '') || '';
+        noteCall({ phone, name });
+    }, true);
 };
 
 // Called by every Call button just before the dialler opens.
 export const noteCall = ({ phone, name }) => {
     if (!inApp() || !user?.uid || String(user.role || '').toUpperCase() === 'TELECALLER') return;
-    pending = { phone, name, at: Date.now() };
+    if (String(phone || '').replace(/\D/g, '').length < 10) return;
+    // Two hooks may report the same tap; keep the one that has a name.
+    if (pending && Date.now() - pending.at < 3000 && pending.phone.replace(/\D/g, '').slice(-10) === String(phone).replace(/\D/g, '').slice(-10)) { if (name && !pending.name) pending.name = name; return; }
+    pending = { phone: String(phone), name, at: Date.now() };
 };

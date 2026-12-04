@@ -80,7 +80,7 @@ export const subscribePerf = (from, to, cb) => share(`perf:${from}:${to}`, (emit
     query(collection(db, PERF), where('day', '>=', from), where('day', '<=', to)),
     (s) => emit(rows(s)), (e) => { console.error('perf', e); emit([]); }), cb);
 
-// Walk-ins from..to: a DONE walk-in is a classroom counselling session.
+// Walk-ins from..to: a DONE walk-in counts as parents counselled.
 export const subscribeWalkIns = (from, to, cb) => share(`walk:${from}:${to}`, (emit) => onSnapshot(
     query(collection(db, 'leads'), where('walkInDay', '>=', from), where('walkInDay', '<=', to)),
     (s) => emit(rows(s).map(l => ({ id: l.id, walkInDay: l.walkInDay, walkIn: l.walkIn, centerId: l.centerId }))), (e) => { console.error('walk-ins', e); emit([]); }), cb);

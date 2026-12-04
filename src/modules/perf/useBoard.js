@@ -1,5 +1,5 @@
-// Live leaderboard data for a period: everyone's talk time, calls, classroom
-// sessions and (for counsellors) admissions and money collected.
+// Live leaderboard data for a period: everyone's talk time, calls, parents
+// counselled and (for counsellors) admissions and money collected.
 import { useEffect, useMemo, useState } from 'react';
 import { fetchCallers, subscribePerf, subscribeTargets, subscribeWalkIns } from '../../services/perfService';
 import { getCachedAdmissions } from '../../services/cacheService';

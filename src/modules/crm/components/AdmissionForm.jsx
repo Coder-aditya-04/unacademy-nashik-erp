@@ -50,6 +50,9 @@ const Row = ({ label, icon, text }) => (
         <div className="flex items-center gap-2.5 rounded-[14px] px-3.5 py-3 text-[14px]" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}><span aria-hidden="true">{icon}</span><span className="flex-1 min-w-0 break-words">{text}</span><span style={{ color: 'var(--ok)' }} className="font-bold">✓</span></div></div>
 );
 
+// Direct admissions (no enquiry opened first) must still say where the family came from.
+const LEAD_SOURCES = [['WALK_IN', 'Walk-in'], ['PHONE_CALL', 'Phone call'], ['WEBSITE', 'Website'], ['EVENT', 'School talk'], ['REFERRAL', 'Friend'], ['SOCIAL_MEDIA', 'Instagram'], ['OTHER', 'Other']];
+
 const AdmissionForm = ({ userProfile, currentCenter }) => {
     const location = useLocation();
     const navigate = useNavigate();
@@ -124,6 +127,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         tokenAmount: '',
         paymentMode: 'Cash',
         enrollmentDate: '', // NEW: Custom Start Date
+        leadSource: '', // direct admission: where the family heard of us
         remarks: '',
         proofImage: null,
 
@@ -322,6 +326,8 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                         counsellorId: userProfile?.uid || userProfile?.id || "unknown",
                         counsellorName: userProfile?.name || "Team",
                         status: 'CONVERTED',
+                        source: LEAD_SOURCES.find(x => x[0] === formData.leadSource)?.[1] || 'Direct admission',
+                        sourceDetails: { enteredBy: userProfile?.name || 'Team', directAdmission: true },
                         admissionId: admissionId,
                         courseInterest: formData.program,
                         createdAt: Timestamp.now(),
@@ -438,7 +444,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
     }, [feeStructures, centerId]); // eslint-disable-line react-hooks/exhaustive-deps
     const optValue = formData.standard && options.some(o => o.value === `${formData.program}|${formData.standard}`) ? `${formData.program}|${formData.standard}` : formData.program;
     const problems = [
-        !formData.studentName.trim() ? 'Type the student\'s full name.' : '',
+        !formData.studentName.trim() ? 'Type the student\'s full name.' : (!leadData?.id && !formData.leadSource ? 'Pick how they heard of us, so this admission has a source.' : ''),
         !formData.fatherName.trim() || !formData.motherName.trim() ? 'Type both parents\' names.' : digits(formData.phone).length !== 10 ? 'Type the student\'s 10-digit phone number.' : '',
         !formData.program || !feeStructures?.[formData.program] ? 'Pick the course.' : '',
         !(Number(formData.totalFee) > 0) ? 'Type the agreed fee.' : !(Number(formData.tokenAmount) > 0) ? 'Type the token paid now.' : !formData.proofImage ? 'Add the payment proof.' : !formData.enrollmentDate ? 'Pick the enrolment date.' : (enrolDateProblem(formData.enrollmentDate) || ''),
@@ -566,6 +572,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                                 <Field label="Class 10 marks" icon="📈" hint="Used for the merit discount">{input('marks10', { placeholder: 'e.g. 92%' })}</Field>
                                 <Chips label="Studying in" value={formData.currentGrade} onPick={(v) => set('currentGrade', v)} list={['8th', '9th', '10th', '11th', '12th', 'Repeater'].map(x => [x, x])} />
                                 <Field label="Email" icon="✉️">{input('email', { type: 'email', placeholder: 'student@example.com' })}</Field>
+                                {!leadData?.id && <Chips label="How did they hear of us? (no enquiry was opened)" value={formData.leadSource} onPick={(v) => set('leadSource', v)} list={LEAD_SOURCES} />}
                             </div>
                         )}
 

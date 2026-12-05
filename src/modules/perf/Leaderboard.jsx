@@ -51,6 +51,39 @@ const Compare = ({ me, team, counsellor }) => {
     );
 };
 
+// Counsellors and telecallers (Manager meeting, 5 Dec 2026) don't see the
+// whole table with names. They see their own rank, the gap to the next place
+// and which stage they are in; the Manager and Director keep the full table.
+const STAGES = [
+    [25, '🚀 Top of the team', 'Keep it up. You are in the top quarter.', 'var(--t-sage)'],
+    [50, '💪 Above the middle', 'A little more and you are in the top group.', 'var(--t-blue)'],
+    [75, '⏳ Below the middle', 'You are behind most of the team. Push now.', 'var(--t-butter)'],
+    [101, '🔔 Needs a push', 'You are near the bottom today. Start calling.', 'var(--t-coral)'],
+];
+const fmtBy = (k, v) => (k === 'talk' ? dur(v) : k === 'collected' ? inr(v) : k === 'pct' ? `${Math.round(v)}%` : String(Math.round(v)));
+const MyStanding = ({ me, list, sort, sortLabel }) => {
+    if (!me) return <Card title="Your standing"><Empty emoji="🎧">Your numbers show here after your first call today.</Empty></Card>;
+    const n = list.length;
+    const share = n > 1 ? ((me.rank - 1) / n) * 100 : 0;
+    const [, title, hint, bg] = STAGES.find(([cut]) => share < cut);
+    const above = list.filter(r => r.rank < me.rank).sort((a, b) => b.rank - a.rank)[0];
+    const gap = above ? Math.max(0, (above[sort] || 0) - (me[sort] || 0)) : 0;
+    return (
+        <div className="jb-rise rounded-[24px] p-5 sm:p-6 grid sm:grid-cols-[auto,1fr] gap-4 items-center" style={{ background: bg }}>
+            <div className="text-center sm:pr-4">
+                <p className="text-[12.5px] font-bold" style={{ color: 'var(--sub, var(--muted))' }}>YOUR PLACE</p>
+                <p className="text-[44px] font-extrabold tabular-nums leading-none mt-1">{MEDAL[me.rank - 1] || `#${me.rank}`}</p>
+                <p className="text-[13px] mt-1" style={{ color: 'var(--sub, var(--muted))' }}>of {n} · by {sortLabel.toLowerCase()}</p>
+            </div>
+            <div>
+                <b className="text-[20px] block">{title}</b>
+                <p className="text-[14px] mt-0.5">{hint}</p>
+                <p className="text-[13.5px] mt-2 font-semibold">{above ? `${fmtBy(sort, gap)} more ${sort === 'pct' ? 'of your target' : sortLabel.toLowerCase()} to move up to #${above.rank}.` : n > 1 ? 'You are first. Nobody to catch.' : 'You are the only one here so far.'}</p>
+            </div>
+        </div>
+    );
+};
+
 const TargetsEditor = ({ targets, userProfile }) => {
     const toast = useToast();
     const [t, setT] = useState(null);
@@ -118,11 +151,11 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
         <div className="space-y-5 max-w-[1180px]">
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <h1 className="jb-h text-[28px]">🏆 Leaderboard</h1>
+                    <h1 className="jb-h text-[28px]">{boss ? '🏆 Leaderboard' : '🏆 Where I stand'}</h1>
                     <p className="jb-sub text-[14px]">Talk time against the daily target{counsellor ? ', parents counselled, admissions and money collected' : ', calls and leads sent to Admissions'}.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Seg size="sm" label="Team" value={who} onChange={(v) => { setWho(v); setSort('pct'); }} options={[{ value: 'COUNSELLOR', label: '🎓 Counsellors' }, { value: 'TELECALLER', label: '🎧 Telecallers' }]} />
+                    {boss && <Seg size="sm" label="Team" value={who} onChange={(v) => { setWho(v); setSort('pct'); }} options={[{ value: 'COUNSELLOR', label: '🎓 Counsellors' }, { value: 'TELECALLER', label: '🎧 Telecallers' }]} />}
                     <Seg size="sm" label="Period" value={period} onChange={setPeriod} pillBg="var(--ink)" onInk="var(--on-ink)" options={PERIODS} />
                 </div>
             </div>
@@ -131,7 +164,11 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
 
             {rows === null ? <div className="jb-sk h-[420px] rounded-3xl" /> : (
                 <>
-                    {list.length > 0 && (
+                    {!boss && <MyStanding me={me} list={list} sort={sort} sortLabel={SORTS[who].find(([k]) => k === sort)?.[1] || 'Target %'} />}
+                    {!boss && <div className="flex flex-wrap gap-1.5">{SORTS[who].map(([k, label]) => (
+                        <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className={`jb-act ${sort === k ? 'jb-act-ink' : 'jb-act-line'} !py-1.5 !px-3 text-[12.5px]`}>{label}</button>
+                    ))}</div>}
+                    {boss && list.length > 0 && (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                             {list.slice(0, 3).map((r, i) => (
                                 <div key={r.uid} className="jb-rise rounded-[24px] p-5 flex items-center gap-3" style={{ background: ['var(--t-butter)', 'var(--t-blue)', 'var(--t-coral)'][i], animationDelay: `${i * 90}ms` }}>
@@ -149,7 +186,7 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
 
                     {me && list.length > 1 && <Compare me={me} team={list} counsellor={counsellor} />}
 
-                    <Card title={`${counsellor ? 'Counsellors' : 'Telecallers'} · ${PERIODS.find(p => p.value === period).label.toLowerCase()}`}
+                    {boss && <Card title={`${counsellor ? 'Counsellors' : 'Telecallers'} · ${PERIODS.find(p => p.value === period).label.toLowerCase()}`}
                         sub={days > 1 ? `Target is ${days} days of the daily target` : `Target today: ${dur((counsellor ? targets.counsellorMin : targets.telecallerMin) * 60)}${counsellor ? `, ${targets.sessionMin} min less per parent counselled` : ''}`}
                         right={<div className="flex flex-wrap gap-1.5 justify-end">{SORTS[who].map(([k, label]) => (
                             <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className={`jb-act ${sort === k ? 'jb-act-ink' : 'jb-act-line'} !py-1.5 !px-3 text-[12.5px]`}>{label}</button>
@@ -200,7 +237,7 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
                                 </table>
                             </div>
                         )}
-                    </Card>
+                    </Card>}
 
                     {boss && (
                         <div className="grid lg:grid-cols-2 gap-5">

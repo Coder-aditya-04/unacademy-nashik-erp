@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { subscribeToLeads } from '../../services/leadService';
 import { Seg, Card, Empty, Contact, Tile, Count, Avatar } from '../../components/j';
 import { CENTRES, inCentre, createdMs, rangeFor, inRange, programLabel } from '../j/data';
+import { ic } from '../../components/Ico';
 
 const JOINED = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'];
 const CLOSED = ['NOT_INTERESTED', 'REJECTED', 'LOST', 'CLOSED', 'REFUNDED'];
@@ -71,7 +72,7 @@ const CampaignsPage = ({ userProfile }) => {
             <div className="jb-grid4">
                 <Tile tone="blue" emoji="📥" title="Enquiries" value={<Count value={v.funnel[0].n} />} sub="From every source" />
                 <Tile tone="sage" emoji="🎉" title="Joined" value={<Count value={v.funnel[2].n} />} sub={`${Math.round((v.funnel[2].n / top) * 100)}% of enquiries`} delay={60} />
-                <Tile tone="butter" emoji="🏅" title="Best source" value={<span className="text-[24px]">{v.best?.s || '—'}</span>} sub={v.best ? `${v.best.j} joined of ${v.best.n}` : 'No enquiries yet'} delay={120} />
+                <Tile tone="butter" emoji="🏅" title="Best source" value={<span className="text-[24px]">{ic(v.best?.s || '—')}</span>} sub={v.best ? `${v.best.j} joined of ${v.best.n}` : 'No enquiries yet'} delay={120} />
                 <Tile tone="coral" emoji="💬" title="Open to message" value={<Count value={v.open.length} />} sub="Not joined, has a phone" delay={180} />
             </div>
 
@@ -85,10 +86,10 @@ const CampaignsPage = ({ userProfile }) => {
                             <tbody>
                                 {v.srcs.map(s => (
                                     <tr key={s.s} style={{ borderTop: '1px solid var(--line)' }}>
-                                        <td className="py-2 font-bold">{s.s}</td>
-                                        <td className="text-right tabular-nums">{s.n}</td>
-                                        <td className="text-right tabular-nums">{s.vis}</td>
-                                        <td className="text-right tabular-nums font-bold">{s.j}</td>
+                                        <td className="py-2 font-bold">{ic(s.s)}</td>
+                                        <td className="text-right tabular-nums">{ic(s.n)}</td>
+                                        <td className="text-right tabular-nums">{ic(s.vis)}</td>
+                                        <td className="text-right tabular-nums font-bold">{ic(s.j)}</td>
                                         <td className="text-right"><span className={`jb-tag ${s.j / s.n >= 0.3 ? 'jb-tag-ok' : s.j ? 'jb-tag-next' : 'jb-tag-soft'}`}>{Math.round((s.j / s.n) * 100)}%</span></td>
                                         <td className="text-right" style={{ color: 'var(--muted)' }}>needs spend</td>
                                     </tr>
@@ -103,7 +104,7 @@ const CampaignsPage = ({ userProfile }) => {
                     <div className="space-y-3">
                         {v.funnel.map((f, i) => (
                             <div key={f.l}>
-                                <div className="flex justify-between text-[13px] mb-1"><b>{f.l}</b><span className="tabular-nums">{f.n}{i > 0 && v.funnel[i - 1].n ? ` · ${Math.round((f.n / v.funnel[i - 1].n) * 100)}%` : ''}</span></div>
+                                <div className="flex justify-between text-[13px] mb-1"><b>{ic(f.l)}</b><span className="tabular-nums">{ic(f.n)}{ic(i > 0 && v.funnel[i - 1].n ? ` · ${Math.round((f.n / v.funnel[i - 1].n) * 100)}%` : '')}</span></div>
                                 <div className="h-7 rounded-xl overflow-hidden" style={{ background: 'var(--track)' }}>
                                     <div className="h-full rounded-xl jb-growx" style={{ width: `${(f.n / top) * 100}%`, background: f.c, animationDelay: `${i * 120}ms` }} />
                                 </div>
@@ -116,17 +117,17 @@ const CampaignsPage = ({ userProfile }) => {
             <Card title="💬 WhatsApp to open enquiries" sub="Pick a message and who gets it, then tap WhatsApp on each row" delay={160}>
                 <div className="flex flex-wrap gap-2 mb-3">
                     {TEMPLATES.map(x => (
-                        <button key={x.id} type="button" onClick={() => setTpl(x.id)} className={`jb-act ${tpl === x.id ? 'jb-act-ink' : 'jb-act-line'}`}>{x.e} {x.label}</button>
+                        <button key={x.id} type="button" onClick={() => setTpl(x.id)} className={`jb-act ${tpl === x.id ? 'jb-act-ink' : 'jb-act-line'}`}>{ic(x.e)} {ic(x.label)}</button>
                     ))}
                 </div>
                 <div className="rounded-2xl p-4 text-[13.5px] mb-3" style={{ background: 'var(--wa-bg)' }}>{t.text('{name}')}</div>
                 <div className="flex flex-wrap items-center gap-2 mb-3">
                     <span className="text-[13px] font-bold">Send to</span>
                     <select value={aud} onChange={e => setAud(e.target.value)} className="jb-act jb-act-line" aria-label="Source">
-                        <option value="ALL">All open enquiries ({v.open.length})</option>
-                        {v.srcs.map(s => <option key={s.s} value={s.s}>{s.s}</option>)}
+                        <option value="ALL">All open enquiries ({ic(v.open.length)})</option>
+                        {v.srcs.map(s => <option key={s.s} value={s.s}>{ic(s.s)}</option>)}
                     </select>
-                    <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{Object.keys(sent).length} of {v.audience.length} opened</span>
+                    <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{ic(Object.keys(sent).length)} of {ic(v.audience.length)} opened</span>
                 </div>
                 {v.audience.length === 0 ? <Empty emoji="📭">Nobody to message here.</Empty> : (
                     <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
@@ -135,8 +136,8 @@ const CampaignsPage = ({ userProfile }) => {
                                 style={{ padding: '8px 10px', borderRadius: 14, border: '1px solid var(--line)', opacity: sent[l.id] ? 0.55 : 1 }}>
                                 <Avatar name={l.studentName} size={30} />
                                 <span className="flex-1 min-w-0">
-                                    <span className="block font-bold text-[13px] truncate">{sent[l.id] ? '✓ ' : ''}{l.studentName || 'Enquiry'}</span>
-                                    <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{srcName(l)} · {programLabel(l.courseInterest) || 'Course not noted'}</span>
+                                    <span className="block font-bold text-[13px] truncate">{ic(sent[l.id] ? '✓ ' : '')}{ic(l.studentName || 'Enquiry')}</span>
+                                    <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{srcName(l)} · {ic(programLabel(l.courseInterest) || 'Course not noted')}</span>
                                 </span>
                                 <Contact name={l.studentName} phone={l.parentPhone || l.phone} size="sm" message={t.text(l.studentName?.split(' ')[0])} />
                             </div>

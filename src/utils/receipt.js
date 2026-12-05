@@ -5,7 +5,7 @@ import { calculateRefunds } from './calculations';
 import { PROGRAMS } from './feeData';
 import { estimateSchedule } from './feeSchedule';
 
-export const downloadOfficialReceipt = async (student, idx, feeStructures = null) => {
+export const downloadOfficialReceipt = async (student, idx, feeStructures = null, opts = {}) => {
     const pays = student.payments || [];
     const pay = pays[idx];
     if (!pay) throw new Error('Payment not found');
@@ -19,6 +19,6 @@ export const downloadOfficialReceipt = async (student, idx, feeStructures = null
     const schedule = estimateSchedule(student.amount || 0, historicalPaid, startDate, student.program || student.standard, student.paymentPlan, feeStructures);
     // jsPDF is large; load it only when a receipt is printed.
     const { generateTaxInvoice } = await import('./pdfGenerator');
-    await generateTaxInvoice(historicalStudent, { amount: pay.amount, mode: pay.mode || 'Cash', type: pay.type || 'Installment' },
-        center, schedule, calculateRefunds(student.amount, student.projectedFee || student.amount, student.programKey || student.program, PROGRAMS));
+    return generateTaxInvoice(historicalStudent, { amount: pay.amount, mode: pay.mode || 'Cash', type: pay.type || 'Installment' },
+        center, schedule, calculateRefunds(student.amount, student.projectedFee || student.amount, student.programKey || student.program, PROGRAMS), opts);
 };

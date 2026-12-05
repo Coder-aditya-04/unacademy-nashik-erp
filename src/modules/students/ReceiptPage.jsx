@@ -1,7 +1,8 @@
 // Fee receipt (design canvas board "Receipt", approved 20 Nov 2026), route
 // /staff/receipt/:id/:n where n is the payment's place in admissions.payments.
-// Read-only: it only shows what is already saved. Print / Save as PDF uses the
-// browser's print; the official GST invoice is still made from the fee window.
+// Read-only: it only shows what is already saved. The course fee receipt is the
+// current software's PDF (generateTaxInvoice), shown on the page; the hostel
+// receipt keeps its own page.
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -27,6 +28,10 @@ const ReceiptPage = ({ hostel = false }) => {
     const [qr, setQr] = useState('');
     const [err, setErr] = useState('');
     const [pdfBusy, setPdfBusy] = useState(false);
+    // The course fee receipt is shown in the same format the current software
+    // prints (Aditya, 5 Dec 2026), not a new design.
+    const [pdfUrl, setPdfUrl] = useState('');
+    const [pdfErr, setPdfErr] = useState('');
     const { feeStructures } = useFeeStructure();
 
     useEffect(() => onSnapshot(doc(db, 'admissions', id),
@@ -57,6 +62,17 @@ const ReceiptPage = ({ hostel = false }) => {
         QRCode.toDataURL(text, { margin: 1, width: 240, color: { dark: '#1F2A24', light: '#FFFFFF' } }).then(setQr).catch(() => setQr(''));
     }, [v, a?.studentName, hostel]);
 
+    const pays = a?.payments;
+    useEffect(() => {
+        if (hostel || !a || !Array.isArray(pays) || !pays[idx]) return undefined;
+        let live = true; let url = '';
+        downloadOfficialReceipt(a, idx, feeStructures, { blob: true })
+            .then(u => { url = u; if (live) setPdfUrl(u); })
+            .catch(e => { console.error(e); if (live) setPdfErr('Could not make the receipt. ' + e.message); });
+        return () => { live = false; if (url) URL.revokeObjectURL(url); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [hostel, a?.id, pays, idx, feeStructures]);
+
     if (a === undefined) return <div className="jb-sk h-[520px] rounded-3xl max-w-[760px] mx-auto" />;
     if (!v) return <Card className="max-w-[760px] mx-auto"><Empty emoji="🧾">{ic(err || 'This receipt could not be found.')}</Empty></Card>;
 
@@ -72,11 +88,13 @@ const ReceiptPage = ({ hostel = false }) => {
                         setPdfBusy(true);
                         try { await downloadOfficialReceipt(a, idx, feeStructures); } catch (e) { console.error(e); alert('Could not make the receipt PDF. ' + e.message); }
                         setPdfBusy(false);
-                    }}>{ic(pdfBusy ? 'Making PDF…' : '🧾 Official receipt (PDF)')}</button>}
-                    <button type="button" className="jb-act jb-act-line" onClick={() => window.print()}><Ico e="🖨️" /> Print this page</button>
+                    }}>{ic(pdfBusy ? 'Making PDF…' : '⬇️ Download receipt (PDF)')}</button>}
+                    {hostel ? <button type="button" className="jb-act jb-act-line" onClick={() => window.print()}><Ico e="🖨️" /> Print this page</button>
+                        : pdfUrl && <a href={pdfUrl} target="_blank" rel="noreferrer" className="jb-act jb-act-line"><Ico e="🖨️" /> Open to print</a>}
                 </div>
             </div>
 
+            {hostel ? (
             <section className="jb-card jb-rise jb-receipt" style={{ padding: 0, overflow: 'hidden' }}>
                 <div style={{ height: 6, background: 'var(--ok)' }} />
                 <div className="p-6 sm:p-8">
@@ -150,6 +168,12 @@ const ReceiptPage = ({ hostel = false }) => {
                     <p className="text-[11.5px] mt-5" style={{ color: 'var(--muted)' }}>This is a computer-made receipt. Fees once paid follow the refund policy given at admission.</p>
                 </div>
             </section>
+            ) : (
+                <section className="jb-card jb-rise" style={{ padding: 0, overflow: 'hidden' }}>
+                    {pdfUrl ? <iframe title={`Receipt ${v.no}`} src={pdfUrl} className="w-full block" style={{ height: '82vh', border: 0 }} />
+                        : <div className="p-8 text-center text-[14px]" style={{ color: 'var(--muted)' }}>{ic(pdfErr || 'Making the receipt…')}</div>}
+                </section>
+            )}
         </div>
     );
 };

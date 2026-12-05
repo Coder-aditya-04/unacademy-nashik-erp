@@ -64,10 +64,10 @@ const saveRecording = async ({ callId, uid, base64 = null, file = null, name }) 
 // call_recordings/{uid}/{callId}.{ext}; saves the path on the call.
 // The recorder often finishes writing a few seconds after the call ends,
 // so it looks again after 4 s and 12 s before giving up.
-export const uploadRecording = async ({ callId, number, since, uid, talkSeconds = 0 }) => {
+export const uploadRecording = async ({ callId, number, since, uid, talkSeconds = 0, quick = false }) => {
     if (!inApp() || !callId || !uid) return { uploaded: false, reason: 'not in app' };
     let f = null;
-    for (const delay of [0, 4000, 8000, 15000]) {
+    for (const delay of (quick ? [0] : [0, 4000, 8000, 15000])) {
         if (delay) await wait(delay);
         f = await KapPhone.findRecording({ number: tenDigits(number), since, talkSeconds: Math.round(talkSeconds || 0) });
         if (f.found) break;
@@ -105,6 +105,10 @@ export const attachSharedRecording = async ({ callId, uid, shared }) => {
 };
 
 // Recording check (Profile): what the app can see on this phone.
+// "All files access" (Android 11+): needed to read the phone recorder's files.
+export const allFilesAccess = async () => (inApp() ? KapPhone.allFilesAccess().catch(() => ({ granted: true, needed: false })) : { granted: true, needed: false });
+export const openAllFilesSettings = () => (inApp() ? KapPhone.openAllFilesSettings() : Promise.resolve());
+
 export const scanRecordings = () => (inApp() ? KapPhone.scanRecordings({ since: Date.now() - 3 * 86400000 }) : Promise.resolve(null));
 
 export const recordingUrl = (path) => getDownloadURL(ref(storage, path));

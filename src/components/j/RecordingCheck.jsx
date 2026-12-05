@@ -1,7 +1,7 @@
 // Profile (Android app only): shows what the app can see of the phone's call
 // recordings, so a phone whose recordings don't reach the ERP can be fixed.
 import React, { useState } from 'react';
-import { ensurePermissions, inApp, scanRecordings } from '../../services/phone';
+import { ensurePermissions, inApp, openAllFilesSettings, scanRecordings } from '../../services/phone';
 
 const Row = ({ k, v, bad }) => (
     <div className="flex justify-between gap-3 py-1.5 text-[13.5px]" style={{ borderTop: '1px solid var(--line)' }}>
@@ -32,6 +32,9 @@ const RecordingCheck = () => {
                     <Row k="Phone app" v={r.dialer || 'unknown'} />
                     <Row k="Call log allowed" v={r.callLog ? 'Yes' : 'No'} bad={!r.callLog} />
                     <Row k="Audio files allowed" v={r.audio ? 'Yes' : 'No'} bad={!r.audio} />
+                    <Row k="All files access" v={r.allFiles ? 'Yes' : 'No'} bad={!r.allFiles} />
+                    {!r.allFiles && <button type="button" className="jb-act jb-act-ink my-2" onClick={() => openAllFilesSettings()}>Turn on All files access</button>}
+                    {r.newestRecording && <Row k="Newest recording found" v={r.newestRecording} />}
                     <Row k="Recorder folders found" v={(r.folders || []).length ? r.folders.join(', ') : 'None'} bad={!(r.folders || []).length} />
                     <p className="text-[12.5px] font-bold mt-2">Audio files from the last 3 days</p>
                     {(r.media || []).length === 0 ? <p className="text-[12.5px]" style={{ color: 'var(--late)' }}>None seen{r.mediaError ? ` (${r.mediaError})` : ''}</p>

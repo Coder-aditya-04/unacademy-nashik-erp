@@ -205,6 +205,11 @@ public class KapPhonePlugin extends Plugin {
         r.put("android", Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")");
         r.put("callLog", getPermissionState("callLog") == PermissionState.GRANTED);
         r.put("audio", getPermissionState(audioAlias()) == PermissionState.GRANTED);
+        r.put("allFiles", allFiles());
+        if (allFiles()) {
+            File newest = walkForRecording(Environment.getExternalStorageDirectory(), 0, since, "", 0, null, false);
+            if (newest != null) r.put("newestRecording", newest.getAbsolutePath().replace(Environment.getExternalStorageDirectory().getAbsolutePath() + "/", ""));
+        }
         String dialer = "";
         try {
             android.telecom.TelecomManager tm = (android.telecom.TelecomManager) getContext().getSystemService(android.content.Context.TELECOM_SERVICE);
@@ -240,6 +245,54 @@ public class KapPhonePlugin extends Plugin {
         call.resolve(r);
     }
 
+    /** True when "All files access" is on (Android 11+), or not needed (Android 10 and older). */
+    private static boolean allFiles() {
+        return Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager();
+    }
+
+    @PluginMethod
+    public void allFilesAccess(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("granted", allFiles());
+        r.put("needed", Build.VERSION.SDK_INT >= 30);
+        call.resolve(r);
+    }
+
+    /** Opens the phone's "All files access" switch for KAP ERP. */
+    @PluginMethod
+    public void openAllFilesSettings(PluginCall call) {
+        try {
+            Intent i = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:" + getContext().getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception e) {
+            Intent i = new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        }
+        call.resolve();
+    }
+
+    /** Walks folders whose path mentions "record" or "call" (any brand's recorder), up to 5 levels deep. */
+    private File walkForRecording(File dir, int depth, long since, String want, long talk, File best, boolean inRecDir) {
+        File[] files = dir.listFiles();
+        if (files == null) return best;
+        for (File f : files) {
+            String n = f.getName().toLowerCase();
+            if (f.isDirectory()) {
+                if (depth >= 5 || n.startsWith(".") || n.equals("android") && depth == 0) continue;
+                boolean rec = inRecDir || n.contains("record") || n.contains("call") || n.contains("rec");
+                if (rec || depth < 2) best = walkForRecording(f, depth + 1, since, want, talk, best, rec);
+                continue;
+            }
+            if (!inRecDir || !isAudioName(n) || f.lastModified() < since - 30000) continue;
+            if (want.length() == 10 && n.replaceAll("[^0-9]", "").contains(want)) return f;
+            if (best == null || f.lastModified() > best.lastModified()) best = f;
+        }
+        return best;
+    }
+
     /** Newest audio file in the usual recorder folders, changed since `since` (ms). */
     @PluginMethod
     public void findRecording(PluginCall call) {
@@ -263,8 +316,14 @@ public class KapPhonePlugin extends Plugin {
                 if (nameHasNumber) break;
             }
         }
+        // With "All files access" look through every recorder-like folder too
+        // (Oppo/Realme Music/Recordings/Call Recordings, Xiaomi MIUI/sound_recorder/call_rec, …).
+        if (best == null && allFiles()) {
+            try { best = walkForRecording(root, 0, since, want, talk, null, false); } catch (Exception ignored) { }
+        }
         JSObject r = new JSObject();
         r.put("looked", looked);
+        r.put("allFiles", allFiles());
         // Android 11+ often hides recorder folders from listFiles(); ask the
         // media index instead for audio added since the call started.
         if (best == null) {

@@ -2,7 +2,7 @@
 // could not find the phone recorder's file. Used on the calling queue,
 // Telecalling › Calls and the lead timeline.
 import React, { useRef, useState } from 'react';
-import { recordingUrl, attachRecordingFile, inApp } from '../../services/phone';
+import { recordingUrl, attachRecordingFile, inApp, uploadRecording } from '../../services/phone';
 import { useToast } from './context';
 
 export const RecordingPlayer = ({ path, compact = false }) => {
@@ -46,6 +46,16 @@ export const CallRecording = ({ call, user, compact = false }) => {
         <div className="flex flex-col gap-1">
             <span className="text-[11.5px] font-bold" style={{ color: 'var(--late)' }}>🎙️ No recording yet</span>
             {inApp() && <span className="text-[11.5px]" style={{ color: 'var(--muted)' }}>Phone app › Recents › this call › Share the recording › KAP ERP</span>}
+            {inApp() && <button type="button" disabled={busy} className="jb-act jb-act-soft !py-1.5 !px-3 text-[12.5px] self-start" onClick={async () => {
+                setBusy(true);
+                try {
+                    const at = call.startedAt?.toMillis ? call.startedAt.toMillis() : call.startedAt?.seconds ? call.startedAt.seconds * 1000 : Number(call.startedAt) || Date.now();
+                    const u = await uploadRecording({ callId: call.id, number: call.phone, since: at, uid: user.uid, talkSeconds: call.talkSeconds || 0, quick: true });
+                    if (u.uploaded) { setPath(u.path); toast?.('🎙️', 'Recording found and saved'); }
+                    else toast?.('🎙️', 'Not found on this phone. Turn on All files access (My profile › Call recording check).');
+                } catch (err) { console.error(err); toast?.('⚠️', err.message || 'Could not look for the recording'); }
+                setBusy(false);
+            }}>🔄 Find it on this phone</button>}
             <label className="jb-act jb-act-line !py-1.5 !px-3 text-[12.5px] cursor-pointer self-start">
                 {busy ? 'Uploading…' : '📎 Attach recording file'}
                 <input ref={fileRef} type="file" accept="audio/*,.m4a,.mp3,.amr,.aac,.wav,.ogg,.opus,.3gp,.awb" className="sr-only" onChange={pick} disabled={busy} />

@@ -1,3 +1,4 @@
+import { centreIds, managerCentre } from '../../../services/scope';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { assignLead, deleteLead, subscribeToLeads } from '../../../services/leadService';
@@ -119,7 +120,7 @@ const LeadDashboard = ({ userProfile }) => {
         
         const fixBrokenLeads = async () => {
             try {
-                const { doc, updateDoc, collection, getDocs, query } = await import('firebase/firestore');
+                const { doc, updateDoc, collection, getDocs, query, where } = await import('firebase/firestore');
                 const { db } = await import('../../../firebase.js');
 
                 // 1. Fix broken assigned statuses (Whitelist REFUNDED)
@@ -136,7 +137,7 @@ const LeadDashboard = ({ userProfile }) => {
                 }
 
                 // 2. Restore Refunded Leads (In case they were accidentally overwritten to CONVERTED)
-                const admissionsSnap = await getDocs(query(collection(db, "admissions")));
+                const admissionsSnap = await getDocs(managerCentre() ? query(collection(db, "admissions"), where("centerId", "in", centreIds(managerCentre()))) : query(collection(db, "admissions")));
                 const allAdmissions = admissionsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
                 const refundedAdmissions = allAdmissions.filter(a => a.status === 'REFUNDED');
                 

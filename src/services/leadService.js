@@ -1,3 +1,4 @@
+import { centreIds } from './scope';
 import { db } from '../firebase';
 import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, arrayUnion, Timestamp, getDoc, deleteDoc, limit } from 'firebase/firestore';
 import { diffChanges } from '../utils/timeline';
@@ -94,7 +95,7 @@ export const checkLeadExists = async (value, type = 'PHONE') => {
             queryValue = String(value).trim();
         }
 
-        const q = query(collection(db, LEADS_COLLECTION), where(field, "==", queryValue));
+        const q = query(collection(db, LEADS_COLLECTION), where(field, "==", queryValue), limit(5));
 
         const snapshot = await getDocs(q);
         if (!snapshot.empty) {
@@ -130,7 +131,7 @@ export const fetchLeads = async (userProfile) => {
             // Manager: Can see ALL leads for their center
             const managerCenterId = (userProfile.centerId || "").trim().toUpperCase();
             if (managerCenterId) {
-                const q = query(leadsRef, where("centerId", "==", managerCenterId));
+                const q = query(leadsRef, where("centerId", "in", centreIds(String(managerCenterId).toUpperCase())));
                 const snapshot = await getDocs(q);
                 docs = snapshot.docs;
             } else {
@@ -344,7 +345,7 @@ export const subscribeToLeads = (userProfile, onUpdate) => {
     if (role === 'MANAGER' && userProfile.centerId) {
         const q = query(
             collection(db, LEADS_COLLECTION),
-            where("centerId", "==", userProfile.centerId)
+            where("centerId", "in", centreIds(String(userProfile.centerId).toUpperCase()))
         );
         return onSnapshot(q, (snapshot) => {
             const leads = snapshot.docs.map(doc => ({
@@ -691,7 +692,7 @@ export const fetchTodaysTasks = async (userProfile) => {
         else if (userProfile.role?.toUpperCase() === 'MANAGER') {
             const managerCenterId = (userProfile.centerId || "").trim().toUpperCase();
             if (managerCenterId) {
-                const q = query(leadsRef, where("centerId", "==", managerCenterId));
+                const q = query(leadsRef, where("centerId", "in", centreIds(String(managerCenterId).toUpperCase())));
                 const snapshot = await getDocs(q);
                 docs = snapshot.docs;
             }

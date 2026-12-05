@@ -1,3 +1,4 @@
+import { centreIds, managerCentre } from '../../../services/scope';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { db } from '../../../firebase';
@@ -33,7 +34,7 @@ const BatchDetails = () => {
                         // Query specifically for students with this batch assigned - extremely fast!
                         if (!unsubscribeStudents) {
                             const admissionsRef = collection(db, "admissions");
-                            const q = query(admissionsRef, where("batchAssigned", "==", batchSnap.data().name));
+                            const q = query(admissionsRef, where("batchAssigned", "==", batchSnap.data().name), ...(managerCentre() ? [where("centerId", "in", centreIds(managerCentre()))] : []));
                             
                             unsubscribeStudents = onSnapshot(q, (snapshot) => {
                                 const studentList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));

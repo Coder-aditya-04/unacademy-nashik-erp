@@ -2,7 +2,7 @@
 // Needs Java (firebase-tools and @firebase/rules-unit-testing are devDependencies).
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { doc, getDoc, setDoc, updateDoc, writeBatch, collection, query, where, getDocs, addDoc, deleteDoc, increment, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, writeBatch, collection, query, where, getDocs, addDoc, deleteDoc, increment, serverTimestamp, limit } from 'firebase/firestore';
 const env = await initializeTestEnvironment({ projectId: 'demo-erp', firestore: { rules: readFileSync(process.argv[2], 'utf8'), host: '127.0.0.1', port: 8080 } });
 await env.withSecurityRulesDisabled(async (c) => {
   const db = c.firestore();
@@ -22,6 +22,8 @@ await env.withSecurityRulesDisabled(async (c) => {
   await setDoc(doc(db, 'admissions', 'r1'), { status: 'PENDING_APPROVAL', centerId: 'UN_COLLEGE', bookedById: 'staff1' });
   await setDoc(doc(db, 'admissions', 'r2'), { status: 'PENDING_APPROVAL', centerId: 'UN_COLLEGE', bookedById: 'staff1' });
   await setDoc(doc(db, 'admissions', 'a2'), { status: 'ACTIVE', centerId: 'UN_NASHIK_RD', bookedById: 'staff2', amount: 100000, totalPaid: 5000 });
+  await setDoc(doc(db, 'leads', 'ln'), { phone: '9876500001', centerId: 'UN_NASHIK_RD', status: 'NEW' });
+  await setDoc(doc(db, 'leads', 'lold'), { phone: '9876500002', status: 'NEW' });
   await setDoc(doc(db, 'settings', 'front_desk'), { password: 'secret' });
   await setDoc(doc(db, 'batches', 'b1'), { status: 'UPCOMING', name: 'JEE' });
   await setDoc(doc(db, 'batches', 'b2'), { status: 'CLOSED', name: 'Old' });
@@ -231,6 +233,22 @@ await t('director reads every centre room', getDocs(collection(dir, 'chat_rooms'
   await t('staff cannot delete a message', deleteDoc(doc(staff, 'chat_rooms', 'ALL', 'messages', id)), false);
   await t('director deletes a message', deleteDoc(doc(dir, 'chat_rooms', 'ALL', 'messages', id)), true);
 }
+// Centre Manager sees only their own centre (5 Dec 2026).
+await t('manager reads own centre leads', getDocs(query(collection(mgr, 'leads'), where('centerId', 'in', ['UN_COLLEGE', '']))), true);
+await t('manager cannot read another centre lead', getDoc(doc(mgr, 'leads', 'ln')), false);
+await t('manager reads an old College Road lead with no centre', getDoc(doc(mgr, 'leads', 'lold')), true);
+await t('manager cannot query another centre leads', getDocs(query(collection(mgr, 'leads'), where('centerId', '==', 'UN_NASHIK_RD'))), false);
+await t('manager cannot read another centre admission', getDoc(doc(mgr, 'admissions', 'a2')), false);
+await t('manager cannot query another centre admissions', getDocs(query(collection(mgr, 'admissions'), where('centerId', '==', 'UN_NASHIK_RD'))), false);
+await t('manager reads own centre admissions', getDocs(query(collection(mgr, 'admissions'), where('centerId', 'in', ['UN_COLLEGE', '']))), true);
+await t('manager cannot change another centre admission', updateDoc(doc(mgr, 'admissions', 'a2'), { remarks: 'x' }), false);
+await t('manager cannot create an admission for another centre', setDoc(doc(mgr, 'admissions', 'mx'), { status: 'ACTIVE', centerId: 'UN_NASHIK_RD' }), false);
+await t('manager cannot delete another centre lead', deleteDoc(doc(mgr, 'leads', 'ln')), false);
+await t('manager finds a number in another centre (duplicate check)', getDocs(query(collection(mgr, 'leads'), where('phone', '==', '9876500001'), limit(5))), true);
+await t('manager cannot pull a big list of another centre', getDocs(query(collection(mgr, 'admissions'), where('centerId', '==', 'UN_NASHIK_RD'), limit(500))), false);
+await t('director still reads every admission', getDocs(collection(dir, 'admissions')), true);
+await t('counsellor still reads leads', getDoc(doc(staff, 'leads', 'ln')), true);
+
 console.log(r.join('\n'));
 if (r.some((l) => l.startsWith('FAIL'))) process.exitCode = 1;
 await env.cleanup();

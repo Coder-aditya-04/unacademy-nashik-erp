@@ -1,30 +1,32 @@
 // "Search students, rolls, phones" pill in the top bar (design L1/L4).
 // Roll number and phone are exact matches; names match from the start.
+import { centreIds } from '../../services/scope';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { collection, getDocs, limit, query, where, orderBy, startAt, endAt } from 'firebase/firestore';
 import { db } from '../../firebase';
 
-const SEES_ALL = ['DIRECTOR', 'MANAGER', 'ACCOUNTANT'];
+const SEES_ALL = ['DIRECTOR', 'ACCOUNTANT']; // a centre Manager searches their own centre
 const titleCase = (s) => s.trim().toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
 const rows = (snap, kind) => snap.docs.map(d => ({ id: d.id, kind, ...d.data() }));
 
 const runSearch = async (text, role, centerId) => {
     const t = text.trim();
     const digits = t.replace(/\D/g, '');
-    const scope = SEES_ALL.includes(role) || !centerId ? [] : [where('centerId', '==', centerId)];
+    const scope = SEES_ALL.includes(role) || !centerId ? [] : [where('centerId', 'in', centreIds(String(centerId).toUpperCase()))];
+    const lscope = role === 'MANAGER' ? scope : [];
     const adm = collection(db, 'admissions');
     const leads = collection(db, 'leads');
     const jobs = [];
     if (digits.length === 9) jobs.push(getDocs(query(adm, ...scope, where('rollNumber', '==', digits), limit(3))).then(s => rows(s, 'student')));
     if (digits.length === 10) {
         jobs.push(getDocs(query(adm, ...scope, where('phone', '==', digits), limit(3))).then(s => rows(s, 'student')));
-        jobs.push(getDocs(query(leads, where('phone', '==', digits), limit(3))).then(s => rows(s, 'lead')));
+        jobs.push(getDocs(query(leads, ...lscope, where('phone', '==', digits), limit(3))).then(s => rows(s, 'lead')));
     }
     if (!digits && t.length >= 2) {
         const name = titleCase(t);
         jobs.push(getDocs(query(adm, ...scope, orderBy('studentName'), startAt(name), endAt(name + ''), limit(5))).then(s => rows(s, 'student')));
-        jobs.push(getDocs(query(leads, orderBy('studentName'), startAt(name), endAt(name + ''), limit(5))).then(s => rows(s, 'lead')));
+        jobs.push(getDocs(query(leads, ...lscope, orderBy('studentName'), startAt(name), endAt(name + ''), limit(5))).then(s => rows(s, 'lead')));
     }
     const all = (await Promise.allSettled(jobs)).flatMap(r => (r.status === 'fulfilled' ? r.value : []));
     // A lead that became a student shows once, as the student.

@@ -1,3 +1,4 @@
+import { centreIds, managerCentre } from './scope';
 // Front desk "Take payment". The desk (or a counsellor) records money taken at
 // the counter as a PENDING intake; it does not touch the admission. Accounts
 // sees it in "From the desk", checks it, and Verify runs recordPayment with
@@ -45,7 +46,7 @@ const ms = (v) => (v?.toMillis ? v.toMillis() : v?.seconds ? v.seconds * 1000 : 
 const sorted = (s) => s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(b.takenAt) - ms(a.takenAt));
 
 // Accounts / Director: everything still waiting.
-export const subscribePendingIntakes = (cb) => onSnapshot(query(collection(db, COL), where('status', '==', 'PENDING')),
+export const subscribePendingIntakes = (cb) => onSnapshot(query(collection(db, COL), where('status', '==', 'PENDING'), ...(managerCentre() ? [where('centerId', 'in', centreIds(managerCentre()))] : [])),
     (s) => cb(sorted(s)), (e) => { console.error('intakes', e); cb([]); });
 
 // The desk: what I took (rules only let me read my own).

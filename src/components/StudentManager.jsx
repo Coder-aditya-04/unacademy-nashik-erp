@@ -10,6 +10,7 @@ import { estimateSchedule } from '../utils/feeSchedule';
 import { downloadOfficialReceipt } from '../utils/receipt';
 import { recordPayment } from '../services/recordPayment';
 import { useFeeStructure } from '../hooks/useFeeStructure';
+import { ic } from './Ico';
 
 const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
     const { feeStructures } = useFeeStructure();
@@ -644,17 +645,17 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
                             {student.studentName.charAt(0)}
                         </div>
                         <div>
-                            <h2 className="text-2xl font-bold tracking-tight">{student.studentName}</h2>
+                            <h2 className="text-2xl font-bold tracking-tight">{ic(student.studentName)}</h2>
                             <div className="flex flex-wrap items-center gap-4 text-slate-300 text-sm mt-2">
-                                <span className="bg-slate-800 px-2 py-0.5 rounded text-xs font-mono uppercase tracking-wide border border-slate-700">{student.category || 'GEN'}</span>
-                                <span className="flex items-center gap-1"><CreditCard className="w-3 h-3" /> {student.standard || student.program}</span>
+                                <span className="bg-slate-800 px-2 py-0.5 rounded text-xs font-mono uppercase tracking-wide border border-slate-700">{ic(student.category || 'GEN')}</span>
+                                <span className="flex items-center gap-1"><CreditCard className="w-3 h-3" /> {ic(student.standard || student.program)}</span>
                                 {recoveredCourse && (
                                     <span className="flex items-center gap-1 text-cyan-300 font-bold bg-cyan-900/40 px-2 py-0.5 rounded border border-cyan-700/50">
-                                        <School className="w-3 h-3" /> Lead Course: {recoveredCourse}
+                                        <School className="w-3 h-3" /> Lead Course: {ic(recoveredCourse)}
                                     </span>
                                 )}
-                                <span className="flex items-center gap-1"><ArrowRight className="w-3 h-3" /> +91 {student.phone}</span>
-                                <span className="flex items-center gap-1 text-orange-300 font-bold"><User className="w-3 h-3" /> Counsellor: {counsellorName}</span>
+                                <span className="flex items-center gap-1"><ArrowRight className="w-3 h-3" /> +91 {ic(student.phone)}</span>
+                                <span className="flex items-center gap-1 text-orange-300 font-bold"><User className="w-3 h-3" /> Counsellor: {ic(counsellorName)}</span>
                                 {student.proofImage && (
                                     <button
                                         onClick={() => setShowProof(true)}
@@ -716,7 +717,7 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
                                 </div>
                                 <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
                                     <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider mb-0.5">
-                                        {student.refundAmount > 0 ? "Net Paid" : "Total Paid"}
+                                        {ic(student.refundAmount > 0 ? "Net Paid" : "Total Paid")}
                                     </p>
                                     <p className="text-xl font-black text-emerald-700">₹{totalPaid.toLocaleString()}</p>
                                 </div>
@@ -728,7 +729,7 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
                                 )}
                                 <div className={`p-4 rounded-xl border ${balanceDue > 0 ? 'bg-orange-50 border-orange-100' : 'bg-slate-50 border-slate-100'}`}>
                                     <p className={`text-[10px] font-bold uppercase tracking-wider mb-0.5 ${balanceDue > 0 ? 'text-orange-600' : 'text-slate-400'}`}>Balance Due</p>
-                                    <p className={`text-xl font-black ${balanceDue > 0 ? 'text-orange-700' : 'text-slate-400'}`}>₹{balanceDue > 0 ? balanceDue.toLocaleString() : '0'}</p>
+                                    <p className={`text-xl font-black ${balanceDue > 0 ? 'text-orange-700' : 'text-slate-400'}`}>₹{ic(balanceDue > 0 ? balanceDue.toLocaleString() : '0')}</p>
                                 </div>
                                 <div className="bg-indigo-50 p-4 rounded-xl border border-indigo-100 relative overflow-hidden">
                                     <p className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider mb-0.5">Next Due</p>
@@ -777,9 +778,9 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
                                                             <div className="flex justify-between items-center">
                                                                 <div>
                                                                     <p className={`text-xs font-bold ${isPaid ? 'text-emerald-700 line-through opacity-70' : 'text-slate-800'}`}>
-                                                                        {inst.name} {inst.isEstimate && <span className="text-[9px] bg-slate-100 text-slate-500 px-1 rounded ml-1 font-normal">Est</span>}
+                                                                        {ic(inst.name)} {inst.isEstimate && <span className="text-[9px] bg-slate-100 text-slate-500 px-1 rounded ml-1 font-normal">Est</span>}
                                                                     </p>
-                                                                    <p className="text-[10px] text-slate-400 font-medium mt-0.5">Due: {inst.label || new Date(inst.date).toLocaleDateString('en-IN')}</p>
+                                                                    <p className="text-[10px] text-slate-400 font-medium mt-0.5">Due: {ic(inst.label || new Date(inst.date).toLocaleDateString('en-IN'))}</p>
                                                                 </div>
                                                                 <div className="text-right">
                                                                     <p className={`text-xs font-bold ${isPaid ? 'text-emerald-600' : 'text-slate-800'}`}>₹{inst.amount?.toLocaleString()}</p>
@@ -888,10 +889,10 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
                                                             <CheckCircle className="w-3.5 h-3.5" />
                                                         </div>
                                                         <div>
-                                                            <p className="text-xs font-bold text-slate-700">{pay.type || "Installment"}</p>
+                                                            <p className="text-xs font-bold text-slate-700">{ic(pay.type || "Installment")}</p>
                                                             <p className="text-[9px] text-slate-400 font-medium">
-                                                                {pay.date?.seconds ? new Date(pay.date.seconds * 1000).toLocaleDateString('en-IN') : 'Recent'} • {pay.mode}
-                                                                {pay.remarks && ` • Remarks: ${pay.remarks}`}
+                                                                {ic(pay.date?.seconds ? new Date(pay.date.seconds * 1000).toLocaleDateString('en-IN') : 'Recent')} • {ic(pay.mode)}
+                                                                {ic(pay.remarks && ` • Remarks: ${pay.remarks}`)}
                                                             </p>
                                                         </div>
                                                     </div>
@@ -1018,10 +1019,10 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
                                                 <h4 className={`font-black text-xs tracking-tight transition-colors duration-300 ${
                                                     transactionType === 'REFUND' ? 'text-rose-700' : 'text-slate-800'
                                                 }`}>
-                                                    {transactionType === 'REFUND' ? "Issue Refund" : "Record Payment"}
+                                                    {ic(transactionType === 'REFUND' ? "Issue Refund" : "Record Payment")}
                                                 </h4>
                                                 <p className="text-[10px] text-slate-500 font-medium">
-                                                    {transactionType === 'REFUND' ? "Deducts paid fee." : "Generates tax receipt."}
+                                                    {ic(transactionType === 'REFUND' ? "Deducts paid fee." : "Generates tax receipt.")}
                                                 </p>
                                             </div>
                                         </div>
@@ -1206,7 +1207,7 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
                                                         disabled={courseLoading || editCourse === student.standard}
                                                         className="bg-blue-600 hover:bg-blue-705 text-white px-2.5 py-1 rounded-lg text-[10px] font-black transition disabled:opacity-40 whitespace-nowrap"
                                                     >
-                                                        {courseLoading ? '...' : 'Fix'}
+                                                        {ic(courseLoading ? '...' : 'Fix')}
                                                     </button>
                                                 </div>
                                             </div>
@@ -1228,7 +1229,7 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
                                                         disabled={planLoading || editPaymentPlan === (student.paymentPlan || 'INSTALLMENT')}
                                                         className="bg-green-600 hover:bg-green-700 text-white px-2.5 py-1 rounded-lg text-[10px] font-black transition disabled:opacity-40 whitespace-nowrap"
                                                     >
-                                                        {planLoading ? '...' : 'Fix'}
+                                                        {ic(planLoading ? '...' : 'Fix')}
                                                     </button>
                                                 </div>
                                             </div>
@@ -1244,7 +1245,7 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
                                                     >
                                                         <option value="">-- Select Target Center --</option>
                                                         {Object.entries(CENTERS).map(([id, info]) => (
-                                                            <option key={id} value={id}>{info.name}</option>
+                                                            <option key={id} value={id}>{ic(info.name)}</option>
                                                         ))}
                                                     </select>
                                                     <button
@@ -1252,7 +1253,7 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
                                                         disabled={transferLoading || !editCenter || editCenter === student.centerId}
                                                         className="bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded-lg text-[10px] font-black transition disabled:opacity-40 whitespace-nowrap"
                                                     >
-                                                        {transferLoading ? '...' : 'Transfer'}
+                                                        {ic(transferLoading ? '...' : 'Transfer')}
                                                     </button>
                                                 </div>
                                             </div>
@@ -1275,7 +1276,7 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
                                                         disabled={editFeeLoading || !editFee}
                                                         className="bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1 rounded-lg text-[10px] font-black transition disabled:opacity-40"
                                                     >
-                                                        {editFeeLoading ? '...' : 'Correct'}
+                                                        {ic(editFeeLoading ? '...' : 'Correct')}
                                                     </button>
                                                 </div>
                                             </div>

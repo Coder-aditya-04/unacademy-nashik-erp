@@ -15,6 +15,7 @@ import { Card, Contact, Empty } from '../../components/j';
 import { inr, toMs } from '../../components/j/util';
 import { phoneOf, programLabel, dateLabel } from '../j/data';
 import { hostelTotal, hostelLabel } from '../../services/hostelPay';
+import { Ico, ic } from '../../components/Ico';
 
 const longDate = (ms) => dateLabel(ms, { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -57,22 +58,22 @@ const ReceiptPage = ({ hostel = false }) => {
     }, [v, a?.studentName, hostel]);
 
     if (a === undefined) return <div className="jb-sk h-[520px] rounded-3xl max-w-[760px] mx-auto" />;
-    if (!v) return <Card className="max-w-[760px] mx-auto"><Empty emoji="🧾">{err || 'This receipt could not be found.'}</Empty></Card>;
+    if (!v) return <Card className="max-w-[760px] mx-auto"><Empty emoji="🧾">{ic(err || 'This receipt could not be found.')}</Empty></Card>;
 
     const wa = `Dear Parent, we have received ${inr(v.me.amount)}${hostel ? ' hostel fee' : ''} for ${a.studentName} (Roll no ${a.rollNumber || 'pending'}) on ${longDate(v.me.ms)}. Receipt no ${v.no}. ${v.balance > 0 ? `Balance fee: ${inr(v.balance)}.` : 'All fees are now paid. Thank you!'} – ${v.centre.name}`;
 
     return (
         <div className="max-w-[760px] mx-auto space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 jb-noprint">
-                <Link to={`/staff/student/${a.id}`} className="jb-act jb-act-line">← {a.studentName}</Link>
+                <Link to={`/staff/student/${a.id}`} className="jb-act jb-act-line">← {ic(a.studentName)}</Link>
                 <div className="flex flex-wrap items-center gap-2">
                     <Contact name={a.studentName} phone={phoneOf(a)} message={wa} />
                     {!hostel && <button type="button" className="jb-act jb-act-ink" disabled={pdfBusy} onClick={async () => {
                         setPdfBusy(true);
                         try { await downloadOfficialReceipt(a, idx, feeStructures); } catch (e) { console.error(e); alert('Could not make the receipt PDF. ' + e.message); }
                         setPdfBusy(false);
-                    }}>{pdfBusy ? 'Making PDF…' : '🧾 Official receipt (PDF)'}</button>}
-                    <button type="button" className="jb-act jb-act-line" onClick={() => window.print()}>🖨️ Print this page</button>
+                    }}>{ic(pdfBusy ? 'Making PDF…' : '🧾 Official receipt (PDF)')}</button>}
+                    <button type="button" className="jb-act jb-act-line" onClick={() => window.print()}><Ico e="🖨️" /> Print this page</button>
                 </div>
             </div>
 
@@ -83,13 +84,13 @@ const ReceiptPage = ({ hostel = false }) => {
                         <div className="flex items-center gap-3 min-w-0">
                             <img src={v.centre.logoPath} alt="" className="h-10 w-auto" />
                             <div className="min-w-0">
-                                <p className="font-extrabold text-[15px]">{v.centre.name}</p>
-                                <p className="text-[12px] max-w-[340px]" style={{ color: 'var(--muted)' }}>{v.centre.address}</p>
+                                <p className="font-extrabold text-[15px]">{ic(v.centre.name)}</p>
+                                <p className="text-[12px] max-w-[340px]" style={{ color: 'var(--muted)' }}>{ic(v.centre.address)}</p>
                             </div>
                         </div>
                         <div className="sm:text-right">
-                            <p className="jb-h text-[22px]">{hostel ? '🏠 Hostel fee receipt' : 'Fee receipt'}</p>
-                            <p className="text-[13px] font-bold tabular-nums">No {v.no}</p>
+                            <p className="jb-h text-[22px]">{ic(hostel ? '🏠 Hostel fee receipt' : 'Fee receipt')}</p>
+                            <p className="text-[13px] font-bold tabular-nums">No {ic(v.no)}</p>
                             <p className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{longDate(v.me.ms)}</p>
                         </div>
                     </div>
@@ -99,7 +100,7 @@ const ReceiptPage = ({ hostel = false }) => {
                             <p className="text-[12.5px] font-bold" style={{ color: 'var(--sub)' }}>Received with thanks</p>
                             <p className="text-[34px] font-extrabold tracking-[-0.03em] leading-tight tabular-nums jb-pop">{inr(v.me.amount)}</p>
                             <p className="text-[13.5px] font-semibold mt-1">{amountInWords(v.me.amount)}</p>
-                            <p className="text-[12.5px] mt-2" style={{ color: 'var(--sub)' }}>By {v.me.mode || 'mode not noted'} · {v.me.type}</p>
+                            <p className="text-[12.5px] mt-2" style={{ color: 'var(--sub)' }}>By {ic(v.me.mode || 'mode not noted')} · {ic(v.me.type)}</p>
                         </div>
                         {qr && (
                             <figure className="text-center">
@@ -111,12 +112,12 @@ const ReceiptPage = ({ hostel = false }) => {
 
                     <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 text-[13px]">
                         {(hostel ? [['Student', a.studentName], ['Roll no', a.rollNumber || 'Pending'], ['Hostel', hostelLabel(a)], ['Course', programLabel(a.program || a.standard)]] : [['Student', a.studentName], ['Roll no', a.rollNumber || 'Pending'], ['Course', programLabel(a.program || a.standard)], ['Batch', a.batchAssigned || '—']]).map(([k, x]) => (
-                            <div key={k}><dt style={{ color: 'var(--muted)' }}>{k}</dt><dd className="font-bold break-words">{x}</dd></div>
+                            <div key={k}><dt style={{ color: 'var(--muted)' }}>{ic(k)}</dt><dd className="font-bold break-words">{ic(x)}</dd></div>
                         ))}
                     </dl>
 
                     <div className="mt-6">
-                        <p className="text-[12px] font-bold mb-2" style={{ color: 'var(--muted)' }}>{hostel ? 'HOSTEL PAYMENTS' : 'INSTALMENTS'}</p>
+                        <p className="text-[12px] font-bold mb-2" style={{ color: 'var(--muted)' }}>{ic(hostel ? 'HOSTEL PAYMENTS' : 'INSTALMENTS')}</p>
                         <table className="w-full text-[13px]">
                             <thead>
                                 <tr style={{ color: 'var(--muted)' }} className="text-left">
@@ -131,8 +132,8 @@ const ReceiptPage = ({ hostel = false }) => {
                                 {v.rows.map(r => (
                                     <tr key={r.i} style={{ borderTop: '1px solid var(--line)', background: r.i === idx ? 'var(--okbg)' : undefined, fontWeight: r.i === idx ? 700 : 400, opacity: r.i > idx ? 0.45 : 1 }}>
                                         <td className="py-1.5 pl-1">{r.i + 1}</td>
-                                        <td>{r.ms ? dateLabel(r.ms, { day: 'numeric', month: 'short', year: '2-digit' }) : '—'}</td>
-                                        <td>{r.mode || '—'}</td>
+                                        <td>{ic(r.ms ? dateLabel(r.ms, { day: 'numeric', month: 'short', year: '2-digit' }) : '—')}</td>
+                                        <td>{ic(r.mode || '—')}</td>
                                         <td className="text-right tabular-nums">{inr(r.amount)}</td>
                                         <td className="text-right tabular-nums pr-1">{inr(r.paidSoFar)}</td>
                                     </tr>
@@ -142,9 +143,9 @@ const ReceiptPage = ({ hostel = false }) => {
                     </div>
 
                     <div className="flex flex-wrap justify-between gap-4 mt-6 pt-4 text-[13.5px]" style={{ borderTop: '1px dashed var(--line)' }}>
-                        <span>{hostel ? 'Hostel fee' : 'Course fee'} <b className="tabular-nums">{v.fee ? inr(v.fee) : `${inr(a.hostelFee)}/month`}</b></span>
+                        <span>{ic(hostel ? 'Hostel fee' : 'Course fee')} <b className="tabular-nums">{ic(v.fee ? inr(v.fee) : `${inr(a.hostelFee)}/month`)}</b></span>
                         <span>Paid till this receipt <b className="tabular-nums">{inr(v.me.paidSoFar)}</b></span>
-                        {v.fee > 0 && <span>Balance <b className="tabular-nums" style={{ color: v.balance > 0 ? 'var(--late)' : 'var(--ok)' }}>{v.balance > 0 ? inr(v.balance) : 'Nil 🎉'}</b></span>}
+                        {v.fee > 0 && <span>Balance <b className="tabular-nums" style={{ color: v.balance > 0 ? 'var(--late)' : 'var(--ok)' }}>{ic(v.balance > 0 ? inr(v.balance) : 'Nil 🎉')}</b></span>}
                     </div>
                     <p className="text-[11.5px] mt-5" style={{ color: 'var(--muted)' }}>This is a computer-made receipt. Fees once paid follow the refund policy given at admission.</p>
                 </div>

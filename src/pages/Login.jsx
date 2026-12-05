@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { ArrowRight, Lock, Mail, Key, Loader2, ChevronLeft, Check } from 'lucide-react';
 import kapLogo from '../assets/kap_logo.png';
+import { Ico, ic } from '../components/Ico';
 
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pause = (ms) => new Promise(r => setTimeout(r, calm() ? 0 : ms));
@@ -121,9 +122,9 @@ const Login = () => {
                     <div className="grid grid-cols-2 gap-3 mt-8 max-w-lg">
                         {tiles.map((t, i) => (
                             <div key={t.t} className="rounded-[22px] p-4 shell-rise" style={{ background: t.bg, animationDelay: `${300 + i * 90}ms` }}>
-                                <span aria-hidden="true" className="inline-flex w-9 h-9 items-center justify-center rounded-full text-[18px]" style={{ background: 'rgba(255,255,255,.75)' }}>{t.e}</span>
-                                <p className="mt-2.5 text-[16px] font-extrabold tracking-[-0.01em]" style={{ color: '#1D2A22' }}>{t.t}</p>
-                                <p className="mt-0.5 text-[12.5px] font-semibold" style={{ color: 'rgba(29,42,34,.72)' }}>{t.s}</p>
+                                <span aria-hidden="true" className="inline-flex w-9 h-9 items-center justify-center rounded-full text-[18px]" style={{ background: 'rgba(255,255,255,.75)' }}>{ic(t.e)}</span>
+                                <p className="mt-2.5 text-[16px] font-extrabold tracking-[-0.01em]" style={{ color: '#1D2A22' }}>{ic(t.t)}</p>
+                                <p className="mt-0.5 text-[12.5px] font-semibold" style={{ color: 'rgba(29,42,34,.72)' }}>{ic(t.s)}</p>
                             </div>
                         ))}
                     </div>
@@ -145,13 +146,13 @@ const Login = () => {
 
                 <div className="w-full max-w-[400px]">
                     <img src={kapLogo} alt="KAP Edutech" className="lg:hidden h-9 w-auto mb-8 shell-rise" />
-                    <h1 className="text-[36px] font-extrabold tracking-[-0.03em] text-slate-900 shell-rise">Welcome back 👋</h1>
+                    <h1 className="text-[36px] font-extrabold tracking-[-0.03em] text-slate-900 shell-rise">Welcome back</h1>
                     <p className="mt-1 text-slate-600 shell-rise" style={{ animationDelay: '60ms' }}>Sign in to the KAP staff ERP.</p>
 
                     {error && (
                         <div role="alert" className="mt-6 bg-[#FCEDE7] text-[#93351F] p-4 rounded-2xl text-sm font-semibold flex items-center gap-3 shell-rise">
                             <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-                            {error}
+                            {ic(error)}
                         </div>
                     )}
 

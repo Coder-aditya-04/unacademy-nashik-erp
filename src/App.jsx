@@ -49,12 +49,13 @@ import { CENTERS } from './utils/centers';
 import { MoneyVisibilityProvider } from './components/Money';
 import { AcademicYearProvider } from './components/AcademicYear';
 import StaffShell from './components/shell/StaffShell';
+import { Ico, ic } from './components/Ico';
 
 // Wrapper for Internal Staff Pages
 // Shown when a role opens a page it can't use.
 const NoAccess = () => (
   <div className="max-w-md mx-auto mt-10 jb-card jb-rise text-center" style={{ padding: 28 }}>
-    <span className="w-16 h-16 rounded-full inline-flex items-center justify-center text-[30px]" style={{ background: 'var(--t-butter)' }} aria-hidden="true">🔒</span>
+    <span className="w-16 h-16 rounded-full inline-flex items-center justify-center text-[30px]" style={{ background: 'var(--t-butter)' }} aria-hidden="true"><Ico e="🔒" /></span>
     <h2 className="jb-h text-[22px] mt-4">This page isn't for your role</h2>
     <p className="text-[14px] mt-1" style={{ color: 'var(--muted)' }}>Ask your manager if you need it.</p>
     <Link to="/staff/dashboard" className="jb-act jb-act-ink inline-flex mt-5" style={{ padding: '11px 18px', fontSize: 14 }}>Go to my home</Link>
@@ -93,7 +94,7 @@ const StaffLayout = ({ children, user, userProfile, handleLogout, currentCenter,
     <AcademicYearProvider key={role} canPick={isDirector || role === 'MANAGER' || role === 'ACCOUNTANT'}>
       <StaffShell userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
         <MoneyVisibilityProvider maskable={isDirector}>
-          {children}
+          {ic(children)}
         </MoneyVisibilityProvider>
       </StaffShell>
     </AcademicYearProvider>

@@ -6,6 +6,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { usePhoneCalls, withCalls } from '../../utils/phoneCalls';
 import { db } from '../../firebase';
 import { RecordingPlayer, CallRecording } from './CallRecording';
+import { Ico, ic } from '../Ico';
 
 // Recording of a telecaller call on the timeline: looks up the call first.
 const TimelineRecording = ({ callId }) => {
@@ -19,9 +20,9 @@ const TimelineRecording = ({ callId }) => {
             setState(path ? { s: 'path', path } : { s: 'none' });
         } catch (e) { console.error(e); setState({ s: 'denied' }); }
     };
-    if (state.s === 'none') return <p className="text-[11.5px] mt-1" style={{ color: 'var(--muted)' }}>🎙️ No recording for this call</p>;
-    if (state.s === 'denied') return <p className="text-[11.5px] mt-1" style={{ color: 'var(--muted)' }}>🎙️ Only the Manager, Director or the caller can listen</p>;
-    return <button type="button" onClick={look} className="jb-act jb-act-soft mt-1.5 !py-1 !px-2.5 text-[12px]">{state.s === 'loading' ? 'Looking…' : '🎙️ Recording'}</button>;
+    if (state.s === 'none') return <p className="text-[11.5px] mt-1" style={{ color: 'var(--muted)' }}><Ico e="🎙️" /> No recording for this call</p>;
+    if (state.s === 'denied') return <p className="text-[11.5px] mt-1" style={{ color: 'var(--muted)' }}><Ico e="🎙️" /> Only the Manager, Director or the caller can listen</p>;
+    return <button type="button" onClick={look} className="jb-act jb-act-soft mt-1.5 !py-1 !px-2.5 text-[12px]">{ic(state.s === 'loading' ? 'Looking…' : '🎙️ Recording')}</button>;
 };
 
 const FILTERS = [['all', 'All'], ['call', '📞 Calls'], ['change', '✏️ Changes'], ['rating', '⭐ Rating'], ['fee', '💰 Fees']];
@@ -41,7 +42,7 @@ export const FullTimeline = ({ events: base = [], max = 60, phones, user }) => {
             <div className="flex flex-wrap gap-1.5 mb-4" role="tablist" aria-label="Filter timeline">
                 {FILTERS.map(([id, label]) => {
                     const n = id === 'all' ? events.length : events.filter(e => e.kind === id).length;
-                    return <button key={id} type="button" role="tab" aria-selected={f === id} className={`jb-act ${f === id ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '5px 10px', fontSize: 12.5 }} onClick={() => setF(id)}>{label} {n ? <span style={{ opacity: .6 }}>{n}</span> : null}</button>;
+                    return <button key={id} type="button" role="tab" aria-selected={f === id} className={`jb-act ${f === id ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '5px 10px', fontSize: 12.5 }} onClick={() => setF(id)}>{ic(label)} {n ? <span style={{ opacity: .6 }}>{n}</span> : null}</button>;
                 })}
             </div>
             {shown.length === 0 && <p className="text-[13px] py-6 text-center" style={{ color: 'var(--muted)' }}>Nothing here yet.</p>}
@@ -49,12 +50,12 @@ export const FullTimeline = ({ events: base = [], max = 60, phones, user }) => {
                 <span aria-hidden="true" className="absolute left-[10px] top-1 bottom-1 w-[2px] rounded" style={{ background: 'var(--track)' }} />
                 {shown.map((e, i) => (
                     <li key={`${e.ms}-${i}`} className="relative jb-rise" style={{ animationDelay: `${Math.min(i, 12) * 30}ms` }}>
-                        <span aria-hidden="true" className="absolute -left-7 top-0 w-[22px] h-[22px] rounded-full flex items-center justify-center text-[11px]" style={{ background: 'var(--panel)', boxShadow: '0 0 0 2px var(--track)' }}>{e.emoji}</span>
+                        <span aria-hidden="true" className="absolute -left-7 top-0 w-[22px] h-[22px] rounded-full flex items-center justify-center text-[11px]" style={{ background: 'var(--panel)', boxShadow: '0 0 0 2px var(--track)' }}>{ic(e.emoji)}</span>
                         <div className="flex flex-wrap items-baseline gap-x-2">
-                            <p className="text-[14px] font-bold">{e.title}</p>
+                            <p className="text-[14px] font-bold">{ic(e.title)}</p>
                             {(e.by || e.role) && <span className="jb-tag jb-tag-soft" style={{ fontSize: 11, padding: '1px 8px' }}>{[e.by, roleLabel(e.role)].filter(Boolean).join(' · ')}</span>}
                         </div>
-                        {e.detail && <p className="text-[13px] mt-0.5" style={{ color: 'var(--ink)' }}>{e.detail}</p>}
+                        {e.detail && <p className="text-[13px] mt-0.5" style={{ color: 'var(--ink)' }}>{ic(e.detail)}</p>}
                         {e.recordingPath ? <div className="mt-1.5"><RecordingPlayer path={e.recordingPath} compact /></div>
                             : e.call ? <div className="mt-1.5"><CallRecording call={e.call} user={user} compact /></div>
                             : e.callId ? <TimelineRecording callId={e.callId} /> : null}
@@ -62,7 +63,7 @@ export const FullTimeline = ({ events: base = [], max = 60, phones, user }) => {
                     </li>
                 ))}
             </ol>
-            {list.length > shown.length && <button type="button" className="jb-act jb-act-soft mt-3" onClick={() => setMore(true)}>Show all {list.length}</button>}
+            {list.length > shown.length && <button type="button" className="jb-act jb-act-soft mt-3" onClick={() => setMore(true)}>Show all {ic(list.length)}</button>}
         </div>
     );
 };
@@ -75,14 +76,14 @@ export const RatingPicker = ({ value = {}, onChange, disabled = false, compact =
                 {TEMPS.map(t => (
                     <button key={t.id} type="button" role="radio" aria-checked={value.temperature === t.id} disabled={disabled}
                         className={`jb-act ${value.temperature === t.id ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: compact ? '4px 9px' : '6px 11px', fontSize: 12.5 }}
-                        onClick={() => set({ temperature: value.temperature === t.id ? null : t.id })}>{t.emoji} {t.label}</button>
+                        onClick={() => set({ temperature: value.temperature === t.id ? null : t.id })}>{ic(t.emoji)} {ic(t.label)}</button>
                 ))}
             </div>
             <div className="flex" role="radiogroup" aria-label="Stars">
                 {[1, 2, 3, 4, 5].map(n => (
                     <button key={n} type="button" role="radio" aria-checked={value.stars === n} aria-label={`${n} star${n > 1 ? 's' : ''}`} disabled={disabled}
-                        className="press text-[20px] leading-none px-0.5" style={{ color: n <= (value.stars || 0) ? '#E0A526' : 'var(--track)', background: 'none' }}
-                        onClick={() => set({ stars: value.stars === n ? 0 : n })}>★</button>
+                        className="jb-star press leading-none px-0.5" data-on={n <= (value.stars || 0) || undefined} style={{ background: 'none', transitionDelay: `${(n - 1) * 35}ms` }}
+                        onClick={() => set({ stars: value.stars === n ? 0 : n })}><Ico n="Star" size={compact ? 18 : 21} /></button>
                 ))}
             </div>
         </div>
@@ -92,5 +93,5 @@ export const RatingPicker = ({ value = {}, onChange, disabled = false, compact =
 export const RatingTag = ({ lead }) => {
     if (!lead?.temperature && !lead?.stars) return null;
     const t = TEMP[lead.temperature];
-    return <span className={`jb-tag ${t?.tag || 'jb-tag-soft'}`} style={{ fontSize: 11, padding: '1px 8px' }}>{t ? `${t.emoji} ${t.label}` : ''}{lead.stars ? ` ${'★'.repeat(lead.stars)}` : ''}</span>;
+    return <span className={`jb-tag ${t?.tag || 'jb-tag-soft'}`} style={{ fontSize: 11, padding: '1px 8px' }}>{ic(t ? `${t.emoji} ${t.label}` : '')}{lead.stars ? <span className="inline-flex items-center gap-px ml-1" aria-label={`${lead.stars} stars`}>{Array.from({ length: lead.stars }, (_, i) => <Ico key={i} n="Star" size={11} color="#E0A526" fill="currentColor" />)}</span> : null}</span>;
 };

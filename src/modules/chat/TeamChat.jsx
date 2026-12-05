@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Seg, Avatar, Empty } from '../../components/j';
 import { useToast } from '../../components/j/context';
 import { chatRooms, markChatSeen, sendChat, subscribeRoom } from '../../services/chatService';
+import { Ico, ic } from '../../components/Ico';
 
 const ROLE = { DIRECTOR: 'Director', MANAGER: 'Manager', ACCOUNTANT: 'Accounts', COUNSELLOR: 'Counsellor', COUNSELOR: 'Counsellor', STAFF: 'Counsellor', TELECALLER: 'Telecaller', FRONT_DESK: 'Front desk', BDE: 'BDE', RECOVERY: 'Recovery' };
 const msOf = (v) => (v?.toMillis ? v.toMillis() : v?.seconds ? v.seconds * 1000 : Number(v) || 0);
@@ -47,7 +48,7 @@ const TeamChat = ({ userProfile }) => {
         <div className="max-w-[900px] flex flex-col gap-4" style={{ height: 'calc(100dvh - 150px)', minHeight: 460 }}>
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <h1 className="jb-h text-[28px]">💬 Team chat</h1>
+                    <h1 className="jb-h text-[28px]"><Ico e="💬" /> Team chat</h1>
                     <p className="jb-sub text-[14px]">Talk to the whole team or your centre. Everyone in the room sees each message.</p>
                 </div>
                 {rooms.length > 1 && <Seg size="sm" label="Room" value={room} onChange={setRoom} options={rooms.map(r => ({ value: r.id, label: r.label }))} />}
@@ -55,18 +56,18 @@ const TeamChat = ({ userProfile }) => {
             <section className="jb-card flex-1 min-h-0 flex flex-col" style={{ padding: 0 }} aria-label="Messages">
                 <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-2.5" aria-live="polite">
                     {list === null ? <div className="jb-sk h-[240px] rounded-2xl" />
-                        : list.length === 0 ? <Empty emoji="👋">No messages yet. Say hello to the team.</Empty>
+                        : list.length === 0 ? <Empty emoji="💬">No messages yet. Say hello to the team.</Empty>
                         : list.map(m => {
                             const ms = msOf(m.createdAt), mine = m.byUid === uid, day = dayOf(ms);
                             const head = day !== lastDay; lastDay = day;
                             return (
                                 <React.Fragment key={m.id}>
-                                    {head && <p className="text-center text-[11.5px] font-bold py-1" style={{ color: 'var(--muted)' }}>{day}</p>}
+                                    {head && <p className="text-center text-[11.5px] font-bold py-1" style={{ color: 'var(--muted)' }}>{ic(day)}</p>}
                                     <div className={`flex items-end gap-2 ${mine ? 'justify-end' : ''}`}>
                                         {!mine && <Avatar name={m.by} size={30} />}
                                         <div className="max-w-[78%] rounded-[18px] px-3.5 py-2 jb-rise" style={{ background: mine ? 'var(--t-sage)' : 'var(--cream)', borderBottomRightRadius: mine ? 6 : 18, borderBottomLeftRadius: mine ? 18 : 6 }}>
-                                            {!mine && <p className="text-[11.5px] font-bold" style={{ color: 'var(--muted)' }}>{m.by}{ROLE[m.role] ? ` · ${ROLE[m.role]}` : ''}</p>}
-                                            <p className="text-[14px] whitespace-pre-wrap break-words">{m.text}</p>
+                                            {!mine && <p className="text-[11.5px] font-bold" style={{ color: 'var(--muted)' }}>{ic(m.by)}{ic(ROLE[m.role] ? ` · ${ROLE[m.role]}` : '')}</p>}
+                                            <p className="text-[14px] whitespace-pre-wrap break-words">{ic(m.text)}</p>
                                             <p className="text-[10.5px] text-right mt-0.5 tabular-nums" style={{ color: 'var(--muted)' }}>{timeOf(ms)}</p>
                                         </div>
                                     </div>

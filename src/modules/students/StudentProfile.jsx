@@ -21,6 +21,7 @@ import { FullTimeline, RatingTag } from '../../components/j/LeadBits';
 import { buildTimeline } from '../../utils/timeline';
 import HostelCard from '../../components/j/HostelCard';
 import { rememberRecent } from '../../utils/recent';
+import { Ico, ic } from '../../components/Ico';
 
 const CAN_COLLECT = ['DIRECTOR', 'MANAGER', 'ACCOUNTANT'];
 
@@ -33,15 +34,15 @@ const Ring = ({ pct, size = 132, stroke = 14, color = 'var(--ok)', children }) =
                 <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
                     strokeDasharray={`${c * Math.min(1, pct / 100)} ${c}`} style={{ transition: 'stroke-dasharray 1s cubic-bezier(.22,1,.36,1)' }} />
             </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center">{children}</div>
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center">{ic(children)}</div>
         </div>
     );
 };
 
 const Later = ({ emoji, text }) => (
     <div className="rounded-2xl p-4 text-[13px] flex items-start gap-2.5" style={{ background: 'var(--cream)', color: 'var(--muted)' }}>
-        <span aria-hidden="true" className="text-[18px]">{emoji}</span>
-        <span>{text}</span>
+        <span aria-hidden="true" className="text-[18px]">{ic(emoji)}</span>
+        <span>{ic(text)}</span>
     </div>
 );
 
@@ -54,12 +55,12 @@ const StageLine = ({ stages }) => (
             {stages.map((st, i) => (
                 <div key={st.l} className="flex items-center" style={{ flex: i ? 1 : '0 0 auto' }}>
                     {i > 0 && <span className="h-[3px] flex-1 rounded" style={{ background: st.done ? 'var(--ok)' : 'var(--track)', transition: 'background .4s ease' }} />}
-                    <span className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0" style={{ background: st.done ? 'var(--ok)' : 'var(--cream2)', color: st.done ? 'var(--on-ink)' : 'var(--muted)' }}>{st.done ? '✓' : i + 1}</span>
+                    <span className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0" style={{ background: st.done ? 'var(--ok)' : 'var(--cream2)', color: st.done ? 'var(--on-ink)' : 'var(--muted)' }}>{ic(st.done ? '✓' : i + 1)}</span>
                 </div>
             ))}
         </div>
         <div className="flex justify-between mt-1.5 text-[11px] font-bold" style={{ color: 'var(--muted)' }}>
-            {stages.map((st, i) => <span key={st.l} className={i === 0 ? 'text-left' : i === stages.length - 1 ? 'text-right' : 'text-center'} style={{ color: st.done ? 'var(--ink)' : 'var(--muted)' }}>{st.l}<br /><span className="font-medium">{st.ms ? dateLabel(st.ms) : ''}</span></span>)}
+            {stages.map((st, i) => <span key={st.l} className={i === 0 ? 'text-left' : i === stages.length - 1 ? 'text-right' : 'text-center'} style={{ color: st.done ? 'var(--ink)' : 'var(--muted)' }}>{ic(st.l)}<br /><span className="font-medium">{ic(st.ms ? dateLabel(st.ms) : '')}</span></span>)}
         </div>
     </div>
 );
@@ -79,16 +80,16 @@ const FeesCard = ({ v, onMore, bare = false }) => {
             </div>
             {v.due && (
                 <div className="mt-3.5 px-3.5 py-3 rounded-2xl flex items-center gap-2.5" style={{ background: v.due.daysOverdue > 0 ? 'var(--t-coral)' : 'var(--t-butter)' }}>
-                    <span aria-hidden="true" className="text-[18px]">⏰</span>
-                    <div className="flex-1"><p className="text-[13px] font-extrabold">{v.due.daysOverdue > 0 ? `${v.due.daysOverdue} days late` : `Next part due ${dateLabel(v.due.due)}`}</p>
-                        <p className="text-[11.5px]">{v.due.promisedDate ? `Promised ${dateLabel(v.due.promisedDate)}` : 'Parent reminder goes 2 weeks before'}</p></div>
+                    <span aria-hidden="true" className="text-[18px]"><Ico e="⏰" /></span>
+                    <div className="flex-1"><p className="text-[13px] font-extrabold">{ic(v.due.daysOverdue > 0 ? `${v.due.daysOverdue} days late` : `Next part due ${dateLabel(v.due.due)}`)}</p>
+                        <p className="text-[11.5px]">{ic(v.due.promisedDate ? `Promised ${dateLabel(v.due.promisedDate)}` : 'Parent reminder goes 2 weeks before')}</p></div>
                 </div>
             )}
-            {!v.due && v.bal <= 100 && <p className="mt-3.5 jb-tag jb-tag-ok">🎉 Fully paid</p>}
+            {!v.due && v.bal <= 100 && <p className="mt-3.5 jb-tag jb-tag-ok"><Ico e="🎉" /> Fully paid</p>}
         </>
     );
     if (bare) return body;
-    return <Card title="💰 Fees" right={onMore && <button type="button" className="text-[12.5px] font-bold" style={{ color: 'var(--muted)' }} onClick={onMore}>Plan ›</button>}>{body}</Card>;
+    return <Card title="💰 Fees" right={onMore && <button type="button" className="text-[12.5px] font-bold" style={{ color: 'var(--muted)' }} onClick={onMore}>Plan ›</button>}>{ic(body)}</Card>;
 };
 
 const FamilyCard = ({ a, role }) => (
@@ -96,13 +97,13 @@ const FamilyCard = ({ a, role }) => (
         {[[a.fatherName, 'Father', phoneOf(a)], [a.motherName, 'Mother', a.motherPhone], [a.studentName, 'Student', studentPhone(a) !== phoneOf(a) ? studentPhone(a) : '']].filter(([n, , ph]) => n && (ph || n !== a.studentName)).map(([n, rel, ph], i) => (
             <div key={rel} className="flex items-center gap-2.5 py-2" style={{ borderTop: i ? '1px solid var(--track)' : 'none' }}>
                 <span aria-hidden="true" className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0" style={{ background: ['var(--t-blue)', 'var(--t-coral)', 'var(--t-lilac)'][i] }}>{initials(n)}</span>
-                <div className="flex-1 min-w-0"><p className="text-[13px] font-bold truncate">{n}</p><p className="text-[11.5px]" style={{ color: 'var(--muted)' }}>{rel}{ph ? ` · ${ph}` : ''}</p></div>
+                <div className="flex-1 min-w-0"><p className="text-[13px] font-bold truncate">{n}</p><p className="text-[11.5px]" style={{ color: 'var(--muted)' }}>{ic(rel)}{ic(ph ? ` · ${ph}` : '')}</p></div>
                 {ph && <Contact name={a.studentName} phone={ph} size="sm" who={rel === 'Student' ? 'student' : 'parent'} />}
             </div>
         ))}
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px] mt-3">
             {[['School', a.school || a.previousSchool], ['Address', [a.address, a.city, a.pincode].filter(Boolean).join(', ')], ['Counsellor', a.counsellorName || a.bookedBy]]
-                .filter(([, x]) => x).map(([k, x]) => (<React.Fragment key={k}><dt style={{ color: 'var(--muted)' }}>{k}</dt><dd className="font-semibold break-words">{x}</dd></React.Fragment>))}
+                .filter(([, x]) => x).map(([k, x]) => (<React.Fragment key={k}><dt style={{ color: 'var(--muted)' }}>{ic(k)}</dt><dd className="font-semibold break-words">{ic(x)}</dd></React.Fragment>))}
         </dl>
         {a.leadId && ['DIRECTOR', 'MANAGER', 'COUNSELLOR', 'BDE'].includes(role) && (
             <Link to={`/staff/leads/${a.leadId}`} className="jb-act jb-act-soft mt-4">Open enquiry ›</Link>
@@ -128,7 +129,7 @@ const ReminderCard = ({ a, userProfile, toast }) => {
         <Card title="🔔 Payment reminder" sub={a.nextPaymentDate ? `Set for ${dateLabel(parseDay(a.nextPaymentDate), { day: 'numeric', month: 'short', year: 'numeric' })}${a.reminderSetBy ? ` by ${a.reminderSetBy}` : ''}` : 'Pick the day to follow up with the parent'} delay={60}>
             <div className="flex gap-2">
                 <input type="date" aria-label="Reminder date" value={d} onChange={(e) => setD(e.target.value)} className="jb-input flex-1 min-w-0" />
-                <button type="button" onClick={save} disabled={!d || busy || d === a.nextPaymentDate} className="jb-act disabled:opacity-50" style={{ background: 'var(--ink)', color: 'var(--on-ink)' }}>{busy ? 'Saving…' : 'Set'}</button>
+                <button type="button" onClick={save} disabled={!d || busy || d === a.nextPaymentDate} className="jb-act disabled:opacity-50" style={{ background: 'var(--ink)', color: 'var(--on-ink)' }}>{ic(busy ? 'Saving…' : 'Set')}</button>
             </div>
         </Card>
     );
@@ -188,7 +189,7 @@ const StudentProfile = ({ userProfile }) => {
     }, [a, lead]);
 
     if (a === undefined) return <div className="flex flex-col gap-4" aria-busy="true"><div className="jb-sk h-40" /><div className="jb-grid3"><div className="jb-sk h-72" /><div className="jb-sk h-72" /><div className="jb-sk h-72" /></div></div>;
-    if (!a) return <Card><Empty emoji="🔎">{err || 'This student was not found.'}</Empty><div className="text-center"><button type="button" className="jb-act jb-act-line" onClick={() => navigate(-1)}>← Back</button></div></Card>;
+    if (!a) return <Card><Empty emoji="🔎">{ic(err || 'This student was not found.')}</Empty><div className="text-center"><button type="button" className="jb-act jb-act-line" onClick={() => navigate(-1)}>← Back</button></div></Card>;
 
     const active = ['ACTIVE', 'COMPLETED'].includes(a.status);
     const statusTag = a.status === 'REFUNDED' || Number(a.refundAmount) > 0 ? ['jb-tag-late', 'Refunded']
@@ -211,28 +212,28 @@ const StudentProfile = ({ userProfile }) => {
                 <div className="relative flex flex-col lg:flex-row lg:items-center gap-5">
                     <div className="relative w-[96px] h-[96px] shrink-0">
                         <span className="w-[96px] h-[96px] rounded-[30px] flex items-center justify-center text-[34px] font-extrabold tracking-tight" style={{ background: 'var(--t-lilac)' }}>{initials(a.studentName)}</span>
-                        <span title={statusTag[1]} className="absolute -right-1 -bottom-1 w-[26px] h-[26px] rounded-full flex items-center justify-center text-[13px] font-extrabold" style={{ background: active ? 'var(--ok)' : statusTag[0] === 'jb-tag-late' ? 'var(--late)' : '#E0A526', color: 'var(--on-ink)', boxShadow: '0 0 0 3px var(--panel)' }}>{active ? '✓' : statusTag[0] === 'jb-tag-late' ? '↩' : '…'}</span>
+                        <span title={statusTag[1]} className="absolute -right-1 -bottom-1 w-[26px] h-[26px] rounded-full flex items-center justify-center text-[13px] font-extrabold" style={{ background: active ? 'var(--ok)' : statusTag[0] === 'jb-tag-late' ? 'var(--late)' : '#E0A526', color: 'var(--on-ink)', boxShadow: '0 0 0 3px var(--panel)' }}>{ic(active ? '✓' : statusTag[0] === 'jb-tag-late' ? '↩' : '…')}</span>
                     </div>
                     <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2.5 flex-wrap">
-                            <h1 className="text-[28px] sm:text-[36px] font-extrabold tracking-[-.025em] leading-tight">{a.studentName}</h1>
+                            <h1 className="text-[28px] sm:text-[36px] font-extrabold tracking-[-.025em] leading-tight">{ic(a.studentName)}</h1>
                             {a.rollNumber && <button type="button" onClick={() => { try { navigator.clipboard?.writeText(String(a.rollNumber)); } catch { /* clipboard blocked */ } toast('📋', 'Roll number copied'); }}
-                                aria-label={`Copy roll number ${roll}`} className="rounded-full px-3 py-1.5 text-[13px] font-extrabold tabular-nums" style={{ background: 'var(--ink)', color: 'var(--on-ink)' }}>🎫 {roll}</button>}
+                                aria-label={`Copy roll number ${roll}`} className="rounded-full px-3 py-1.5 text-[13px] font-extrabold tabular-nums" style={{ background: 'var(--ink)', color: 'var(--on-ink)' }}><Ico e="🎫" /> {ic(roll)}</button>}
                         </div>
                         <p className="text-[14px] mt-1.5" style={{ color: 'var(--muted)' }}>{[programLabel(a.program), a.batchAssigned, CENTRE_NAME[centreOf(a)], admittedLine].filter(Boolean).join(' · ')}</p>
                         <div className="flex flex-wrap gap-2 mt-3">
-                            <span className="text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: statusTag[0] === 'jb-tag-ok' ? 'var(--t-sage)' : statusTag[0] === 'jb-tag-late' ? 'var(--t-coral)' : 'var(--t-butter)', color: statusTag[0] === 'jb-tag-ok' ? 'var(--ok)' : 'var(--ink)' }}>{statusTag[1]}</span>
-                            {feeTag && <span className="text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: feeTag[1] }}>{feeTag[0]}</span>}
-                            {v.disc > 0 && <span className="text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: 'var(--t-butter)' }}>🏅 {inr(v.disc)} off</span>}
-                            {a.admissionMode && <span className="text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: 'var(--t-blue)' }}>{a.admissionMode === 'ONLINE' ? '💻 Online' : '🏫 Classroom'}</span>}
-                            {a.hosteller && <span role="button" tabIndex={0} onClick={() => setTab('hostel')} className="cursor-pointer text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: 'var(--t-lilac)' }}>🏠 Hosteller{a.hostelFee ? ` · ${inr(a.hostelFee)}${a.hostelBilling === 'MONTHLY' ? '/month' : '/yr'}` : ''}</span>}
+                            <span className="text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: statusTag[0] === 'jb-tag-ok' ? 'var(--t-sage)' : statusTag[0] === 'jb-tag-late' ? 'var(--t-coral)' : 'var(--t-butter)', color: statusTag[0] === 'jb-tag-ok' ? 'var(--ok)' : 'var(--ink)' }}>{ic(statusTag[1])}</span>
+                            {feeTag && <span className="text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: feeTag[1] }}>{ic(feeTag[0])}</span>}
+                            {v.disc > 0 && <span className="text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: 'var(--t-butter)' }}><Ico e="🏅" /> {inr(v.disc)} off</span>}
+                            {a.admissionMode && <span className="text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: 'var(--t-blue)' }}>{ic(a.admissionMode === 'ONLINE' ? '💻 Online' : '🏫 Classroom')}</span>}
+                            {a.hosteller && <span role="button" tabIndex={0} onClick={() => setTab('hostel')} className="cursor-pointer text-[12px] font-bold px-[11px] py-[5px] rounded-full" style={{ background: 'var(--t-lilac)' }}><Ico e="🏠" /> Hosteller{ic(a.hostelFee ? ` · ${inr(a.hostelFee)}${a.hostelBilling === 'MONTHLY' ? '/month' : '/yr'}` : '')}</span>}
                         </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 lg:justify-end">
                         <Contact name={a.studentName} phone={phoneOf(a)} labelled message={reminder} />
                         {studentPhone(a) && studentPhone(a) !== phoneOf(a) && <Contact name={a.studentName} phone={studentPhone(a)} who="student" />}
-                        {canPay && <button type="button" className="jb-act jb-act-ink !py-3" onClick={goCollect}>🧾 Collect fee</button>}
-                        {role === 'DIRECTOR' && <button type="button" className="jb-act jb-act-soft !py-3" onClick={() => setCollect(true)}>✏️ Edit fee, course, batch</button>}
+                        {canPay && <button type="button" className="jb-act jb-act-ink !py-3" onClick={goCollect}><Ico e="🧾" /> Collect fee</button>}
+                        {role === 'DIRECTOR' && <button type="button" className="jb-act jb-act-soft !py-3" onClick={() => setCollect(true)}><Ico e="✏️" /> Edit fee, course, batch</button>}
                     </div>
                 </div>
             </section>
@@ -261,8 +262,8 @@ const StudentProfile = ({ userProfile }) => {
                             <div className="mt-4 flex flex-col gap-2">
                                 {v.events.slice(0, 3).map((e, i) => (
                                     <div key={i} className="jb-rise flex items-center gap-3 px-3 py-2.5 rounded-[14px]" style={{ background: 'var(--cream)' }}>
-                                        <span aria-hidden="true" className="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style={{ background: 'var(--panel)' }}>{e.emoji}</span>
-                                        <div className="flex-1 min-w-0"><p className="text-[13px] font-bold truncate">{e.title}</p><p className="text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{[e.detail, e.by].filter(Boolean).join(' · ')}</p></div>
+                                        <span aria-hidden="true" className="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style={{ background: 'var(--panel)' }}>{ic(e.emoji)}</span>
+                                        <div className="flex-1 min-w-0"><p className="text-[13px] font-bold truncate">{ic(e.title)}</p><p className="text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{[e.detail, e.by].filter(Boolean).join(' · ')}</p></div>
                                         <span className="text-[11.5px] whitespace-nowrap" style={{ color: 'var(--muted)' }}>{dateLabel(e.ms)}</span>
                                     </div>
                                 ))}
@@ -287,8 +288,8 @@ const StudentProfile = ({ userProfile }) => {
                                         const next = !p.done && (i === 0 || v.parts[i - 1].done);
                                         return (
                                             <div key={p.n} className="jb-rise flex items-center gap-3 px-3 py-2.5 rounded-2xl" style={{ background: next ? 'var(--nextbg)' : 'var(--cream)' }}>
-                                                <span className="w-[34px] h-[34px] rounded-full flex items-center justify-center text-[13px] font-extrabold shrink-0" style={{ background: p.done ? 'var(--ok)' : next ? 'var(--t-butter)' : 'var(--cream2)', color: p.done ? 'var(--on-ink)' : 'var(--ink)' }}>{p.done ? '✓' : p.n}</span>
-                                                <div className="flex-1 min-w-0"><p className="text-[14px] font-extrabold">Part {p.n}</p><p className="text-[12px]" style={{ color: 'var(--muted)' }}>{p.done ? 'Paid' : p.due ? `Due ${dateLabel(p.due, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Date not set'}</p></div>
+                                                <span className="w-[34px] h-[34px] rounded-full flex items-center justify-center text-[13px] font-extrabold shrink-0" style={{ background: p.done ? 'var(--ok)' : next ? 'var(--t-butter)' : 'var(--cream2)', color: p.done ? 'var(--on-ink)' : 'var(--ink)' }}>{ic(p.done ? '✓' : p.n)}</span>
+                                                <div className="flex-1 min-w-0"><p className="text-[14px] font-extrabold">Part {ic(p.n)}</p><p className="text-[12px]" style={{ color: 'var(--muted)' }}>{ic(p.done ? 'Paid' : p.due ? `Due ${dateLabel(p.due, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Date not set')}</p></div>
                                                 <b className="text-[15px]"><Money value={p.amount} /></b>
                                             </div>
                                         );
@@ -305,8 +306,8 @@ const StudentProfile = ({ userProfile }) => {
                         <div className="flex flex-col gap-2">
                             {v.pays.slice().reverse().map((p, i) => (
                                 <Link key={i} to={`/staff/receipt/${a.id}/${(a.payments || []).indexOf(p.raw)}`} className="jb-lift flex items-center gap-3 p-3 rounded-2xl" style={{ background: 'var(--cream)' }}>
-                                    <span aria-hidden="true" className="w-10 h-10 rounded-xl flex items-center justify-center text-[18px]" style={{ background: 'var(--t-sage)' }}>🧾</span>
-                                    <div className="flex-1 min-w-0"><b className="text-[14px]"><Money value={p.amount} /></b><p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>{dateLabel(p.ms, { day: 'numeric', month: 'short', year: 'numeric' })} · {p.mode || 'mode not noted'} · {p.type?.split('/')[0] || 'Payment'}</p></div>
+                                    <span aria-hidden="true" className="w-10 h-10 rounded-xl flex items-center justify-center text-[18px]" style={{ background: 'var(--t-sage)' }}><Ico e="🧾" /></span>
+                                    <div className="flex-1 min-w-0"><b className="text-[14px]"><Money value={p.amount} /></b><p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>{dateLabel(p.ms, { day: 'numeric', month: 'short', year: 'numeric' })} · {ic(p.mode || 'mode not noted')} · {ic(p.type?.split('/')[0] || 'Payment')}</p></div>
                                     <span aria-hidden="true" style={{ color: 'var(--muted)' }}>›</span>
                                 </Link>
                             ))}

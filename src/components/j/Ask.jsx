@@ -6,6 +6,7 @@
 // Render {sheet} once in the component.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Layer } from './index';
+import { ic } from '../Ico';
 
 const TONE = { warn: 'var(--t-coral)', info: 'var(--t-blue)', ok: 'var(--t-sage)' };
 
@@ -32,12 +33,12 @@ export const useAsk = () => {
                 <div role="alertdialog" aria-modal="true" aria-labelledby="ask-title" onClick={(e) => e.stopPropagation()}
                     className="jb-rise w-full max-w-md rounded-[24px] p-5" style={{ background: 'var(--panel)', color: 'var(--ink)', boxShadow: '0 24px 60px rgba(29,42,34,.25)' }}>
                     <div className="rounded-2xl p-4" style={{ background: TONE[q.tone || 'warn'] }}>
-                        <b id="ask-title" className="block text-[16px]">{q.emoji || '⚠️'} {q.title}</b>
-                        {q.body && <p className="text-[13.5px] mt-1 whitespace-pre-line">{q.body}</p>}
+                        <b id="ask-title" className="block text-[16px]">{ic(q.emoji || '⚠️')} {ic(q.title)}</b>
+                        {q.body && <p className="text-[13.5px] mt-1 whitespace-pre-line">{ic(q.body)}</p>}
                     </div>
                     <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 mt-4">
-                        {q.cancel && <button type="button" onClick={() => close(false)} className="jb-act jb-act-soft justify-center !py-3">{q.cancel}</button>}
-                        <button ref={okRef} type="button" onClick={() => close(true)} className="jb-act jb-act-ink justify-center !py-3">{q.ok || 'OK'}</button>
+                        {q.cancel && <button type="button" onClick={() => close(false)} className="jb-act jb-act-soft justify-center !py-3">{ic(q.cancel)}</button>}
+                        <button ref={okRef} type="button" onClick={() => close(true)} className="jb-act jb-act-ink justify-center !py-3">{ic(q.ok || 'OK')}</button>
                     </div>
                 </div>
             </div>

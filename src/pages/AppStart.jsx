@@ -10,6 +10,7 @@ import teamImg from '../assets/hero_faculty_group_v2.webp';
 import callImg from '../assets/hero_waiting_area.png';
 import classImg from '../assets/hero_teacher_back.webp';
 import smartImg from '../assets/hero_smart_class.webp';
+import { ic } from '../components/Ico';
 
 const SEEN = 'kap.appIntro.v1';
 const seen = () => { try { return localStorage.getItem(SEEN) === '1'; } catch { return false; } };
@@ -53,12 +54,12 @@ const AppStart = ({ user }) => {
                                 <img src={s.img} alt="" className="w-full h-full object-cover" draggable="false" />
                             </div>
                             <span className="absolute left-3 -bottom-4 bg-white rounded-2xl pl-2 pr-4 py-2 flex items-center gap-2.5" style={{ boxShadow: '0 18px 36px -18px rgba(20,23,43,.35)' }}>
-                                <span className="w-9 h-9 rounded-xl inline-flex items-center justify-center text-[17px]" style={{ background: TONES[n][0] }} aria-hidden="true">{TONES[n][2]}</span>
+                                <span className="w-9 h-9 rounded-xl inline-flex items-center justify-center text-[17px]" style={{ background: TONES[n][0] }} aria-hidden="true">{ic(TONES[n][2])}</span>
                                 <b className="text-[13px]" style={{ color: TONES[n][1] }}>{String(n + 1).padStart(2, '0')} of {String(SLIDES.length).padStart(2, '0')}</b>
                             </span>
                         </div>
-                        <h1 className="mt-10 text-[32px] leading-[1.06] font-extrabold" style={{ letterSpacing: '-0.035em' }}>{s.title}</h1>
-                        <p className="mt-3 text-[16px] leading-relaxed" style={{ color: '#5E6A61' }}>{s.text}</p>
+                        <h1 className="mt-10 text-[32px] leading-[1.06] font-extrabold" style={{ letterSpacing: '-0.035em' }}>{ic(s.title)}</h1>
+                        <p className="mt-3 text-[16px] leading-relaxed" style={{ color: '#5E6A61' }}>{ic(s.text)}</p>
                     </section>
                 ))}
             </div>
@@ -68,7 +69,7 @@ const AppStart = ({ user }) => {
                 </div>
                 <button type="button" onClick={() => (last ? done() : go(i + 1))}
                     className="rounded-full font-bold text-[15px] px-6 py-3.5 text-white transition-transform active:scale-95" style={{ background: 'linear-gradient(135deg, #5DAE35, #2E6B1F)', boxShadow: '0 14px 30px -12px rgba(46,107,31,.6)' }}>
-                    {last ? 'Sign in' : 'Next →'}
+                    {ic(last ? 'Sign in' : 'Next →')}
                 </button>
             </div>
         </div>

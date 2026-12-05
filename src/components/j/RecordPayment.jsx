@@ -5,6 +5,7 @@ import { Card, Seg } from './index';
 import { useToast } from './context';
 import { recordPayment, PAY_MODES } from '../../services/recordPayment';
 import { PROOF_ACCEPT } from '../../services/proofService';
+import { Ico, ic } from '../Ico';
 
 const inr = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 
@@ -55,15 +56,15 @@ const RecordPayment = ({ student, userProfile, balance = 0, nextDue = 0, amountR
                         {quick.map(q => (
                             <button key={q} type="button" onClick={() => setAmount(String(q))} className="text-[12.5px] font-bold px-3 py-1.5 rounded-full"
                                 style={{ background: String(q) === amount ? 'var(--t-sage)' : 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
-                                {q === balance ? `Full balance ${inr(q)}` : `Next part ${inr(q)}`}
+                                {ic(q === balance ? `Full balance ${inr(q)}` : `Next part ${inr(q)}`)}
                             </button>
                         ))}
                     </div>
                 )}
                 <label className="block">
-                    <span className="block text-[12.5px] font-bold mb-1.5">{refund ? 'Paid back through' : 'Received in'}</span>
+                    <span className="block text-[12.5px] font-bold mb-1.5">{ic(refund ? 'Paid back through' : 'Received in')}</span>
                     <select value={mode} onChange={(e) => setMode(e.target.value)} className="jb-input">
-                        {PAY_MODES.map(m => <option key={m}>{m}</option>)}
+                        {PAY_MODES.map(m => <option key={m}>{ic(m)}</option>)}
                     </select>
                 </label>
                 {refund && (
@@ -75,16 +76,16 @@ const RecordPayment = ({ student, userProfile, balance = 0, nextDue = 0, amountR
                 <div>
                     <span className="block text-[12.5px] font-bold mb-1.5">Proof <span className="font-medium" style={{ color: 'var(--muted)' }}>· screenshot, cheque photo or PDF, up to 5 MB</span></span>
                     <label className="flex items-center gap-3 rounded-[14px] px-3 py-2.5 cursor-pointer" style={{ background: 'var(--cream)', boxShadow: 'inset 0 0 0 1.5px var(--line)' }}>
-                        <span aria-hidden="true" className="text-[20px]">📎</span>
-                        <span className="flex-1 min-w-0 text-[13px] truncate">{file ? file.name : 'Add proof (optional)'}</span>
+                        <span aria-hidden="true" className="text-[20px]"><Ico e="📎" /></span>
+                        <span className="flex-1 min-w-0 text-[13px] truncate">{ic(file ? file.name : 'Add proof (optional)')}</span>
                         {file && <button type="button" onClick={(e) => { e.preventDefault(); setFile(null); if (fileRef.current) fileRef.current.value = ''; }} className="text-[12px] font-bold" style={{ color: 'var(--coral)' }}>Remove</button>}
                         <input ref={fileRef} type="file" accept={PROOF_ACCEPT} className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} />
                     </label>
                 </div>
-                {err && <p role="alert" className="text-[13px] font-semibold px-3 py-2 rounded-xl" style={{ background: 'var(--t-coral)' }}>{err}</p>}
+                {err && <p role="alert" className="text-[13px] font-semibold px-3 py-2 rounded-xl" style={{ background: 'var(--t-coral)' }}>{ic(err)}</p>}
                 <button type="button" disabled={busy || !(Number(amount) > 0)} onClick={save}
                     className="jb-act jb-act-ink justify-center !py-3 disabled:opacity-50">
-                    {busy ? 'Saving…' : refund ? `Save refund${Number(amount) > 0 ? ' of ' + inr(amount) : ''}` : `Receive ${Number(amount) > 0 ? inr(amount) : 'payment'}`}
+                    {ic(busy ? 'Saving…' : refund ? `Save refund${Number(amount) > 0 ? ' of ' + inr(amount) : ''}` : `Receive ${Number(amount) > 0 ? inr(amount) : 'payment'}`)}
                 </button>
                 <p className="text-[12px]" style={{ color: 'var(--muted)' }}>A receipt is made straight away and shows in the list below.</p>
             </div>

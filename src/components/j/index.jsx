@@ -1,10 +1,12 @@
 // Shared pieces for the board J screens (design canvas L1–L5, P1–P2).
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
+import { Sun, Moon } from 'lucide-react';
 import { ThemeCtx, ToastCtx, THEME_KEY, readTheme, useTheme } from './context';
 import { cleanPhone, waLink, initials } from './util';
 import { useCountUp } from '../../hooks/useCountUp';
 import { noteCall } from '../../services/callTracker';
+import { Ico, ic, hasIcon } from '../Ico';
 
 /* ---------------- Theme (light / dark) ---------------- */
 
@@ -15,17 +17,30 @@ export const ThemeProvider = ({ children }) => {
         try { localStorage.setItem(THEME_KEY, next); } catch { /* storage blocked */ }
         return next;
     }), []);
-    return <ThemeCtx.Provider value={{ theme, toggle }}>{children}</ThemeCtx.Provider>;
+    return <ThemeCtx.Provider value={{ theme, toggle }}>{ic(children)}</ThemeCtx.Provider>;
 };
 
 export const ThemeSwitch = ({ className = '' }) => {
     const { theme, toggle } = useTheme();
     const dark = theme === 'dark';
+    // The new theme grows as a circle from the switch (dark.css), where the
+    // browser has View Transitions and motion is allowed.
+    const flip = (ev) => {
+        const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!document.startViewTransition || calm) { toggle(); return; }
+        const r = ev.currentTarget.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const root = document.documentElement.style;
+        root.setProperty('--vt-x', `${x}px`); root.setProperty('--vt-y', `${y}px`);
+        root.setProperty('--vt-r', `${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px`);
+        document.startViewTransition(() => flushSync(toggle));
+    };
     return (
-        <button type="button" onClick={toggle} className={`jb-theme ${className}`} role="switch" aria-checked={dark}
+        <button type="button" onClick={flip} className={`jb-theme ${dark ? 'is-dark' : ''} ${className}`} role="switch" aria-checked={dark}
             aria-label="Dark theme" title={dark ? 'Switch to light' : 'Switch to dark'}>
-            <i aria-hidden="true" style={{ left: dark ? 42 : 4, background: dark ? 'var(--t-lilac)' : 'var(--t-butter)' }} />
-            <span aria-hidden="true">☀️</span><span aria-hidden="true">🌙</span>
+            <i aria-hidden="true" />
+            <span aria-hidden="true" className="jb-theme-sun"><Sun strokeWidth={2.2} /></span>
+            <span aria-hidden="true" className="jb-theme-moon"><Moon strokeWidth={2.2} /></span>
         </button>
     );
 };
@@ -47,11 +62,11 @@ export const ToastProvider = ({ children }) => {
     useEffect(() => () => clearTimeout(timer.current), []);
     return (
         <ToastCtx.Provider value={show}>
-            {children}
+            {ic(children)}
             {toast && (
                 <Layer>
                     <div key={toast.key} className="jb-toast" role="status" aria-live="polite">
-                        <span aria-hidden="true">{toast.emoji}</span>{toast.text}
+                        <span aria-hidden="true">{ic(toast.emoji)}</span>{ic(toast.text)}
                     </div>
                 </Layer>
             )}
@@ -92,7 +107,7 @@ export const Seg = ({ options, value, onChange, pillBg = 'var(--sage2)', onInk =
                     <button key={o.value} type="button" role="radio" aria-checked={on} className="jb-seg-btn"
                         style={{ color: on ? onInk : 'var(--ink)', padding: pad, fontSize: size === 'sm' ? 12.5 : 13.5 }}
                         onClick={() => onChange(o.value)}>
-                        {o.label}
+                        {ic(o.label)}
                     </button>
                 );
             })}
@@ -128,7 +143,7 @@ export const Gauge = ({ value, target, pace, children, color = 'var(--ok)', size
                     strokeDasharray={`${L * shown} ${L}`} />
                 <line x1={mx} y1={my} x2={ox} y2={oy} style={{ stroke: 'var(--ink)' }} strokeWidth="3" strokeLinecap="round" />
             </svg>
-            <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, textAlign: 'center' }}>{children}</div>
+            <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, textAlign: 'center' }}>{ic(children)}</div>
         </div>
     );
 };
@@ -141,12 +156,12 @@ export const Tile = ({ tone = 'sage', title, emoji, value, sub, spark, delay = 0
             className="jb-rise jb-lift text-left"
             style={{ background: `var(--t-${tone})`, borderRadius: 24, padding: 20, border: 0, display: 'flex', flexDirection: 'column', gap: 10, minHeight: 150, animationDelay: `${delay}ms`, cursor: onClick ? 'pointer' : 'default', color: 'var(--ink)' }}>
             <div className="flex items-center justify-between gap-2">
-                <span className="text-[14px] font-bold">{title}</span>
-                <span aria-hidden="true" className="text-[18px]">{emoji}</span>
+                <span className="text-[14px] font-bold">{ic(title)}</span>
+                <span aria-hidden="true" className="text-[18px]">{ic(emoji)}</span>
             </div>
-            <div className={`${size === 'sm' ? 'text-[clamp(20px,2vw,27px)]' : 'text-[30px]'} font-extrabold tracking-[-0.03em] leading-none whitespace-nowrap`}>{value}</div>
+            <div className={`${size === 'sm' ? 'text-[clamp(20px,2vw,27px)]' : 'text-[30px]'} font-extrabold tracking-[-0.03em] leading-none whitespace-nowrap`}>{ic(value)}</div>
             <div className="flex items-end justify-between gap-2 mt-auto">
-                <span className="text-[12.5px] leading-snug" style={{ color: 'var(--sub)' }}>{sub}</span>
+                <span className="text-[12.5px] leading-snug" style={{ color: 'var(--sub)' }}>{ic(sub)}</span>
                 {spark && <Spark points={spark} />}
             </div>
         </Tag>
@@ -154,23 +169,28 @@ export const Tile = ({ tone = 'sage', title, emoji, value, sub, spark, delay = 0
 };
 
 /* ---------------- Card ---------------- */
+// A card title's leading emoji becomes a small soft icon chip.
+const lead = (t) => (typeof t === 'string' ? (t.match(/^\s*((?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B50}\u{23F0}-\u{23FA}](?:\uFE0F)?(?:\u200D[\u{1F300}-\u{1FAFF}](?:\uFE0F)?)*))\s*/u) || null) : null);
+const titleText = (t) => { const m = lead(t); return m ? t.slice(m[0].length) : t; };
+const TitleIcon = ({ title }) => { const m = lead(title); return m && hasIcon(m[1]) ? <span className="jb-tico" aria-hidden="true"><Ico e={m[1]} size={16} /></span> : null; };
+
 export const Card = ({ title, sub, right, children, className = '', delay = 0, pad = 20, as: Tag = 'section' }) => (
     <Tag className={`jb-card jb-rise ${className}`} style={{ padding: pad, animationDelay: `${delay}ms` }}>
         {(title || right) && (
             <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                 <div className="min-w-0 flex-1 basis-[200px]">
-                    {title && <h2 className="jb-h text-[18px] leading-tight">{title}</h2>}
-                    {sub && <p className="jb-sub text-[13px] mt-0.5">{sub}</p>}
+                    {title && <h2 className="jb-h text-[18px] leading-tight flex items-center gap-2.5"><TitleIcon title={title} />{ic(titleText(title))}</h2>}
+                    {sub && <p className="jb-sub text-[13px] mt-0.5">{ic(sub)}</p>}
                 </div>
-                {right}
+                {ic(right)}
             </div>
         )}
-        {children}
+        {ic(children)}
     </Tag>
 );
 
 export const Empty = ({ emoji = '🎉', children }) => (
-    <p className="text-center text-[14px] font-semibold py-8" style={{ color: 'var(--muted)' }}><span aria-hidden="true" className="jb-pop mr-1">{emoji}</span>{children}</p>
+    <p className="text-center text-[14px] font-semibold py-8" style={{ color: 'var(--muted)' }}><span aria-hidden="true" className="jb-pop mr-1">{ic(emoji)}</span>{ic(children)}</p>
 );
 
 /* ---------------- Call and WhatsApp ---------------- */
@@ -198,7 +218,7 @@ export const Contact = ({ name, phone, message = '', size = '', who = 'parent', 
             <span className="inline-flex items-center gap-2 shrink-0">
                 <a href={`tel:+91${p}`} className="jb-act" style={{ background: 'var(--panel)', boxShadow: 'inset 0 0 0 1.5px var(--line)', color: 'var(--ink)' }}
                     aria-label={`Call ${name ? name + "'s " : ''}${who}, ${p}`} onClick={(e) => { e.stopPropagation(); noteCall({ phone: p, name }); setOn(true); setTimeout(() => setOn(false), 2400); }}>
-                    <PhoneIcon /> {on ? 'Calling…' : `Call ${who}`}
+                    <PhoneIcon /> {ic(on ? 'Calling…' : `Call ${who}`)}
                 </a>
                 <a href={waLink(p, message)} target="_blank" rel="noopener noreferrer" className="jb-act" style={{ background: 'var(--wa-bg, #E3F5EA)', color: 'var(--wa, #128C4A)' }}
                     aria-label={`WhatsApp ${name ? name + "'s " : ''}${who}`} onClick={(e) => e.stopPropagation()}>

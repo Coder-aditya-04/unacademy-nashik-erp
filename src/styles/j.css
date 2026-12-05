@@ -15,55 +15,7 @@
   transition: background-color .5s ease, color .3s ease;
 }
 
-/* Dark ("moon") theme. The Tailwind palette is remapped too, so older
-   screens follow without edits: light greys become dark surfaces and dark
-   text becomes light. */
-.kap[data-theme="dark"] {
-  color-scheme: dark;
-  /* 4 Dec: calmer, near-neutral charcoal; tiles are quiet tints, not
-     saturated blocks, so dark mode reads classy rather than loud. */
-  --cream: #0F1311; --cream2: #191E1B; --paper: #161B18; --panel: #161B18; --sage: #171D19; --sage2: #2A3A30;
-  --ink: #EDF0EC; --ink2: #DDE2DC; --ink3: #C3CAC4; --ink4: #9EA8A1; --muted: #9EA8A1; --line: #252B27;
-  --frame: #252B27; --frame2: #2D3430; --edge: #363E39;
-  --t-sage: #18231C; --t-coral: #261B18; --t-butter: #24211A; --t-blue: #171F26; --t-lilac: #1F1E27;
-  --ok: #72C391; --late: #F2907A; --coral: #E8956F; --on-ink: #111915; --pine: #20372A; --track: #232A26;
-  --okbg: #1E3326; --latebg: #3A2420; --nextbg: #353019; --coral-ink: #F6BFA9; --butter-ink: #F0D98A;
-  --sub: #B9C3BC; --glass: rgba(255,255,255,.06); --sk1: #181D1A; --sk2: #212724; --pf1: #1D2630; --pf2: #222D38; --pf-ink: #A9BED3;
-  --wa: #5BD68A; --wa-bg: #173826; --brand: #72C391; --brandsoft: rgba(114,195,145,.14);
-  --card-sh: 0 0 0 1px rgba(255,255,255,.04), 0 10px 30px rgba(0,0,0,.35); --sh: var(--card-sh);
-
-  --color-white: #161B18;
-  --color-slate-50: #1B241F; --color-slate-100: #222C26; --color-slate-200: #2C3830; --color-slate-300: #3A473F;
-  --color-slate-400: #7E8A82; --color-slate-500: #A4B0A8; --color-slate-600: #B9C3BC; --color-slate-700: #CDD5CF;
-  --color-slate-800: #DCE3DB; --color-slate-900: #ECF1EA; --color-slate-950: #F5F8F4;
-  --color-gray-50: #1B241F; --color-gray-100: #222C26; --color-gray-200: #2C3830; --color-gray-300: #3A473F;
-  --color-gray-400: #7E8A82; --color-gray-500: #A4B0A8; --color-gray-600: #B9C3BC; --color-gray-700: #CDD5CF;
-  --color-gray-800: #DCE3DB; --color-gray-900: #ECF1EA;
-  --color-blue-50: #1E2D3A; --color-blue-100: #22362A; --color-blue-200: #2E4536; --color-blue-600: #72C391; --color-blue-700: #8FD3A8; --color-blue-800: #B5E3C4;
-  --color-indigo-50: #1E2D3A; --color-indigo-100: #22362A; --color-indigo-600: #72C391; --color-indigo-700: #8FD3A8;
-  --color-emerald-50: #1E3326; --color-emerald-100: #22362A; --color-emerald-600: #72C391; --color-emerald-700: #8FD3A8; --color-emerald-800: #B5E3C4;
-  --color-green-50: #1E3326; --color-green-100: #22362A; --color-green-600: #72C391; --color-green-700: #8FD3A8; --color-green-800: #B5E3C4;
-  --color-rose-50: #3A2420; --color-rose-100: #3E2A23; --color-rose-600: #F2907A; --color-rose-700: #F6BFA9;
-  --color-red-50: #3A2420; --color-red-100: #3E2A23; --color-red-600: #F2907A; --color-red-700: #F6BFA9; --color-red-800: #F6BFA9;
-  --color-amber-50: #353019; --color-amber-100: #3A3320; --color-amber-600: #F0D98A; --color-amber-700: #F0D98A;
-  --color-orange-50: #3A2420; --color-orange-100: #3E2A23; --color-orange-600: #E8956F; --color-orange-700: #F6BFA9;
-  --color-violet-50: #1E2D3A; --color-violet-100: #29283E; --color-violet-600: #A9BED3; --color-violet-700: #C5D4E3;
-  --color-purple-50: #1E2D3A; --color-purple-100: #29283E; --color-purple-600: #A9BED3; --color-purple-700: #C5D4E3;
-  --color-teal-50: #1E2D3A; --color-teal-100: #1E2D3A; --color-teal-600: #A9BED3; --color-teal-700: #C5D4E3;
-}
-.kap[data-theme="dark"] .g4-head { background: rgba(15,19,17,.88); }
-.kap[data-theme="dark"] :is(.g4-btn, .g4-btn:hover) { background: var(--panel); }
-.kap[data-theme="dark"] .g4-tile-on { color: var(--on-ink); }
-.kap[data-theme="dark"] .j-navpill { background: var(--panel); box-shadow: 0 6px 16px rgba(0,0,0,.3); }
-.kap[data-theme="dark"] .j-tile-slate { background: var(--panel); }
-.kap[data-theme="dark"] .j-tile-violet { background: var(--t-lilac); }
-.kap[data-theme="dark"] .j-ico { background: rgba(255,255,255,.08); }
-.kap[data-theme="dark"] .j-sk { background: linear-gradient(90deg, var(--sk1) 0%, var(--sk2) 40%, var(--sk1) 80%); background-size: 200% 100%; }
-.kap[data-theme="dark"] img[alt="KAP Edutech"] { filter: brightness(0) invert(.9); }
-.kap[data-theme="dark"] :is(button, a, label):is([class~="bg-blue-600"], [class~="bg-indigo-600"], [class~="bg-slate-900"], [class~="bg-slate-800"]) { color: var(--on-ink); }
-
-.kap[data-theme="dark"] :is(.bg-slate-900, .bg-slate-800, .bg-blue-600, .bg-indigo-600, .bg-emerald-600),
-.kap[data-theme="dark"] :is(.bg-slate-900, .bg-slate-800, .bg-blue-600, .bg-indigo-600, .bg-emerald-600) .text-white { color: var(--on-ink) !important; }
+/* Dark theme: see styles/dark.css ("Midnight", 5 Dec 2026). */
 
 /* Pieces sit in the components layer so Tailwind utilities can still override them. */
 @layer components {
@@ -135,12 +87,20 @@
 @keyframes jbToast { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (max-width: 1023px) { .jb-toast { bottom: 84px; } }
 
-/* Theme switch: sun and moon with a sliding knob. */
+/* Theme switch: sun and moon with a sliding knob (5 Dec: line icons, the
+   knob carries the active icon's colour, a small spin on change). */
 .jb-theme { position: relative; display: inline-flex; width: 80px; height: 42px; padding: 4px; border-radius: 999px; border: 0; cursor: pointer;
-  background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
-.jb-theme span { position: relative; z-index: 1; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
-.jb-theme i { position: absolute; top: 4px; width: 34px; height: 34px; border-radius: 50%; z-index: 0;
-  transition: left .5s cubic-bezier(.34,1.56,.64,1), background .4s ease; }
+  background: var(--panel); box-shadow: 0 0 0 1px var(--line); flex-shrink: 0; }
+.jb-theme span { position: relative; z-index: 1; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
+  color: var(--muted); transition: color .4s ease, transform .6s cubic-bezier(.34,1.56,.64,1); }
+.jb-theme span svg { width: 17px; height: 17px; }
+.jb-theme i { position: absolute; top: 4px; left: 4px; width: 34px; height: 34px; border-radius: 50%; z-index: 0; background: #F6E7AE;
+  box-shadow: 0 4px 10px rgba(211,162,30,.25); transition: transform .5s cubic-bezier(.34,1.56,.64,1), background .4s ease, box-shadow .4s ease; }
+.jb-theme .jb-theme-sun { color: #9C6F08; }
+.jb-theme.is-dark i { transform: translateX(38px); background: #2A3350; box-shadow: inset 0 0 0 1px rgba(169,185,255,.25), 0 4px 12px rgba(0,0,0,.4); }
+.jb-theme.is-dark .jb-theme-sun { color: var(--muted); transform: rotate(-90deg); }
+.jb-theme.is-dark .jb-theme-moon { color: #C6D1FF; transform: rotate(-20deg); }
+@media (max-width: 1023px) { .kap .app-hero .jb-theme { background: rgba(255,255,255,.16); box-shadow: none; } .kap .app-hero .jb-theme span { color: rgba(255,255,255,.8); } .kap .app-hero .jb-theme .jb-theme-sun { color: #7A5A06; } .kap .app-hero .jb-theme.is-dark .jb-theme-sun { color: rgba(255,255,255,.6); } .kap .app-hero .jb-theme.is-dark .jb-theme-moon { color: #DCE3FF; } }
 
 /* Collapsible sidebar: labels fade out, the panel narrows to an icon rail. */
 .jb-side { transition: width .45s cubic-bezier(.65,0,.35,1); }
@@ -194,7 +154,22 @@
 .in-app :is(button, a, nav, label, [role="tab"], [role="radio"]) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .in-app img { -webkit-user-drag: none; }
 
-/* Dark mode, 4 Dec: a hairline outline on cards and tiles instead of colour
-   blocks, so every screen looks calm and even. */
-.kap[data-theme="dark"] .jb-card,
-.kap[data-theme="dark"] .jb-grid4 > * { box-shadow: inset 0 0 0 1px rgba(255,255,255,.05), 0 10px 30px rgba(0,0,0,.3); }
+/* Sidebar on shorter laptop screens (5 Dec): the menu list fades at its
+   edges so it is clear it scrolls, and "Recently opened" shows fewer rows
+   so it never squeezes the menu. */
+.jb-navscroll { scrollbar-width: none; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%); }
+.jb-navscroll::-webkit-scrollbar { display: none; }
+@media (max-height: 980px) { .jb-recent > a:nth-of-type(n+3) { display: none; } }
+@media (max-height: 860px) { .jb-recent { display: none; } }
+
+/* Rating stars: outline when off, gold and filled when on, with a small pop. */
+.jb-star .kap-ico { color: var(--edge); fill: transparent; transition: color .25s ease, fill .25s ease, transform .35s cubic-bezier(.34,1.56,.64,1); }
+.jb-star[data-on] .kap-ico { color: #E0A526; fill: #E0A526; transform: scale(1.08); }
+.jb-star:hover .kap-ico { transform: scale(1.18) rotate(-8deg); }
+.jb-star:active .kap-ico { transform: scale(.85); }
+
+/* Card title icon chip (5 Dec): replaces the emoji in front of titles. */
+.jb-tico { width: 30px; height: 30px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  background: var(--cream2); color: var(--ink); }
+.kap[data-theme="dark"] .jb-tico { background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); color: var(--ok); }

@@ -17,6 +17,7 @@ import { Card, Seg, Count, Avatar } from '../components/j';
 import { useToast } from '../components/j/context';
 import { CENTRE_NAME } from '../modules/j/data';
 import unacademyLogo from '../assets/unacademy-logo.png';
+import { Ico, ic } from '../components/Ico';
 
 const MAX_DISCOUNT_LIMIT = 65; // above this the Director must approve
 // "21/2/2027" (en-IN) to "21 Feb 2027"; other text passes through.
@@ -30,9 +31,9 @@ const GETS = [['🧑‍🏫', 'Live and offline classes'], ['📝', 'Weekly test
 const APP_POINTS = [['📝', 'Test marks and rank after every test'], ['📅', 'Attendance every day'], ['✅', 'Homework given and done'], ['💳', 'Fee due dates and receipts']];
 
 const Step = ({ n, title, hint, children, delay }) => (
-    <Card delay={delay} title={<span className="flex items-center gap-2.5"><span className="w-7 h-7 rounded-full flex items-center justify-center text-[13px] font-extrabold" style={{ background: 'var(--ink)', color: 'var(--on-ink)' }}>{n}</span>{title}</span>}
-        right={hint ? <span className="text-[12.5px] hidden sm:inline" style={{ color: 'var(--muted)' }}>{hint}</span> : null}>
-        {children}
+    <Card delay={delay} title={<span className="flex items-center gap-2.5"><span className="w-7 h-7 rounded-full flex items-center justify-center text-[13px] font-extrabold" style={{ background: 'var(--ink)', color: 'var(--on-ink)' }}>{n}</span>{ic(title)}</span>}
+        right={hint ? <span className="text-[12.5px] hidden sm:inline" style={{ color: 'var(--muted)' }}>{ic(hint)}</span> : null}>
+        {ic(children)}
     </Card>
 );
 
@@ -40,15 +41,15 @@ const Chip = ({ on, onClick, children, tone }) => (
     <button type="button" onClick={onClick} aria-pressed={on}
         className="rounded-full px-3.5 py-[7px] text-[13px] font-semibold transition-colors"
         style={on ? { background: tone || 'var(--ink)', color: tone ? 'var(--ink)' : 'var(--on-ink)' } : { background: 'var(--panel)', color: 'var(--ink)', boxShadow: '0 0 0 1px var(--line)' }}>
-        {children}
+        {ic(children)}
     </button>
 );
 
 const Field = ({ label, icon, children }) => (
     <label className="block min-w-0">
-        <span className="block text-[12.5px] font-bold mb-1.5">{label}</span>
+        <span className="block text-[12.5px] font-bold mb-1.5">{ic(label)}</span>
         <span className="flex items-center gap-2 rounded-[14px] px-3.5 h-[48px]" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>
-            <span aria-hidden="true">{icon}</span>{children}
+            <span aria-hidden="true">{ic(icon)}</span>{ic(children)}
         </span>
     </label>
 );
@@ -66,7 +67,7 @@ const Dial = ({ pct, size = 120, on = '#F6E7AE', off = 'rgba(255,255,255,.14)', 
                     return <line key={i} x1={c + r1 * Math.cos(a)} y1={c + r1 * Math.sin(a)} x2={c + r2 * Math.cos(a)} y2={c + r2 * Math.sin(a)} strokeWidth="3" strokeLinecap="round" style={{ stroke: i < lit ? on : off, transition: 'stroke .25s ease' }} />;
                 })}
             </svg>
-            <span className="relative text-center leading-tight">{children}</span>
+            <span className="relative text-center leading-tight">{ic(children)}</span>
         </span>
     );
 };
@@ -251,7 +252,7 @@ const MainCalculator = ({ center, userProfile }) => {
 
     if (view === 'parent') return (
         <div className="flex flex-col gap-4">
-            {header}
+            {ic(header)}
             {!result ? <Card><p className="text-[14px]" style={{ color: 'var(--muted)' }}>Pick a course in the staff view first.</p></Card> : (
                 <ParentView {...{ name: name.trim() || 'Your child', courseLine, result, saved, discPct, reason, schedule, data, center, userProfile, plan, quoteNo: quoteNo.current, whatsapp, pdf }} />
             )}
@@ -260,7 +261,7 @@ const MainCalculator = ({ center, userProfile }) => {
 
     return (
         <div className="flex flex-col gap-4">
-            {header}
+            {ic(header)}
             <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 items-start">
                 <div className="flex flex-col gap-4 min-w-0">
                     <Step n="1" title="Student" hint="Type a name or pick from today's enquiries" delay={0}>
@@ -271,15 +272,15 @@ const MainCalculator = ({ center, userProfile }) => {
                         {enquiries.length > 0 && (
                             <div className="flex flex-wrap items-center gap-2 mt-3">
                                 <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>Enquiries:</span>
-                                {enquiries.map(l => <Chip key={l.id} on={leadId === l.id} tone="var(--t-sage)" onClick={() => pickEnquiry(l)}>{leadId === l.id ? '✓ ' : ''}{l.studentName || 'No name'}</Chip>)}
+                                {enquiries.map(l => <Chip key={l.id} on={leadId === l.id} tone="var(--t-sage)" onClick={() => pickEnquiry(l)}>{ic(leadId === l.id ? '✓ ' : '')}{ic(l.studentName || 'No name')}</Chip>)}
                             </div>
                         )}
-                        {leadId ? <p className="text-[12.5px] mt-2 font-bold" style={{ color: 'var(--ok)' }}>✓ Enquiry: {lead?.studentName || name}</p>
+                        {leadId ? <p className="text-[12.5px] mt-2 font-bold" style={{ color: 'var(--ok)' }}><Ico e="✓" /> Enquiry: {ic(lead?.studentName || name)}</p>
                             : noLead ? <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--t-butter)' }}>No enquiry with this number. <a href="#/staff/leads" className="font-bold underline">Add the enquiry first</a>, then come back to quote.</p>
                             : <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>Type the parent's number or pick an enquiry. Quotes are saved only to an enquiry.</p>}
                         <div className="flex flex-wrap items-center gap-2 mt-3">
                             <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>Studying in:</span>
-                            {CLASSES.map(c => <Chip key={c} on={cls === c} onClick={() => setCls(cls === c ? '' : c)}>{c}</Chip>)}
+                            {CLASSES.map(c => <Chip key={c} on={cls === c} onClick={() => setCls(cls === c ? '' : c)}>{ic(c)}</Chip>)}
                         </div>
                     </Step>
 
@@ -287,11 +288,11 @@ const MainCalculator = ({ center, userProfile }) => {
                         <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
                             <div className="max-w-full overflow-x-auto"><Seg label="Course group" value={group} onChange={(g) => { setGroup(g); setQ(''); }} pillBg="var(--ink)" onInk="var(--on-ink)" options={groups.map(g => ({ value: g, label: g }))} /></div>
                             <label className="flex items-center gap-2 flex-1 rounded-full px-4 h-[44px]" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>
-                                <span aria-hidden="true">🔎</span><span className="sr-only">Search courses</span>
+                                <span aria-hidden="true"><Ico e="🔎" /></span><span className="sr-only">Search courses</span>
                                 <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search course" className="flex-1 min-w-0 text-[14px]" style={bare} />
                             </label>
                         </div>
-                        <p className="mt-3 text-[12.5px] font-semibold inline-block rounded-full px-3 py-1" style={{ background: 'var(--t-blue)' }}>📍 {isPrayas ? 'Prayaas fees' : 'College Road and Nashik Road fees'} · change the centre at the top</p>
+                        <p className="mt-3 text-[12.5px] font-semibold inline-block rounded-full px-3 py-1" style={{ background: 'var(--t-blue)' }}><Ico e="📍" /> {ic(isPrayas ? 'Prayaas fees' : 'College Road and Nashik Road fees')} · change the centre at the top</p>
                         <div className="flex flex-col gap-2 mt-3">
                             {shownOptions.map((o, i) => {
                                 const on = o.value === course, f = feeStructures[o.key] || {};
@@ -303,8 +304,8 @@ const MainCalculator = ({ center, userProfile }) => {
                                             <span className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--ink)', transform: `scale(${on ? 1 : 0})`, transition: 'transform .3s cubic-bezier(.34,1.56,.64,1)' }} />
                                         </span>
                                         <span className="flex-1 min-w-0">
-                                            <b className="block text-[14.5px]">{o.label}</b>
-                                            <span className="block text-[12px]" style={{ color: 'var(--muted)' }}>{f.name}{Number(f.installments) ? ` · up to ${f.installments} parts` : ''}</span>
+                                            <b className="block text-[14.5px]">{ic(o.label)}</b>
+                                            <span className="block text-[12px]" style={{ color: 'var(--muted)' }}>{ic(f.name)}{ic(Number(f.installments) ? ` · up to ${f.installments} parts` : '')}</span>
                                         </span>
                                         <b className="text-[15px] whitespace-nowrap">{inr(f.total)}</b>
                                     </button>
@@ -323,10 +324,10 @@ const MainCalculator = ({ center, userProfile }) => {
                                                 <button key={b.id} type="button" disabled={full} onClick={() => setBatchId(on ? '' : b.id)} aria-pressed={on}
                                                     className="text-left px-3.5 py-3 rounded-2xl disabled:opacity-55 disabled:cursor-not-allowed"
                                                     style={on ? { background: 'var(--panel)', boxShadow: '0 0 0 2px var(--ink)' } : { background: 'var(--cream)' }}>
-                                                    <b className="block text-[13.5px] truncate">{b.name}</b>
-                                                    <span className="block text-[11.5px]" style={{ color: 'var(--muted)' }}>{CENTRE_NAME[b.centerId] || b.centerId || ''}{b.startDate ? ` · starts ${new Date(b.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</span>
+                                                    <b className="block text-[13.5px] truncate">{ic(b.name)}</b>
+                                                    <span className="block text-[11.5px]" style={{ color: 'var(--muted)' }}>{ic(CENTRE_NAME[b.centerId] || b.centerId || '')}{ic(b.startDate ? ` · starts ${new Date(b.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : '')}</span>
                                                     {left !== null && (<>
-                                                        <span className="block text-[12px] font-bold mt-1.5" style={{ color: full ? 'var(--late)' : left <= 6 ? '#A0620F' : 'var(--ok)' }}>{full ? 'Full · waitlist' : `${left} seats left`}</span>
+                                                        <span className="block text-[12px] font-bold mt-1.5" style={{ color: full ? 'var(--late)' : left <= 6 ? '#A0620F' : 'var(--ok)' }}>{ic(full ? 'Full · waitlist' : `${left} seats left`)}</span>
                                                         <span className="block h-[5px] rounded-md mt-1 overflow-hidden" style={{ background: 'var(--track)' }}><span className="block h-full rounded-md" style={{ width: `${Math.min(100, (taken / cap) * 100)}%`, background: full ? 'var(--late)' : left <= 6 ? '#E0A43A' : 'var(--ok)' }} /></span>
                                                     </>)}
                                                 </button>
@@ -345,7 +346,7 @@ const MainCalculator = ({ center, userProfile }) => {
                                 {(dmode === 'pct' ? PCTS : AMTS).map(v => {
                                     const on = discValue === v;
                                     return <button key={v} type="button" onClick={() => setDisc(v)} aria-pressed={on} className="rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors"
-                                        style={on ? { background: discPct > MAX_DISCOUNT_LIMIT ? 'var(--late)' : 'var(--coral)', color: '#FFFFFF' } : {}}>{v === 0 ? 'None' : dmode === 'pct' ? `${v}%` : `${v / 1000}k`}</button>;
+                                        style={on ? { background: discPct > MAX_DISCOUNT_LIMIT ? 'var(--late)' : 'var(--coral)', color: '#FFFFFF' } : {}}>{ic(v === 0 ? 'None' : dmode === 'pct' ? `${v}%` : `${v / 1000}k`)}</button>;
                                 })}
                             </div>
                         </div>
@@ -361,7 +362,7 @@ const MainCalculator = ({ center, userProfile }) => {
                             {result && <span className="rounded-full px-3 py-1.5 text-[13px] font-bold" style={{ background: 'var(--t-sage)' }}>= {inr(saved)} off · {Math.round(discPct * 10) / 10}% of tuition</span>}
                         </div>
                         <p className="text-[12.5px] font-bold mt-4 mb-2">Reason</p>
-                        <div className="flex flex-wrap gap-2">{REASONS.map(r => <Chip key={r} on={reason === r} onClick={() => setReason(r)}>{r}</Chip>)}</div>
+                        <div className="flex flex-wrap gap-2">{REASONS.map(r => <Chip key={r} on={reason === r} onClick={() => setReason(r)}>{ic(r)}</Chip>)}</div>
                         <label className="block mt-3">
                             <span className="text-[12.5px] font-bold">Write the reason</span> <span className="text-[12.5px]" style={needsNote ? { color: 'var(--late)', fontWeight: 700 } : { color: 'var(--muted)' }}>· needed for any discount</span>
                             <textarea rows={2} value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Scored 92% in Class 10 boards, sister studies here (NEET 1Y)"
@@ -369,11 +370,11 @@ const MainCalculator = ({ center, userProfile }) => {
                         </label>
                         {discPct > MAX_DISCOUNT_LIMIT && (
                             <div className="jb-rise mt-3 flex flex-wrap items-center gap-3 px-3.5 py-3 rounded-2xl" style={{ background: '#FCEDE7', color: '#752A18' }}>
-                                <span aria-hidden="true" className="text-[20px]">🔐</span>
+                                <span aria-hidden="true" className="text-[20px]"><Ico e="🔐" /></span>
                                 <span className="flex-1 min-w-[180px]"><b className="block text-[13.5px]">Above {MAX_DISCOUNT_LIMIT}% needs the Director's OK</b><span className="text-[12.5px]">The quote stays locked until it is approved.</span></span>
-                                {approval === 'APPROVED' ? <span className="font-bold text-[13px]">✅ Approved</span>
-                                    : approval === 'SENT' ? <span className="font-bold text-[13px]">⏳ Waiting for the Director</span>
-                                        : <button type="button" onClick={askApproval} disabled={approval === 'SENDING'} className="jb-act jb-act-ink !py-2">{approval === 'SENDING' ? 'Sending…' : 'Ask for approval'}</button>}
+                                {approval === 'APPROVED' ? <span className="font-bold text-[13px]"><Ico e="✅" /> Approved</span>
+                                    : approval === 'SENT' ? <span className="font-bold text-[13px]"><Ico e="⏳" /> Waiting for the Director</span>
+                                        : <button type="button" onClick={askApproval} disabled={approval === 'SENDING'} className="jb-act jb-act-ink !py-2">{ic(approval === 'SENDING' ? 'Sending…' : 'Ask for approval')}</button>}
                             </div>
                         )}
                     </Step>
@@ -387,10 +388,10 @@ const MainCalculator = ({ center, userProfile }) => {
                                     return (
                                         <button key={p} type="button" onClick={() => setPlan(p)} aria-pressed={on} className="text-left rounded-[18px] p-3.5 transition-all"
                                             style={on ? { background: 'var(--panel)', boxShadow: '0 0 0 2px var(--ink), 0 8px 20px rgba(29,42,34,.08)', transform: 'translateY(-2px)' } : { background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
-                                            <b className="block text-[13.5px]">{e} {l}</b>
+                                            <b className="block text-[13.5px]">{ic(e)} {ic(l)}</b>
                                             <b className="block text-[20px] font-extrabold mt-1.5">{inr(result.landingFee)}</b>
-                                            <span className="block text-[12px]" style={{ color: 'var(--muted)' }}>{sub}</span>
-                                            <span className="inline-block mt-2 text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: on ? 'var(--cream2)' : 'var(--t-sage)' }}>{on ? 'Selected' : `Today ${inr(today)}`}</span>
+                                            <span className="block text-[12px]" style={{ color: 'var(--muted)' }}>{ic(sub)}</span>
+                                            <span className="inline-block mt-2 text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: on ? 'var(--cream2)' : 'var(--t-sage)' }}>{ic(on ? 'Selected' : `Today ${inr(today)}`)}</span>
                                         </button>
                                     );
                                 })}
@@ -404,8 +405,8 @@ const MainCalculator = ({ center, userProfile }) => {
                         <div className="p-5 flex items-center gap-4" style={{ background: '#1F2A22', color: '#FFFFFF' }}>
                             <div className="flex-1 min-w-0">
                                 <p className="text-[12px] opacity-80">Quote for</p>
-                                <b className="block text-[19px] truncate">{name.trim() || 'Student name'}</b>
-                                <p className="text-[12.5px] opacity-80 truncate">{courseLine || 'Pick a course'}</p>
+                                <b className="block text-[19px] truncate">{ic(name.trim() || 'Student name')}</b>
+                                <p className="text-[12.5px] opacity-80 truncate">{ic(courseLine || 'Pick a course')}</p>
                                 <b className="block text-[34px] font-extrabold tracking-tight mt-2"><Count value={result?.landingFee || 0} format={inr} /></b>
                             </div>
                             <Dial pct={discPct} size={110} on={discPct > MAX_DISCOUNT_LIMIT ? '#F0B49D' : '#F6E7AE'}>
@@ -415,7 +416,7 @@ const MainCalculator = ({ center, userProfile }) => {
                         {result && (
                             <div className="p-5 flex flex-col gap-2 text-[14px]">
                                 {[['Tuition', inr(result.tuitionFee)], ['Books and tests', inr((Number(data.tech) || 0) + (Number(data.exam) || 0))], ['Registration', inr(data.reg)]].map(([l, v]) => (
-                                    <div key={l} className="flex justify-between pb-2" style={{ borderBottom: '1px dashed var(--line)' }}><span style={{ color: 'var(--muted)' }}>{l}</span><b>{v}</b></div>
+                                    <div key={l} className="flex justify-between pb-2" style={{ borderBottom: '1px dashed var(--line)' }}><span style={{ color: 'var(--muted)' }}>{ic(l)}</span><b>{ic(v)}</b></div>
                                 ))}
                                 {saved > 0 && <div className="flex justify-between pb-2" style={{ borderBottom: '1px dashed var(--line)' }}><span style={{ color: 'var(--muted)' }}>Discount · {reason.toLowerCase()}</span><b style={{ color: 'var(--ok)' }}>−{inr(saved)}</b></div>}
                                 <div className="flex justify-between pt-1"><b>Total to pay</b><b className="text-[19px]">{inr(result.landingFee)}</b></div>
@@ -429,23 +430,23 @@ const MainCalculator = ({ center, userProfile }) => {
                                 {schedule.map((r, i) => (
                                     <div key={i} className="jb-rise flex items-center gap-3" style={{ animationDelay: `${i * 70}ms` }}>
                                         <span className="w-[30px] h-[30px] rounded-full flex items-center justify-center text-[12.5px] font-extrabold shrink-0" style={{ background: i === 0 ? 'var(--ink)' : 'var(--cream2)', color: i === 0 ? 'var(--on-ink)' : 'var(--ink)' }}>{i + 1}</span>
-                                        <span className="flex-1 min-w-0"><b className="block text-[14px]">{typeof r.id === 'number' ? (i === 0 ? 'Registration and first part' : `Part ${r.id}`) : r.id}</b><span className="text-[12px]" style={{ color: 'var(--muted)' }}>{nice(r.dueDate)}</span></span>
+                                        <span className="flex-1 min-w-0"><b className="block text-[14px]">{ic(typeof r.id === 'number' ? (i === 0 ? 'Registration and first part' : `Part ${r.id}`) : r.id)}</b><span className="text-[12px]" style={{ color: 'var(--muted)' }}>{nice(r.dueDate)}</span></span>
                                         <b className="text-[15px]">{inr(r.amount)}</b>
                                     </div>
                                 ))}
                             </div>
-                            {refunds?.length > 0 && <p className="mt-3 text-[12px] px-3 py-2 rounded-xl" style={{ background: 'var(--cream)', color: 'var(--muted)' }}>Refund rule: {refunds[0].period}, {refunds[0].deduction} is kept.</p>}
+                            {refunds?.length > 0 && <p className="mt-3 text-[12px] px-3 py-2 rounded-xl" style={{ background: 'var(--cream)', color: 'var(--muted)' }}>Refund rule: {ic(refunds[0].period)}, {ic(refunds[0].deduction)} is kept.</p>}
                         </Card>
                     )}
 
                     <div className="grid grid-cols-2 gap-2.5">
-                        <button type="button" disabled={!result} onClick={() => setView('parent')} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50">👨‍👩‍👧 Show parent view</button>
+                        <button type="button" disabled={!result} onClick={() => setView('parent')} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50"><Ico e="👨‍👩‍👧" /> Show parent view</button>
                         <button type="button" disabled={!canQuote} onClick={whatsapp} className="jb-act justify-center !py-3 disabled:opacity-50" style={{ background: '#63B868', color: '#FFFFFF' }}>Send on WhatsApp</button>
                         <button type="button" disabled={!canQuote} onClick={pdf} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50">⬇️ Quote PDF</button>
-                        <button type="button" disabled={!canQuote || !leadId || saving} onClick={() => saveQuote()} title={leadId ? '' : 'Pick an enquiry to save the quote to it'} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50">{saving ? 'Saving…' : '💾 Save to enquiry'}</button>
+                        <button type="button" disabled={!canQuote || !leadId || saving} onClick={() => saveQuote()} title={leadId ? '' : 'Pick an enquiry to save the quote to it'} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50">{ic(saving ? 'Saving…' : '💾 Save to enquiry')}</button>
                         <button type="button" disabled={!canQuote} onClick={startAdmission} className="col-span-2 jb-act jb-act-ink justify-center !py-3.5 disabled:opacity-50">Start admission with this quote →</button>
                     </div>
-                    {!canQuote && result && <p className="text-[12.5px] -mt-2" style={{ color: 'var(--muted)' }}>{!leadId ? 'Pick the enquiry first. A quote is saved to an enquiry, and that marks counselling done.' : !name.trim() ? 'Type the student name to send or start the admission.' : needsNote ? 'Write the reason for the discount to unlock the quote.' : needsApproval ? 'Waiting for the Director to approve the discount.' : ''}</p>}
+                    {!canQuote && result && <p className="text-[12.5px] -mt-2" style={{ color: 'var(--muted)' }}>{ic(!leadId ? 'Pick the enquiry first. A quote is saved to an enquiry, and that marks counselling done.' : !name.trim() ? 'Type the student name to send or start the admission.' : needsNote ? 'Write the reason for the discount to unlock the quote.' : needsApproval ? 'Waiting for the Director to approve the discount.' : '')}</p>}
                 </aside>
             </div>
         </div>
@@ -462,19 +463,19 @@ const ParentView = ({ name, courseLine, result, saved, discPct, reason, schedule
         <section className="jb-rise rounded-[28px] overflow-hidden" style={{ background: '#FFFFFF', color: '#1F2A33', boxShadow: 'var(--sh)' }}>
             <header className="flex flex-wrap items-center gap-4 px-5 sm:px-6 py-4" style={{ borderBottom: '1px solid #EEF1F4' }}>
                 <img src={unacademyLogo} alt="Unacademy" className="h-7 w-auto" />
-                <span className="pl-4" style={{ borderLeft: '1px solid #E3E8EC' }}><b className="block text-[15px]">Nashik Centre</b><span className="text-[12px]" style={{ color: '#5B6770' }}>{CENTRE_NAME[center?.id] || center?.name || 'Nashik'} · run by KAP Edutech</span></span>
-                <span className="ml-auto flex gap-2 text-[12.5px] font-bold"><span className="px-3 py-1.5 rounded-full" style={{ background: '#F1F3F5' }}>Quote {quoteNo}</span><span className="px-3 py-1.5 rounded-full" style={{ background: '#E1EFFA', color: '#1467A8' }}>Valid till {valid}</span></span>
+                <span className="pl-4" style={{ borderLeft: '1px solid #E3E8EC' }}><b className="block text-[15px]">Nashik Centre</b><span className="text-[12px]" style={{ color: '#5B6770' }}>{ic(CENTRE_NAME[center?.id] || center?.name || 'Nashik')} · run by KAP Edutech</span></span>
+                <span className="ml-auto flex gap-2 text-[12.5px] font-bold"><span className="px-3 py-1.5 rounded-full" style={{ background: '#F1F3F5' }}>Quote {ic(quoteNo)}</span><span className="px-3 py-1.5 rounded-full" style={{ background: '#E1EFFA', color: '#1467A8' }}>Valid till {ic(valid)}</span></span>
             </header>
             <div className="grid lg:grid-cols-2 gap-5 p-5 sm:p-6">
                 <div className="flex flex-col gap-4 min-w-0">
                     <div className="rounded-[22px] p-5 flex items-center gap-4" style={{ background: '#EEF6EE' }}>
                         <div className="flex-1 min-w-0">
                             <p className="text-[12.5px]" style={{ color: '#5B6770' }}>Fee plan for</p>
-                            <b className="block text-[22px] truncate">{name}</b>
-                            <p className="text-[13px]" style={{ color: '#5B6770' }}>{courseLine}</p>
+                            <b className="block text-[22px] truncate">{ic(name)}</b>
+                            <p className="text-[13px]" style={{ color: '#5B6770' }}>{ic(courseLine)}</p>
                             <b className="block text-[38px] font-extrabold tracking-tight mt-1"><Count value={result.landingFee} format={inr} /></b>
                             {saved > 0 && <p className="text-[13px]"><s style={{ color: '#8A949B' }}>{inr(result.originalTotal)}</s> · you save <b style={{ color: '#3E8E44' }}>{inr(saved)}</b></p>}
-                            {saved > 0 && <span className="inline-block mt-2 text-[12.5px] font-bold px-3 py-1 rounded-full" style={{ background: '#FFFFFF', color: '#3E8E44', boxShadow: '0 0 0 1px #CFE3CF' }}>🎓 {Math.round(discPct)}% {reason.toLowerCase()} scholarship</span>}
+                            {saved > 0 && <span className="inline-block mt-2 text-[12.5px] font-bold px-3 py-1 rounded-full" style={{ background: '#FFFFFF', color: '#3E8E44', boxShadow: '0 0 0 1px #CFE3CF' }}><Ico e="🎓" /> {Math.round(discPct)}% {reason.toLowerCase()} scholarship</span>}
                         </div>
                         {saved > 0 && <Dial pct={discPct} size={130} on="#63B868" off="#DCEBDD"><b className="block text-[26px]">{Math.round(discPct)}%</b><span className="text-[12px]" style={{ color: '#5B6770' }}>saved</span></Dial>}
                     </div>
@@ -482,21 +483,21 @@ const ParentView = ({ name, courseLine, result, saved, discPct, reason, schedule
                         <b className="block text-[15px] mb-3">Where the fee goes</b>
                         {split.map(([e, l, v, c]) => (
                             <div key={l} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto] items-center gap-3 py-1.5 text-[13.5px]">
-                                <span className="truncate">{e} {l}</span>
+                                <span className="truncate">{ic(e)} {ic(l)}</span>
                                 <span className="h-[8px] rounded-full overflow-hidden" style={{ background: '#EEF1F4' }}><span className="block h-full rounded-full jb-growx" style={{ width: `${Math.abs(v) / max * 100}%`, background: c, transformOrigin: 'left' }} /></span>
                                 <b className="text-right" style={{ color: v < 0 ? '#3E8E44' : undefined }}>{v < 0 ? '−' : ''}{inr(Math.abs(v))}</b>
                             </div>
                         ))}
                     </div>
                     <div className="rounded-[22px] p-5" style={{ boxShadow: '0 0 0 1px #EEF1F4' }}>
-                        <div className="flex justify-between items-center mb-3"><b className="text-[15px]">When to pay</b><span className="text-[12px]" style={{ color: '#5B6770' }}>🔔 Reminder 2 weeks before each date</span></div>
+                        <div className="flex justify-between items-center mb-3"><b className="text-[15px]">When to pay</b><span className="text-[12px]" style={{ color: '#5B6770' }}><Ico e="🔔" /> Reminder 2 weeks before each date</span></div>
                         <div className="flex flex-col gap-2">
                             {schedule.map((r, i) => (
                                 <div key={i} className="flex items-center gap-3">
-                                    <span className="w-14 text-[12.5px] font-bold shrink-0">{i === 0 ? 'Today' : nice(r.dueDate).replace(/ \d{4}$/, '')}</span>
+                                    <span className="w-14 text-[12.5px] font-bold shrink-0">{ic(i === 0 ? 'Today' : nice(r.dueDate).replace(/ \d{4}$/, ''))}</span>
                                     <span className="w-3.5 h-3.5 rounded-full shrink-0" style={i === 0 ? { background: '#1482D0', boxShadow: '0 0 0 4px #D3E7F7' } : { background: '#FFFFFF', boxShadow: '0 0 0 2px #CFE0EE' }} />
                                     <span className="flex-1 flex items-center gap-2 px-3.5 py-2.5 rounded-2xl min-w-0" style={{ background: i === 0 ? '#E7F2FB' : '#F5F8FB' }}>
-                                        <span className="flex-1 min-w-0"><b className="block text-[13.5px] truncate">{typeof r.id === 'number' ? (i === 0 ? 'Registration and first part' : `Part ${r.id}`) : r.id}</b><span className="text-[12px]" style={{ color: '#5B6770' }}>{i === 0 ? 'Pay at the centre or by UPI' : 'We remind you before the date'}</span></span>
+                                        <span className="flex-1 min-w-0"><b className="block text-[13.5px] truncate">{ic(typeof r.id === 'number' ? (i === 0 ? 'Registration and first part' : `Part ${r.id}`) : r.id)}</b><span className="text-[12px]" style={{ color: '#5B6770' }}>{ic(i === 0 ? 'Pay at the centre or by UPI' : 'We remind you before the date')}</span></span>
                                         <b className="text-[15px]">{inr(r.amount)}</b>
                                     </span>
                                 </div>
@@ -508,26 +509,26 @@ const ParentView = ({ name, courseLine, result, saved, discPct, reason, schedule
                     <div className="rounded-[22px] p-5 sm:p-6 flex flex-col sm:flex-row gap-5 items-center" style={{ background: '#12263A', color: '#FFFFFF' }}>
                         <div className="w-[190px] shrink-0 rounded-[26px] p-2" style={{ background: '#0B1A28', boxShadow: '0 0 0 2px #2A3E52' }}>
                             <div className="rounded-[20px] p-3 text-[10px]" style={{ background: '#F5F8FB', color: '#1F2A33' }}>
-                                <div className="flex justify-between mb-2"><b>KAP Connect</b><span className="px-1.5 rounded-full" style={{ background: '#E3F1E4', color: '#3E8E44' }}>{first}</span></div>
+                                <div className="flex justify-between mb-2"><b>KAP Connect</b><span className="px-1.5 rounded-full" style={{ background: '#E3F1E4', color: '#3E8E44' }}>{ic(first)}</span></div>
                                 {[['📝', 'Test marks and rank'], ['📅', 'Attendance'], ['✅', 'Homework'], ['💳', `Next fee · ${schedule[1] ? inr(schedule[1].amount) : 'paid'}`]].map(([e, t]) => (
-                                    <div key={t} className="rounded-xl px-2.5 py-2 mb-1.5" style={{ background: '#FFFFFF' }}>{e} {t}</div>
+                                    <div key={t} className="rounded-xl px-2.5 py-2 mb-1.5" style={{ background: '#FFFFFF' }}>{ic(e)} {ic(t)}</div>
                                 ))}
                                 <p className="text-center mt-1" style={{ color: '#8A949B' }}>Sample screen</p>
                             </div>
                         </div>
                         <div>
                             <p className="text-[12px] font-bold tracking-wider" style={{ color: '#7FD08A' }}>FREE FOR PARENTS</p>
-                            <b className="block text-[22px] leading-tight mt-1">Know how {first} is doing, every day.</b>
-                            <ul className="mt-3 flex flex-col gap-1.5 text-[13.5px]">{APP_POINTS.map(([e, t]) => <li key={t}>{e} {t}</li>)}</ul>
+                            <b className="block text-[22px] leading-tight mt-1">Know how {ic(first)} is doing, every day.</b>
+                            <ul className="mt-3 flex flex-col gap-1.5 text-[13.5px]">{APP_POINTS.map(([e, t]) => <li key={t}>{ic(e)} {ic(t)}</li>)}</ul>
                         </div>
                     </div>
                     <div className="rounded-[22px] p-5" style={{ boxShadow: '0 0 0 1px #EEF1F4' }}>
-                        <b className="block text-[15px] mb-3">What {first} gets</b>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">{GETS.map(([e, t]) => <div key={t} className="rounded-2xl p-3 text-[13px]" style={{ background: '#F5F8FB' }}><span className="block text-[20px]">{e}</span>{t}</div>)}</div>
+                        <b className="block text-[15px] mb-3">What {ic(first)} gets</b>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">{GETS.map(([e, t]) => <div key={t} className="rounded-2xl p-3 text-[13px]" style={{ background: '#F5F8FB' }}><span className="block text-[20px]">{ic(e)}</span>{ic(t)}</div>)}</div>
                     </div>
                     <div className="rounded-[22px] p-4 flex flex-wrap items-center gap-3" style={{ boxShadow: '0 0 0 1px #EEF1F4' }}>
                         <Avatar name={userProfile?.name || 'KAP'} />
-                        <span className="flex-1 min-w-[140px]"><b className="block text-[14px]">{userProfile?.name || 'Your counsellor'} · your counsellor</b><span className="text-[12px]" style={{ color: '#5B6770' }}>{userProfile?.phone ? `+91 ${userProfile.phone} · call or WhatsApp` : 'Call or WhatsApp the centre'}</span></span>
+                        <span className="flex-1 min-w-[140px]"><b className="block text-[14px]">{ic(userProfile?.name || 'Your counsellor')} · your counsellor</b><span className="text-[12px]" style={{ color: '#5B6770' }}>{ic(userProfile?.phone ? `+91 ${userProfile.phone} · call or WhatsApp` : 'Call or WhatsApp the centre')}</span></span>
                         <button type="button" onClick={whatsapp} className="jb-act !py-2.5" style={{ background: '#63B868', color: '#FFFFFF' }}>Send on WhatsApp</button>
                         <button type="button" onClick={pdf} className="jb-act !py-2.5" style={{ background: '#FFFFFF', boxShadow: '0 0 0 1px #E3E8EC', color: '#1F2A33' }}>PDF</button>
                     </div>

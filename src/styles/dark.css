@@ -1,0 +1,145 @@
+/* ------------------------------------------------------------------
+   Dark theme "Midnight" (Aditya, 5 Dec 2026: the old dark mode felt flat;
+   he wants it classy). Deep blue-black instead of green-black, surfaces that
+   lift with a faint top light and a hairline edge, soft colour glows behind
+   the page, pastel tiles become quiet tinted glass with bright numbers, and
+   one green-to-teal hero card. Same layout, same meanings for colours:
+   mint = money in / done, coral = due, gold = pending, periwinkle = people.
+   The Tailwind palette is remapped too, so older screens follow.
+   ------------------------------------------------------------------ */
+.kap[data-theme="dark"] {
+  color-scheme: dark;
+  --cream: #0B0E14; --cream2: #171C27; --paper: #121722; --panel: #121722; --sage: #0F131B; --sage2: #2A3446;
+  --ink: #ECEFF5; --ink2: #DCE0E9; --ink3: #C3C9D6; --ink4: #9AA3B5; --muted: #98A1B3; --line: #222939;
+  --frame: #232A3A; --frame2: #2B3345; --edge: #364055;
+  --t-sage: rgba(126, 214, 167, .11); --t-coral: rgba(255, 150, 130, .11); --t-butter: rgba(243, 207, 122, .10);
+  --t-blue: rgba(150, 175, 255, .11); --t-lilac: rgba(196, 170, 255, .11);
+  --ok: #7ED6A7; --late: #FF9A87; --coral: #FFAE8F; --warn: #F3CF7A; --on-ink: #0B0E14; --track: #1F2635;
+  --okbg: rgba(126, 214, 167, .13); --latebg: rgba(255, 154, 135, .13); --nextbg: rgba(243, 207, 122, .12);
+  --coral-ink: #FFC2AE; --butter-ink: #F3D58E; --sub: #B5BDCC; --glass: rgba(255, 255, 255, .05);
+  --sk1: #141925; --sk2: #1C2230; --pf1: #161D2C; --pf2: #1B2436; --pf-ink: #A9BCE0;
+  --wa: #6EE3A0; --wa-bg: rgba(110, 227, 160, .13); --brand: #7ED6A7; --brandsoft: rgba(126, 214, 167, .16);
+  --pine: linear-gradient(140deg, #1E5A45 0%, #133B33 55%, #10283A 100%);
+  --lift: inset 0 1px 0 rgba(255, 255, 255, .05), inset 0 0 0 1px rgba(255, 255, 255, .055);
+  --card-sh: var(--lift), 0 18px 40px -18px rgba(0, 0, 0, .7); --sh: var(--card-sh);
+  --sh-lg: 0 40px 90px rgba(0, 0, 0, .6);
+
+  --color-white: #121722;
+  --color-slate-50: #151A25; --color-slate-100: #1A2030; --color-slate-200: #252C3C; --color-slate-300: #333C50;
+  --color-slate-400: #6C768B; --color-slate-500: #98A1B3; --color-slate-600: #B4BCCB; --color-slate-700: #CBD1DC;
+  --color-slate-800: #DDE1E9; --color-slate-900: #ECEFF5; --color-slate-950: #F6F7FA;
+  --color-gray-50: #151A25; --color-gray-100: #1A2030; --color-gray-200: #252C3C; --color-gray-300: #333C50;
+  --color-gray-400: #6C768B; --color-gray-500: #98A1B3; --color-gray-600: #B4BCCB; --color-gray-700: #CBD1DC;
+  --color-gray-800: #DDE1E9; --color-gray-900: #ECEFF5;
+  --color-blue-50: #131C2C; --color-blue-100: #172536; --color-blue-200: #22344A; --color-blue-600: #7ED6A7; --color-blue-700: #9FE2BE; --color-blue-800: #C2EED6;
+  --color-indigo-50: #131C2C; --color-indigo-100: #172536; --color-indigo-600: #7ED6A7; --color-indigo-700: #9FE2BE;
+  --color-emerald-50: #11231C; --color-emerald-100: #153026; --color-emerald-200: #1F4535; --color-emerald-600: #7ED6A7; --color-emerald-700: #9FE2BE; --color-emerald-800: #C2EED6;
+  --color-green-50: #11231C; --color-green-100: #153026; --color-green-600: #7ED6A7; --color-green-700: #9FE2BE; --color-green-800: #C2EED6;
+  --color-rose-50: #2A171B; --color-rose-100: #351C21; --color-rose-600: #FF9A87; --color-rose-700: #FFC2AE;
+  --color-red-50: #2A171B; --color-red-100: #351C21; --color-red-600: #FF9A87; --color-red-700: #FFC2AE; --color-red-800: #FFC2AE;
+  --color-amber-50: #231F16; --color-amber-100: #2C261A; --color-amber-600: #F3CF7A; --color-amber-700: #F3D58E;
+  --color-orange-50: #2A1A18; --color-orange-100: #33201C; --color-orange-600: #FFAE8F; --color-orange-700: #FFC2AE;
+  --color-violet-50: #171B30; --color-violet-100: #1E2340; --color-violet-600: #A9B9FF; --color-violet-700: #C6D1FF;
+  --color-purple-50: #171B30; --color-purple-100: #1E2340; --color-purple-600: #A9B9FF; --color-purple-700: #C6D1FF;
+  --color-teal-50: #12202A; --color-teal-100: #162A36; --color-teal-600: #8FD3E8; --color-teal-700: #B5E3F1;
+
+  background:
+    radial-gradient(900px 520px at 85% -10%, rgba(110, 140, 255, .10), transparent 60%),
+    radial-gradient(700px 480px at 10% 110%, rgba(126, 214, 167, .07), transparent 60%),
+    var(--cream);
+  background-attachment: fixed;
+}
+
+/* Surfaces lift with a top light and a hairline edge instead of a shadow. */
+.kap[data-theme="dark"] :is(.jb-card, .kap-glass, .jb-grid4 > *) {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .025), rgba(255, 255, 255, 0) 40%);
+  box-shadow: var(--card-sh);
+}
+.kap[data-theme="dark"] .jb-lift:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09), 0 24px 50px -20px rgba(0, 0, 0, .8); }
+
+/* Sidebar: a dark glass rail with a hairline edge. */
+.kap[data-theme="dark"] .kap-bar { background: rgba(16, 20, 29, .82); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06), 0 30px 60px -30px rgba(0, 0, 0, .8);
+  backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); }
+.kap[data-theme="dark"] .j-navpill { background: linear-gradient(180deg, #232B3C, #1B2230); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 8px 20px rgba(0, 0, 0, .35); }
+.kap[data-theme="dark"] nav a[aria-current="page"] { color: #fff; }
+.kap[data-theme="dark"] nav a[aria-current="page"] .kap-ico, .kap[data-theme="dark"] nav a[aria-current="page"] svg { color: var(--ok); }
+
+/* Top bar: frosted. */
+.kap[data-theme="dark"] .g4-head { background: rgba(11, 14, 20, .72); backdrop-filter: blur(16px) saturate(1.3); -webkit-backdrop-filter: blur(16px) saturate(1.3); }
+.kap[data-theme="dark"] :is(.g4-btn, .g4-btn:hover) { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.kap[data-theme="dark"] .g4-btn:hover { box-shadow: inset 0 0 0 1px var(--edge); }
+.kap[data-theme="dark"] .g4-tile-on { color: var(--on-ink); }
+.kap[data-theme="dark"] .j-tile-slate { background: var(--panel); }
+.kap[data-theme="dark"] .j-tile-violet { background: var(--t-lilac); }
+.kap[data-theme="dark"] .j-ico { background: rgba(255, 255, 255, .07); }
+.kap[data-theme="dark"] .j-sk { background: linear-gradient(90deg, var(--sk1) 0%, var(--sk2) 40%, var(--sk1) 80%); background-size: 200% 100%; }
+.kap[data-theme="dark"] img[alt="KAP Edutech"] { filter: brightness(0) invert(.92); }
+
+/* Primary pills: light on dark, like the light theme's dark pills inverted. */
+.kap[data-theme="dark"] .jb-act-ink,
+.kap[data-theme="dark"] :is(button, a, label):is([class~="bg-blue-600"], [class~="bg-indigo-600"], [class~="bg-slate-900"], [class~="bg-slate-800"]) {
+  background: #ECEFF5; color: #0B0E14; }
+.kap[data-theme="dark"] :is(button, a, label):is([class~="bg-blue-600"], [class~="bg-indigo-600"], [class~="bg-slate-900"], [class~="bg-slate-800"]):not(:disabled):hover { background: #FFFFFF; box-shadow: 0 8px 24px rgba(236, 239, 245, .12); }
+.kap[data-theme="dark"] :is(.bg-slate-900, .bg-slate-800, .bg-blue-600, .bg-indigo-600, .bg-emerald-600),
+.kap[data-theme="dark"] :is(.bg-slate-900, .bg-slate-800, .bg-blue-600, .bg-indigo-600, .bg-emerald-600) .text-white { color: var(--on-ink) !important; }
+.kap[data-theme="dark"] .jb-act-line { background: rgba(255, 255, 255, .02); box-shadow: inset 0 0 0 1px var(--line); }
+.kap[data-theme="dark"] .jb-act-soft { background: rgba(255, 255, 255, .06); }
+.kap[data-theme="dark"] .jb-seg { background: rgba(255, 255, 255, .03); box-shadow: inset 0 0 0 1px var(--line); }
+.kap[data-theme="dark"] .jb-tag-soft { background: rgba(255, 255, 255, .06); }
+
+/* The one hero card (pine in light): emerald to deep teal with a soft sheen. */
+.kap[data-theme="dark"] [style*="background: var(--pine)"] {
+  background: var(--pine) !important; color: #EFFAF4;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), inset 0 0 0 1px rgba(126, 214, 167, .16), 0 24px 60px -24px rgba(16, 70, 52, .8) !important; }
+
+/* Fields. */
+.kap[data-theme="dark"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea),
+.kap[data-theme="dark"] .jb-input { background-color: rgba(255, 255, 255, .03); border-color: var(--line); color: var(--ink); }
+.kap[data-theme="dark"] :is(input, select, textarea):focus, .kap[data-theme="dark"] .jb-input:focus { border-color: rgba(126, 214, 167, .55); box-shadow: 0 0 0 4px rgba(126, 214, 167, .12); background-color: rgba(255, 255, 255, .05); }
+.kap[data-theme="dark"] :is(a, button, input, select, textarea, [tabindex]):focus-visible { outline-color: var(--ok); }
+.kap[data-theme="dark"] ::selection { background: rgba(126, 214, 167, .28); }
+
+/* Toast and phone tab bar. */
+.kap[data-theme="dark"] .jb-toast { background: #ECEFF5; color: #0B0E14; box-shadow: 0 18px 40px rgba(0, 0, 0, .5); }
+.kap[data-theme="dark"] .jb-tabbar { background: rgba(18, 23, 34, .86); backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 -10px 30px rgba(0, 0, 0, .45); }
+.kap[data-theme="dark"] .jb-tabbar a[aria-current="page"] { color: var(--ok); }
+.kap[data-theme="dark"] .jb-tabbar .jb-mark { background: rgba(126, 214, 167, .12); }
+
+/* Phone header in dark: deep emerald night with a soft glow, glass chips. */
+@media (max-width: 1023px) {
+  .kap[data-theme="dark"] .app-hero {
+    background: radial-gradient(420px 220px at 90% -20%, rgba(126, 214, 167, .28), transparent 70%), linear-gradient(160deg, #143A2E 0%, #0F2426 60%, #0D1520 100%);
+    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .06), 0 18px 40px -16px rgba(0, 0, 0, .75); }
+  .kap[data-theme="dark"] .app-hero .app-search label { background: rgba(255, 255, 255, .07) !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10) !important; }
+  .kap[data-theme="dark"] .app-hero .app-search input { background: transparent !important; color: var(--ink) !important; }
+  .kap[data-theme="dark"] .app-hero-avatar { background: rgba(255, 255, 255, .92); color: #133B33; }
+  .kap[data-theme="dark"] .app-cat-ring { background: var(--panel); box-shadow: var(--card-sh); }
+  .kap[data-theme="dark"] .app-cat[aria-current="page"] .app-cat-ring { background: rgba(126, 214, 167, .12); box-shadow: 0 0 0 2px var(--ok), var(--card-sh); }
+  .kap[data-theme="dark"] .jb-grid4 > * > div:first-child > span[aria-hidden="true"] { background: rgba(255, 255, 255, .07); }
+}
+
+/* Switching theme: the new theme grows as a circle from the switch
+   (View Transitions; browsers without it simply swap). */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: kapThemeReveal 620ms cubic-bezier(.65, 0, .35, 1) both; }
+@keyframes kapThemeReveal { from { clip-path: circle(0 at var(--vt-x, 90%) var(--vt-y, 4%)); } to { clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 90%) var(--vt-y, 4%)); } }
+@media (prefers-reduced-motion: reduce) { ::view-transition-new(root) { animation: none; } }
+
+/* KPI tiles: a neutral glass surface with the tile's colour as a soft glow in
+   one corner and on its icon, so nothing reads as a brown block. */
+.kap[data-theme="dark"] { --g-sage: 126, 214, 167; --g-coral: 255, 138, 150; --g-butter: 245, 210, 100; --g-blue: 140, 165, 255; --g-lilac: 190, 160, 255; }
+.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile)[style*="--t-sage"], .kap[data-theme="dark"] .j-tile-emerald { --g: var(--g-sage); }
+.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile)[style*="--t-coral"], .kap[data-theme="dark"] .j-tile-rose { --g: var(--g-coral); }
+.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile)[style*="--t-butter"], .kap[data-theme="dark"] .j-tile-amber { --g: var(--g-butter); }
+.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile)[style*="--t-blue"], .kap[data-theme="dark"] .j-tile-blue { --g: var(--g-blue); }
+.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile)[style*="--t-lilac"], .kap[data-theme="dark"] .j-tile-violet { --g: var(--g-lilac); }
+.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile)[style*="--t-"]:not([style*="--pine"]),
+.kap[data-theme="dark"] :is(.j-tile-emerald, .j-tile-rose, .j-tile-amber, .j-tile-blue, .j-tile-violet) {
+  background: radial-gradient(130% 90% at 0% 0%, rgba(var(--g), .16), rgba(var(--g), 0) 58%), linear-gradient(180deg, rgba(255,255,255,.025), rgba(255,255,255,0) 40%), var(--panel) !important;
+  box-shadow: inset 0 0 0 1px rgba(var(--g), .14), inset 0 1px 0 rgba(255,255,255,.05), 0 18px 40px -18px rgba(0,0,0,.7);
+}
+.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile)[style*="--t-"] :is(.kap-ico, svg),
+.kap[data-theme="dark"] :is(.j-tile-emerald, .j-tile-rose, .j-tile-amber, .j-tile-blue, .j-tile-violet) :is(.kap-ico, svg) { color: rgb(var(--g)); }
+/* Chips keep a tint but lean cooler so they never turn brown. */
+.kap[data-theme="dark"] { --t-butter: rgba(245, 210, 100, .085); --t-coral: rgba(255, 138, 150, .10); }

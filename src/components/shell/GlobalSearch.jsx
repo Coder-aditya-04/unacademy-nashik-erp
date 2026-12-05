@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { collection, getDocs, limit, query, where, orderBy, startAt, endAt } from 'firebase/firestore';
 import { db } from '../../firebase';
+import { Ico, ic } from '../Ico';
 
 const SEES_ALL = ['DIRECTOR', 'MANAGER', 'ACCOUNTANT'];
 const titleCase = (s) => s.trim().toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
@@ -63,7 +64,7 @@ const GlobalSearch = ({ role, centerId, className = '' }) => {
         <div className={`relative ${className}`}>
             <label className="flex items-center gap-2 rounded-full pl-4 pr-2 h-[42px] w-full xl:w-[280px]" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>
                 <span className="sr-only">Search students, roll numbers or phones</span>
-                <span aria-hidden="true">🔎</span>
+                <span aria-hidden="true"><Ico e="🔎" /></span>
                 <input ref={input} value={q} onChange={e => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
                     onKeyDown={e => { if (e.key === 'Enter' && res?.[0]) go(res[0]); if (e.key === 'Escape') { setOpen(false); input.current?.blur(); } }}
                     placeholder="Search students, rolls, phones" className="flex-1 min-w-0 bg-transparent border-0 outline-none focus:outline-none focus:ring-0 text-[13.5px]" style={{ color: "var(--ink)", boxShadow: "none", border: 0 }} />
@@ -76,10 +77,10 @@ const GlobalSearch = ({ role, centerId, className = '' }) => {
                     {res?.map(r => (
                         <button key={r.kind + r.id} type="button" role="option" aria-selected="false" onMouseDown={e => e.preventDefault()} onClick={() => go(r)}
                             className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left hover:bg-[var(--cream)]">
-                            <span aria-hidden="true" className="w-8 h-8 rounded-full flex items-center justify-center text-[14px]" style={{ background: r.kind === 'student' ? 'var(--t-lilac)' : 'var(--t-blue)' }}>{r.kind === 'student' ? '🎓' : '📥'}</span>
+                            <span aria-hidden="true" className="w-8 h-8 rounded-full flex items-center justify-center text-[14px]" style={{ background: r.kind === 'student' ? 'var(--t-lilac)' : 'var(--t-blue)' }}>{ic(r.kind === 'student' ? '🎓' : '📥')}</span>
                             <span className="min-w-0 flex-1">
-                                <b className="block text-[13.5px] truncate">{r.studentName || 'No name'}</b>
-                                <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{r.kind === 'student' ? ['Student', r.rollNumber, String(r.program || '').replace(/_/g, ' ')].filter(Boolean).join(' · ') : ['Enquiry', r.phone, r.status].filter(Boolean).join(' · ')}</span>
+                                <b className="block text-[13.5px] truncate">{ic(r.studentName || 'No name')}</b>
+                                <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{ic(r.kind === 'student' ? ['Student', r.rollNumber, String(r.program || '').replace(/_/g, ' ')].filter(Boolean).join(' · ') : ['Enquiry', r.phone, r.status].filter(Boolean).join(' · '))}</span>
                             </span>
                         </button>
                     ))}

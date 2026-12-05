@@ -11,6 +11,7 @@ import { lakh, DAY, dayStart } from '../../components/j/util';
 import { normaliseRole, ROLE_LABEL } from '../../utils/navItems';
 import { isLive, collectedIn, rangeFor, createdMs, inRange, overdueList, inCentre } from '../j/data';
 import { toMs } from '../../components/j/util';
+import { Ico, ic } from '../../components/Ico';
 
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const toMin = (t) => { if (!t) return null; const [h, m] = String(t).split(':').map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : null; };
@@ -154,7 +155,7 @@ const MyDayPage = ({ userProfile }) => {
             <div className="flex flex-col 2xl:flex-row 2xl:items-end justify-between gap-4 jb-rise">
                 <div>
                     <h2 className="jb-h text-[32px] sm:text-[40px] leading-tight">My day</h2>
-                    <p className="jb-sub text-[14px] mt-1">{userProfile?.name} · {ROLE_LABEL[role] || role}</p>
+                    <p className="jb-sub text-[14px] mt-1">{ic(userProfile?.name)} · {ic(ROLE_LABEL[role] || role)}</p>
                 </div>
                 <div className="flex gap-1.5 overflow-x-auto jb-scroll pb-1" role="tablist" aria-label="Day">
                     {DAYS.map(d => {
@@ -163,7 +164,7 @@ const MyDayPage = ({ userProfile }) => {
                             <button key={d} type="button" role="tab" aria-selected={on} onClick={() => setDay(d)}
                                 className="rounded-[18px] px-3.5 py-2 min-w-[62px] text-center transition-colors duration-300"
                                 style={{ background: on ? 'var(--ink)' : 'var(--panel)', color: on ? 'var(--on-ink)' : 'var(--ink)', boxShadow: on ? 'none' : d === todayMs ? 'inset 0 0 0 2px var(--ink)' : '0 0 0 1px var(--line)' }}>
-                                <span className="block text-[11.5px] font-bold opacity-75">{d === todayMs ? 'Today' : dt.toLocaleDateString('en-IN', { weekday: 'short' })}</span>
+                                <span className="block text-[11.5px] font-bold opacity-75">{ic(d === todayMs ? 'Today' : dt.toLocaleDateString('en-IN', { weekday: 'short' }))}</span>
                                 <span className="block text-[17px] font-extrabold">{dt.getDate()}</span>
                             </button>
                         );
@@ -188,7 +189,7 @@ const MyDayPage = ({ userProfile }) => {
                         <p className="text-[12px] mb-4 px-1" style={{ color: 'var(--muted)' }}>Type what you need to do, pick a time if you want one, then press Add. Tick the circle when it's done.</p>
                         </>
                     )}
-                    {sorted.length === 0 && <Empty emoji="📝">{past ? 'Nothing was planned for this day.' : 'Nothing planned yet. Type a task above or tap a quick add.'}</Empty>}
+                    {sorted.length === 0 && <Empty emoji="📝">{ic(past ? 'Nothing was planned for this day.' : 'Nothing planned yet. Type a task above or tap a quick add.')}</Empty>}
                     <ol className="relative flex flex-col gap-2">
                         {sorted.map((i, k) => {
                             const s = toMin(i.time);
@@ -198,13 +199,13 @@ const MyDayPage = ({ userProfile }) => {
                                 <React.Fragment key={i.id}>
                                     <li className={`jb-row flex items-center gap-3 p-2.5 rounded-2xl ${fresh === i.id ? 'jb-pop' : 'jb-rise'}`}
                                         style={{ background: i.done ? 'var(--cream)' : 'transparent', animationDelay: `${Math.min(k, 8) * 35}ms` }}>
-                                        <span className="w-[68px] text-[12.5px] font-bold shrink-0" style={{ color: 'var(--muted)' }}>{s != null ? hm(s) : 'Any time'}</span>
-                                        <span aria-hidden="true" className="w-10 h-10 rounded-xl flex items-center justify-center text-[18px] shrink-0" style={{ background: TYPE_BG[i.type] || 'var(--cream2)' }}>{i.emoji}</span>
+                                        <span className="w-[68px] text-[12.5px] font-bold shrink-0" style={{ color: 'var(--muted)' }}>{ic(s != null ? hm(s) : 'Any time')}</span>
+                                        <span aria-hidden="true" className="w-10 h-10 rounded-xl flex items-center justify-center text-[18px] shrink-0" style={{ background: TYPE_BG[i.type] || 'var(--cream2)' }}>{ic(i.emoji)}</span>
                                         <div className="flex-1 min-w-0">
-                                            <p className={`text-[14px] font-bold ${i.done ? 'line-through' : ''}`} style={{ color: i.done ? 'var(--muted)' : 'var(--ink)' }}>{i.title}</p>
+                                            <p className={`text-[14px] font-bold ${i.done ? 'line-through' : ''}`} style={{ color: i.done ? 'var(--muted)' : 'var(--ink)' }}>{ic(i.title)}</p>
                                             <p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>
                                                 {[i.sub, `${i.mins} min`].filter(Boolean).join(' · ')}
-                                                {i.by && <span className="jb-tag jb-tag-next ml-1.5 !py-0">{i.by}</span>}
+                                                {i.by && <span className="jb-tag jb-tag-next ml-1.5 !py-0">{ic(i.by)}</span>}
                                                 {i.from && <span className="jb-tag jb-tag-soft ml-1.5 !py-0">from yesterday</span>}
                                                 {late && <span className="jb-tag jb-tag-late ml-1.5 !py-0">running late</span>}
                                             </p>
@@ -214,10 +215,10 @@ const MyDayPage = ({ userProfile }) => {
                                             aria-pressed={i.done} aria-label={i.done ? `Mark ${i.title} not done` : `Mark ${i.title} done`}
                                             className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-[14px] font-extrabold transition-colors"
                                             style={{ background: i.done ? 'var(--ok)' : 'var(--panel)', color: 'var(--on-ink)', boxShadow: i.done ? 'none' : 'inset 0 0 0 2px var(--track)' }}>
-                                            {i.done && <span className="jb-pop">✓</span>}
+                                            {i.done && <span className="jb-pop"><Ico e="✓" /></span>}
                                         </button>
                                         {!past && (
-                                            <button type="button" onClick={() => save(items.filter(x => x.id !== i.id))} aria-label={`Delete ${i.title}`} className="text-[13px] px-1 opacity-50 hover:opacity-100">✕</button>
+                                            <button type="button" onClick={() => save(items.filter(x => x.id !== i.id))} aria-label={`Delete ${i.title}`} className="text-[13px] px-1 opacity-50 hover:opacity-100"><Ico e="✕" /></button>
                                         )}
                                     </li>
                                     {showNow && <li aria-hidden="true" className="flex items-center gap-2 text-[11.5px] font-bold" style={{ color: 'var(--late)' }}><span className="w-2 h-2 rounded-full jb-pulse" style={{ background: 'var(--late)' }} />Now<span className="flex-1 h-[2px] rounded" style={{ background: 'var(--late)', opacity: .5 }} /></li>}
@@ -233,7 +234,7 @@ const MyDayPage = ({ userProfile }) => {
                             <div className="relative"><Ring pct={pct} /><div className="absolute inset-0 flex flex-col items-center justify-center"><b className="text-[26px]">{Math.round(pct * 100)}%</b><span className="text-[11.5px]" style={{ color: 'var(--muted)' }}>done</span></div></div>
                             <div className="flex flex-col gap-2 flex-1 min-w-0">
                                 {targets.map(([l, val]) => (
-                                    <div key={l}><p className="text-[12px]" style={{ color: 'var(--muted)' }}>{l}</p><b className="text-[17px]">{val}</b></div>
+                                    <div key={l}><p className="text-[12px]" style={{ color: 'var(--muted)' }}>{ic(l)}</p><b className="text-[17px]">{ic(val)}</b></div>
                                 ))}
                             </div>
                         </div>
@@ -245,9 +246,9 @@ const MyDayPage = ({ userProfile }) => {
                                 {(QUICK[role] || QUICK.COUNSELLOR).map(([e, l, title, type, mins]) => (
                                     <button key={l} type="button" onClick={() => add({ title, emoji: e, type, mins })}
                                         className="jb-lift text-left rounded-2xl p-3" style={{ background: TYPE_BG[type] }}>
-                                        <span aria-hidden="true" className="text-[18px]">{e}</span>
-                                        <p className="text-[13.5px] font-bold mt-1">{l}</p>
-                                        <p className="text-[11.5px]" style={{ color: 'var(--sub)' }}>{mins} min</p>
+                                        <span aria-hidden="true" className="text-[18px]">{ic(e)}</span>
+                                        <p className="text-[13.5px] font-bold mt-1">{ic(l)}</p>
+                                        <p className="text-[11.5px]" style={{ color: 'var(--sub)' }}>{ic(mins)} min</p>
                                     </button>
                                 ))}
                             </div>
@@ -259,8 +260,8 @@ const MyDayPage = ({ userProfile }) => {
                             <ul className="flex flex-col gap-2">
                                 {leftover.map(i => (
                                     <li key={i.id} className="flex items-center gap-2.5">
-                                        <span aria-hidden="true">{i.emoji}</span>
-                                        <span className="flex-1 min-w-0 text-[13.5px] font-semibold truncate">{i.title}</span>
+                                        <span aria-hidden="true">{ic(i.emoji)}</span>
+                                        <span className="flex-1 min-w-0 text-[13.5px] font-semibold truncate">{ic(i.title)}</span>
                                         <button type="button" className="jb-act jb-act-soft !py-1.5" onClick={() => add({ ...i, time: null, done: false, from: i.id })}>Move to today</button>
                                     </li>
                                 ))}
@@ -279,7 +280,7 @@ const MyDayPage = ({ userProfile }) => {
                                 BDE: [['/staff/leads', 'My leads']],
                                 FRONT_DESK: [['/staff/front-desk', 'Front desk']],
                             }[role] || []).map(([to, l]) => (
-                                <Link key={to} to={to} className="jb-lift flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-[13.5px] font-semibold" style={{ background: 'var(--cream)' }}>{l}<span aria-hidden="true">›</span></Link>
+                                <Link key={to} to={to} className="jb-lift flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-[13.5px] font-semibold" style={{ background: 'var(--cream)' }}>{ic(l)}<span aria-hidden="true">›</span></Link>
                             ))}
                         </div>
                     </Card>

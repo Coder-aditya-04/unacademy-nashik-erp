@@ -7,6 +7,7 @@ import { useBoard } from './useBoard';
 import { saveReason } from '../../services/perfService';
 import { dur, expectedShare, isCounsellor, ranked } from '../../utils/targets';
 import { useToast } from '../../components/j/context';
+import { Ico, ic } from '../../components/Ico';
 
 const Ring = ({ pct, size = 92, children }) => {
     const r = 40, L = 2 * Math.PI * r;
@@ -17,7 +18,7 @@ const Ring = ({ pct, size = 92, children }) => {
                 <circle cx="50" cy="50" r={r} fill="none" strokeWidth="11" strokeLinecap="round"
                     style={{ stroke: pct >= 100 ? 'var(--ok)' : 'var(--leaf, var(--ok))', strokeDasharray: `${(L * Math.min(100, pct)) / 100} ${L}`, transition: 'stroke-dasharray .9s cubic-bezier(.22,1,.36,1)' }} />
             </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">{children}</div>
+            <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">{ic(children)}</div>
         </div>
     );
 };
@@ -51,26 +52,26 @@ const TargetCard = ({ userProfile, compact = false }) => {
         <section className="jb-card jb-rise" style={{ padding: compact ? 16 : 20 }} aria-label="Today's talk-time target">
             <div className="flex flex-wrap items-center gap-4">
                 <Ring pct={me.todayPct}>
-                    <b className="text-[20px] font-extrabold tabular-nums">{me.todayPct}%</b>
+                    <b className="text-[20px] font-extrabold tabular-nums">{ic(me.todayPct)}%</b>
                     <span className="text-[10.5px] font-bold mt-0.5" style={{ color: 'var(--muted)' }}>of target</span>
                 </Ring>
                 <div className="flex-1 min-w-[180px]">
-                    <p className="text-[12px] font-bold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>⏱️ Talk time today</p>
+                    <p className="text-[12px] font-bold uppercase tracking-wide" style={{ color: 'var(--muted)' }}><Ico e="⏱️" /> Talk time today</p>
                     <p className="text-[24px] font-extrabold tracking-[-0.02em] tabular-nums leading-tight">{dur(me.todayTalk)} <span className="text-[15px] font-bold" style={{ color: 'var(--muted)' }}>of {dur(me.todayTarget)}</span></p>
                     <p className="text-[13px] mt-0.5" style={{ color: 'var(--sub, var(--muted))' }}>
-                        {me.todayTarget === 0 ? 'No phone target today: the parents you counselled cover it.'
+                        {ic(me.todayTarget === 0 ? 'No phone target today: the parents you counselled cover it.'
                             : left === 0 ? '🎉 Target done for today.'
-                            : `${dur(left)} to go · ${me.calls} calls, ${me.connected} connected`}
+                            : `${dur(left)} to go · ${me.calls} calls, ${me.connected} connected`)}
                     </p>
                     {counsellor && (
                         <p className="text-[12.5px] mt-1" style={{ color: 'var(--muted)' }}>
-                            🧑‍🏫 {me.todaySessions} parent{me.todaySessions === 1 ? '' : 's'} counselled today · each takes {targets.sessionMin} min off the {dur(targets.counsellorMin * 60)} target
+                            <Ico e="🧑‍🏫" /> {ic(me.todaySessions)} parent{ic(me.todaySessions === 1 ? '' : 's')} counselled today · each takes {ic(targets.sessionMin)} min off the {dur(targets.counsellorMin * 60)} target
                         </p>
                     )}
                 </div>
                 <div className="flex flex-col items-stretch gap-2 shrink-0">
                     {rank && team.length > 1 && (
-                        <Link to="/staff/leaderboard" className="jb-act" style={{ background: 'var(--t-blue)', color: 'var(--ink)' }}>🏆 #{rank} of {team.length}</Link>
+                        <Link to="/staff/leaderboard" className="jb-act" style={{ background: 'var(--t-blue)', color: 'var(--ink)' }}><Ico e="🏆" /> #{ic(rank)} of {ic(team.length)}</Link>
                     )}
                     {counsellor && <span className="text-[12px] text-center" style={{ color: 'var(--muted)' }}>Counted when you save a fee quote</span>}
                 </div>
@@ -78,10 +79,10 @@ const TargetCard = ({ userProfile, compact = false }) => {
             {(behind || me.reason) && reason === null && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2.5" style={{ background: me.reason ? 'var(--cream2)' : 'var(--t-butter)' }}>
                     <span className="flex-1 min-w-[180px] text-[13px]">
-                        {me.reason ? <>📝 <b>Your reason:</b> {me.reason}</> : <>⏳ You are behind today. If something kept you from calling, tell your manager.</>}
-                        {me.managerNote && <span className="block mt-1">💬 <b>Manager:</b> {me.managerNote}</span>}
+                        {me.reason ? <><Ico e="📝" /> <b>Your reason:</b> {ic(me.reason)}</> : <><Ico e="⏳" /> You are behind today. If something kept you from calling, tell your manager.</>}
+                        {me.managerNote && <span className="block mt-1"><Ico e="💬" /> <b>Manager:</b> {ic(me.managerNote)}</span>}
                     </span>
-                    <button type="button" className="jb-act jb-act-line !py-1.5" onClick={() => setReason(me.reason || '')}>{me.reason ? 'Edit' : 'Give a reason'}</button>
+                    <button type="button" className="jb-act jb-act-line !py-1.5" onClick={() => setReason(me.reason || '')}>{ic(me.reason ? 'Edit' : 'Give a reason')}</button>
                 </div>
             )}
             {reason !== null && (

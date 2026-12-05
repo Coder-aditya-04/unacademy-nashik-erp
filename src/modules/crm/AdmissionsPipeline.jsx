@@ -13,6 +13,7 @@ import { CENTRES, CENTRE_NAME, inCentre, createdMs, rangeFor, inRange, sparkBuck
 import { normaliseRole } from '../../utils/navItems';
 import AddLead from './pages/AddLead';
 import { HostelFeesSheet } from '../../components/j/HostelFees';
+import { Ico, ic } from '../../components/Ico';
 
 const COLS = [
     { id: 'ENQ', l: 'Enquiry', c: '#7E9BC0' },
@@ -61,12 +62,12 @@ const NotJoining = ({ lead, onClose, onDone }) => {
             <button type="button" aria-label="Close" onClick={onClose} className="fixed inset-0 z-[70] shell-fade" style={{ background: 'rgba(17,25,21,.32)' }} />
             <div role="dialog" aria-modal="true" aria-label="Not joining" className="fixed z-[71] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-32px)] max-w-[420px] rounded-[24px] p-6 shell-fade"
                 style={{ background: 'var(--panel)', color: 'var(--ink)', boxShadow: '0 30px 70px rgba(29,42,34,.25)' }}>
-                <p className="text-[18px] font-extrabold">🗑️ {lead.studentName} is not joining</p>
+                <p className="text-[18px] font-extrabold"><Ico e="🗑️" /> {ic(lead.studentName)} is not joining</p>
                 <p className="text-[13px] mt-1" style={{ color: 'var(--muted)' }}>The enquiry and its history stay. You can bring it back later.</p>
                 <div className="flex flex-wrap gap-2 mt-4">
                     {REASONS.map(r => (
                         <button key={r} type="button" aria-pressed={why === r} onClick={() => setWhy(r)} className="jb-act"
-                            style={{ background: why === r ? 'var(--ink)' : 'var(--cream2)', color: why === r ? 'var(--on-ink)' : 'var(--ink)' }}>{r}</button>
+                            style={{ background: why === r ? 'var(--ink)' : 'var(--cream2)', color: why === r ? 'var(--on-ink)' : 'var(--ink)' }}>{ic(r)}</button>
                     ))}
                 </div>
                 <textarea rows={2} value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder="Note (optional)" aria-label="Note" className="w-full mt-3 px-3 py-2 rounded-xl border text-[14px]" />
@@ -182,19 +183,19 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
             <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 jb-rise">
                 <div>
                     <h2 className="jb-h text-[32px] sm:text-[42px] leading-tight">Admissions</h2>
-                    <p className="jb-sub text-[14.5px] mt-1">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · {v.cards.length} {v.cards.length === 1 ? 'student' : 'students'} in the pipeline{centre === 'ALL' || seesAll ? '' : ` · ${CENTRE_NAME[centre]}`}</p>
+                    <p className="jb-sub text-[14.5px] mt-1">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · {ic(v.cards.length)} {ic(v.cards.length === 1 ? 'student' : 'students')} in the pipeline{ic(centre === 'ALL' || seesAll ? '' : ` · ${CENTRE_NAME[centre]}`)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {seesAll && <Seg label="Centre" options={CENTRES} value={centre} onChange={setCentre} />}
                     <Seg label="Whose" value={mine} onChange={setMine} pillBg="var(--ink)" onInk="var(--on-ink)"
                         options={[{ value: 'MINE', label: 'Mine' }, { value: 'ALL', label: role === 'COUNSELLOR' ? 'Team' : 'Everyone' }]} />
                     <select value={city} onChange={e => setCity(e.target.value)} aria-label="City" className="jb-input !w-auto !rounded-full max-w-[170px]">
-                        <option value="ALL">📍 All cities</option>
-                        {[...new Set((leads || []).map(cityOf).filter(Boolean))].sort().map(c => <option key={c}>{c}</option>)}
+                        <option value="ALL"><Ico e="📍" /> All cities</option>
+                        {[...new Set((leads || []).map(cityOf).filter(Boolean))].sort().map(c => <option key={c}>{ic(c)}</option>)}
                     </select>
                     {bossView && (
                         <select value={person} onChange={e => setPerson(e.target.value)} aria-label="Counsellor or telecaller" className="jb-input !w-auto !rounded-full max-w-[220px]">
-                            <option value="ALL">👥 All counsellors and telecallers</option>
+                            <option value="ALL"><Ico e="👥" /> All counsellors and telecallers</option>
                             {[...new Set((leads || []).flatMap(namesOf))].sort((a, b) => a.localeCompare(b)).map(n => <option key={n} value={n}>{n}</option>)}
                         </select>
                     )}
@@ -203,7 +204,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
             </div>
 
             <div className="jb-rise relative">
-                <span aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-[16px]">🔎</span>
+                <span aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-[16px]"><Ico e="🔎" /></span>
                 <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search leads: name, phone, roll no or school" aria-label="Find an enquiry"
                     className="jb-input w-full !pl-11 !rounded-full" style={{ minHeight: 48 }} />
             </div>
@@ -225,7 +226,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                                     return (
                                         <div key={l.id} className="flex items-center gap-3 rounded-2xl px-3 py-2.5" style={{ background: 'var(--cream)' }}>
                                             <Link to={a ? `/staff/student/${a.id}` : `/staff/leads/${l.id}`} className="flex-1 min-w-0">
-                                                <b className="text-[14px] block truncate">{l.studentName || 'No name'}{a?.rollNumber ? ` · ${a.rollNumber}` : ''}</b>
+                                                <b className="text-[14px] block truncate">{ic(l.studentName || 'No name')}{ic(a?.rollNumber ? ` · ${a.rollNumber}` : '')}</b>
                                                 <span className="text-[12.5px] block truncate" style={{ color: 'var(--muted)' }}>{[phoneOf(l), programLabel(l.courseInterest), CENTRE_NAME[l.centerId], COLS.find(c => c.id === stageOf(l, a))?.l].filter(Boolean).join(' · ')}</span>
                                             </Link>
                                             {phoneOf(l) && <Contact name={l.studentName} phone={phoneOf(l)} size="sm" />}
@@ -244,15 +245,15 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                 {v.atDesk.length > 0 && (
                     <section className="jb-card jb-rise" style={{ padding: 16, background: 'var(--t-butter)' }} aria-label="Waiting at the front desk">
                         <div className="flex items-center justify-between gap-2 mb-2.5 px-1">
-                            <b className="text-[15px]">🛎️ Waiting at the front desk for you</b>
+                            <b className="text-[15px]"><Ico e="🛎️" /> Waiting at the front desk for you</b>
                             <span className="text-[12.5px]" style={{ color: 'var(--sub)' }}>Open the profile before you meet them</span>
                         </div>
                         <div className="flex gap-2.5 overflow-x-auto jb-scroll pb-1">
                             {v.atDesk.map(l => (
                                 <Link key={l.id} to={`/staff/leads/${l.id}`} className="jb-lift shrink-0 w-[230px] rounded-2xl px-3.5 py-3" style={{ background: 'var(--panel)' }}>
-                                    <b className="text-[14px] block truncate">{l.studentName}</b>
-                                    <span className="text-[12px] block truncate" style={{ color: 'var(--sub)' }}>{programLabel(l.courseInterest) || 'Course not set'}{l.hostelInterest ? ' · hostel' : ''}</span>
-                                    <span className="text-[12px] font-bold block mt-1">{l.walkIn.status === 'WITH' ? '🤝 Called in' : `⏳ Waiting since ${new Date(l.walkIn.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`}</span>
+                                    <b className="text-[14px] block truncate">{ic(l.studentName)}</b>
+                                    <span className="text-[12px] block truncate" style={{ color: 'var(--sub)' }}>{ic(programLabel(l.courseInterest) || 'Course not set')}{ic(l.hostelInterest ? ' · hostel' : '')}</span>
+                                    <span className="text-[12px] font-bold block mt-1">{ic(l.walkIn.status === 'WITH' ? '🤝 Called in' : `⏳ Waiting since ${new Date(l.walkIn.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`)}</span>
                                 </Link>
                             ))}
                         </div>
@@ -262,7 +263,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                 {v.fromTele.length > 0 && (
                     <section className="jb-card jb-rise" style={{ padding: 16 }} aria-label="Sent to you from telecalling">
                         <div className="flex items-center justify-between gap-2 mb-2.5 px-1">
-                            <b className="text-[15px]">📥 Sent to you from telecalling</b>
+                            <b className="text-[15px]"><Ico e="📥" /> Sent to you from telecalling</b>
                             <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>Open one when the parents come in</span>
                         </div>
                         <div className="flex gap-2.5 overflow-x-auto jb-scroll pb-1">
@@ -270,9 +271,9 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                                 const t = todayStr(); const d = l.nextFollowUp ? String(l.nextFollowUp).slice(0, 10) : '';
                                 return (
                                     <Link key={l.id} to={`/staff/leads/${l.id}`} className="jb-lift shrink-0 w-[230px] rounded-2xl px-3.5 py-3" style={{ background: d && d <= t ? 'var(--t-butter)' : 'var(--cream)' }}>
-                                        <b className="text-[14px] block truncate">{l.studentName}{isHot(l) ? ' 🔥' : ''}</b>
-                                        <span className="text-[12px] block truncate" style={{ color: 'var(--sub)' }}>{programLabel(l.courseInterest) || 'Course not set'}{l.telecaller ? ` · from ${l.telecaller}` : ''}</span>
-                                        <span className="text-[12px] font-bold block mt-1">{d ? (d === t ? '🏫 Visiting today' : d < t ? `⏰ Visit was ${new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : `🗓️ Visit ${new Date(d).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`) : 'No visit date yet'}</span>
+                                        <b className="text-[14px] block truncate">{ic(l.studentName)}{ic(isHot(l) ? ' 🔥' : '')}</b>
+                                        <span className="text-[12px] block truncate" style={{ color: 'var(--sub)' }}>{ic(programLabel(l.courseInterest) || 'Course not set')}{ic(l.telecaller ? ` · from ${l.telecaller}` : '')}</span>
+                                        <span className="text-[12px] font-bold block mt-1">{ic(d ? (d === t ? '🏫 Visiting today' : d < t ? `⏰ Visit was ${new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : `🗓️ Visit ${new Date(d).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`) : 'No visit date yet')}</span>
                                     </Link>
                                 );
                             })}
@@ -287,11 +288,11 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                     <Tile tone="sage" title="Admitted" emoji="🎓" delay={120} spark={v.sparkJ} value={<Count value={v.funnel[4]?.n || 0} />}
                         sub={v.sessN ? `${Math.round(((v.funnel[4]?.n || 0) / v.sessN) * 100)}% of enquiries joined` : 'This session'} />
                     <div className="jb-rise flex flex-col rounded-[24px] p-5" style={{ background: 'var(--pine)', color: '#FFFFFF', animationDelay: '180ms', minHeight: 150 }}>
-                        <div className="flex justify-between"><span className="text-[14px] font-bold" style={{ color: '#C9D8BC' }}>Call back today</span><span aria-hidden="true" className="text-[20px]">📞</span></div>
+                        <div className="flex justify-between"><span className="text-[14px] font-bold" style={{ color: '#C9D8BC' }}>Call back today</span><span aria-hidden="true" className="text-[20px]"><Ico e="📞" /></span></div>
                         <p className="text-[40px] font-extrabold leading-none mt-2"><Count value={v.callBack.length} /></p>
-                        <p className="text-[12.5px] mt-1 mb-3" style={{ color: '#DCE8D2' }}>{v.callBack.length ? `${v.hotN ? `${v.hotN} hot · ` : ''}leads and quotes waiting for a reply` : 'No call-backs due today'}</p>
+                        <p className="text-[12.5px] mt-1 mb-3" style={{ color: '#DCE8D2' }}>{ic(v.callBack.length ? `${v.hotN ? `${v.hotN} hot · ` : ''}leads and quotes waiting for a reply` : 'No call-backs due today')}</p>
                         <button type="button" disabled={!v.callBack.length} className="jb-act mt-auto self-start max-w-full !whitespace-normal text-left" style={{ background: '#FFFFFF', color: '#1D2A22' }}
-                            onClick={() => v.callBack[0] && navigate(`/staff/leads/${v.callBack[0].id}`)}>{v.callBack.length ? 'Start with the hottest →' : 'All done 🎉'}</button>
+                            onClick={() => v.callBack[0] && navigate(`/staff/leads/${v.callBack[0].id}`)}>{ic(v.callBack.length ? 'Start with the hottest →' : 'All done 🎉')}</button>
                     </div>
                 </div>
 
@@ -304,7 +305,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                             return (
                                 <button key={c.id} type="button" role="tab" aria-selected={on} onClick={() => setPhoneCol(c.id)} className="shrink-0 rounded-full px-3.5 py-2 text-[13.5px] font-bold whitespace-nowrap transition-colors"
                                     style={{ background: on ? 'var(--ink)' : 'transparent', color: on ? 'var(--on-ink)' : 'var(--ink)' }}>
-                                    {c.l.split(' ')[0]} <span className="ml-0.5 text-[11px] px-1.5 rounded-full" style={{ background: on ? 'rgba(255,255,255,.18)' : 'var(--cream2)' }}>{n}</span>
+                                    {ic(c.l.split(' ')[0])} <span className="ml-0.5 text-[11px] px-1.5 rounded-full" style={{ background: on ? 'rgba(255,255,255,.18)' : 'var(--cream2)' }}>{n}</span>
                                 </button>
                             );
                         })}
@@ -317,15 +318,15 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                                 <Link to={adm ? `/staff/student/${adm.id}` : `/staff/leads/${l.id}`} className="flex items-start gap-3">
                                     <Avatar name={l.studentName} size={44} />
                                     <span className="min-w-0 flex-1">
-                                        <b className="text-[15px] block truncate">{l.studentName}{isHot(l) ? ' 🔥' : ''}</b>
+                                        <b className="text-[15px] block truncate">{ic(l.studentName)}{ic(isHot(l) ? ' 🔥' : '')}</b>
                                         <span className="text-[12.5px] block truncate" style={{ color: 'var(--muted)' }}>{[programLabel(l.courseInterest) || 'Course not set', CENTRE_NAME[l.centerId]].filter(Boolean).join(' · ')}</span>
                                     </span>
                                     {Number(l.budgetQuoted) > 0 && <b className="text-[14px] tabular-nums">{lakh(l.budgetQuoted)}</b>}
                                 </Link>
-                                <p className="text-[12.5px] mt-2 truncate" style={{ color: 'var(--sub)' }}>🕑 {lastText(l)} · {ago(toMs(l.lastUpdated) || createdMs(l))}</p>
+                                <p className="text-[12.5px] mt-2 truncate" style={{ color: 'var(--sub)' }}><Ico e="🕑" /> {lastText(l)} · {ago(toMs(l.lastUpdated) || createdMs(l))}</p>
                                 <div className="flex items-center gap-2 mt-3">
                                     <Contact name={l.studentName} phone={phoneOf(l)} message={`Namaste, this is Unacademy Nashik about ${l.studentName}'s admission enquiry.`} />
-                                    <button type="button" className="jb-act jb-act-ink flex-1 justify-center" style={{ padding: '11px 12px' }} onClick={next[1]}>{next[0]}</button>
+                                    <button type="button" className="jb-act jb-act-ink flex-1 justify-center" style={{ padding: '11px 12px' }} onClick={next[1]}>{ic(next[0])}</button>
                                 </div>
                             </article>
                         );
@@ -335,8 +336,8 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                 <Card className="hidden md:block" title="Pipeline" sub="Drag a card to the next stage, or open it. Roll number comes after Accounts verifies." delay={120}
                     right={<div className="flex flex-wrap items-center justify-end gap-2">
                         <span className="text-[13px] whitespace-nowrap" style={{ color: 'var(--muted)' }}>Quotes in the pipeline <b className="text-[16px]" style={{ color: 'var(--ink)' }}>{lakh(v.quoteSum)}</b></span>
-                        {onList && <button type="button" className="jb-act jb-act-line" style={{ padding: '6px 12px', fontSize: 12.5 }} onClick={() => onList('list')}>📋 Full list</button>}
-                        <button type="button" className="jb-act jb-act-line" style={{ padding: '6px 12px', fontSize: 12.5 }} onClick={() => setHostel(true)}>🏠 Hostel fees</button>
+                        {onList && <button type="button" className="jb-act jb-act-line" style={{ padding: '6px 12px', fontSize: 12.5 }} onClick={() => onList('list')}><Ico e="📋" /> Full list</button>}
+                        <button type="button" className="jb-act jb-act-line" style={{ padding: '6px 12px', fontSize: 12.5 }} onClick={() => setHostel(true)}><Ico e="🏠" /> Hostel fees</button>
                     </div>}>
                     <div className="grid grid-flow-col auto-cols-[minmax(190px,1fr)] gap-3 overflow-x-auto pb-2 jb-scroll">
                         {COLS.map((col) => {
@@ -349,8 +350,8 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                                     <header className="sticky -top-2.5 z-[1] px-1.5 pt-1 pb-1.5 rounded-xl" style={{ background: "inherit" }}>
                                         <div className="flex items-center gap-2">
                                             <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full" style={{ background: col.c }} />
-                                            <b className="text-[14px] flex-1">{col.l}</b>
-                                            <span className="jb-tag jb-tag-soft !bg-[var(--panel)]">{cards.length}</span>
+                                            <b className="text-[14px] flex-1">{ic(col.l)}</b>
+                                            <span className="jb-tag jb-tag-soft !bg-[var(--panel)]">{ic(cards.length)}</span>
                                         </div>
                                         <p className="text-[12px] mt-0.5 pl-[18px]" style={{ color: 'var(--muted)' }}>{lakh(cards.reduce((x, c) => x + (Number(c.l.budgetQuoted) || 0), 0))} in quotes</p>
                                     </header>
@@ -361,15 +362,15 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                                             style={{ background: 'var(--panel)', boxShadow: 'var(--card-sh)', animationDelay: `${Math.min(i, 8) * 30}ms`, opacity: drag === l.id ? .5 : 1 }}>
                                             <Link to={adm ? `/staff/student/${adm.id}` : `/staff/leads/${l.id}`} className="block" aria-label={`Open ${l.studentName}`}>
                                                 <div className="flex items-start gap-1.5">
-                                                    <b className="text-[14px] flex-1 leading-snug">{l.studentName}</b>
-                                                    {isHot(l) && <span aria-label="Hot" title="Hot">🔥</span>}
-                                                    {l.temperature === 'COLD' && <span aria-label="Cold" title="Cold">🧊</span>}
+                                                    <b className="text-[14px] flex-1 leading-snug">{ic(l.studentName)}</b>
+                                                    {isHot(l) && <span aria-label="Hot" title="Hot"><Ico e="🔥" /></span>}
+                                                    {l.temperature === 'COLD' && <span aria-label="Cold" title="Cold"><Ico e="🧊" /></span>}
                                                     {Number(l.budgetQuoted) > 0 && <b className="text-[13px] tabular-nums whitespace-nowrap">{lakh(l.budgetQuoted)}</b>}
                                                 </div>
-                                                <p className="text-[12px] mt-0.5" style={{ color: 'var(--muted)' }}>{[programLabel(l.courseInterest) || 'Course not set', CENTRE_NAME[l.centerId]].filter(Boolean).join(' · ')}{l.stars ? <span style={{ color: '#E0A526' }}> · {'★'.repeat(l.stars)}</span> : null}</p>
+                                                <p className="text-[12px] mt-0.5" style={{ color: 'var(--muted)' }}>{[programLabel(l.courseInterest) || 'Course not set', CENTRE_NAME[l.centerId]].filter(Boolean).join(' · ')}{l.stars ? <span className="inline-flex items-center gap-px ml-1.5 align-[-1px]" aria-label={`${l.stars} stars`}>{Array.from({ length: l.stars }, (_, k) => <Ico key={k} n="Star" size={11} color="#E0A526" fill="currentColor" />)}</span> : null}</p>
                                                 {col.id === 'TOK' && (!adm || !['ACTIVE', 'COMPLETED'].includes(adm.status))
-                                                    ? <span className="inline-block mt-1.5 text-[11.5px] font-bold px-2 py-0.5 rounded-md" style={{ background: 'var(--t-sage)' }}>✅ Waiting for Accounts</span>
-                                                    : l.remarks ? <span className="inline-block mt-1.5 text-[11.5px] font-bold px-2 py-0.5 rounded-md max-w-full truncate" style={{ background: 'var(--t-butter)' }}>{l.remarks}</span> : null}
+                                                    ? <span className="inline-block mt-1.5 text-[11.5px] font-bold px-2 py-0.5 rounded-md" style={{ background: 'var(--t-sage)' }}><Ico e="✅" /> Waiting for Accounts</span>
+                                                    : l.remarks ? <span className="inline-block mt-1.5 text-[11.5px] font-bold px-2 py-0.5 rounded-md max-w-full truncate" style={{ background: 'var(--t-butter)' }}>{ic(l.remarks)}</span> : null}
                                             </Link>
                                             <div className="flex items-center gap-1.5 mt-2.5">
                                                 <Avatar name={l.assignedByName || l.assignedToName || l.telecaller || '?'} size={24} />
@@ -387,8 +388,8 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                         {[['ADMIT', '🎓', 'Admit', 'Opens the admission form; Accounts then verifies', 'var(--t-sage)'], ['DROP', '🗑️', 'Not joining', 'Asks for a reason, keeps the history', 'var(--t-coral)']].map(([id, e, t, s, bg]) => (
                             <div key={id} onDragOver={(ev) => { ev.preventDefault(); setOver(id); }} onDrop={(ev) => { ev.preventDefault(); const l = (leads || []).find(x => x.id === drag); if (l) move(l, id); }}
                                 className="rounded-[20px] p-4 flex items-center gap-3 transition-transform duration-200" style={{ background: bg, transform: over === id ? 'scale(1.02)' : 'none', outline: over === id ? '2px dashed var(--ink)' : 'none' }}>
-                                <span aria-hidden="true" className="text-[24px]">{e}</span>
-                                <div><b className="text-[14px]">{t}</b><p className="text-[12px]" style={{ color: 'var(--sub)' }}>{s}</p></div>
+                                <span aria-hidden="true" className="text-[24px]">{ic(e)}</span>
+                                <div><b className="text-[14px]">{ic(t)}</b><p className="text-[12px]" style={{ color: 'var(--sub)' }}>{ic(s)}</p></div>
                             </div>
                         ))}
                     </div>
@@ -401,11 +402,11 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                                 const step = i && v.funnel[i - 1].n ? Math.round((f.n / v.funnel[i - 1].n) * 100) : null;
                                 return (
                                 <div key={f.id} className="flex items-center gap-3">
-                                    <span className="w-[96px] text-[13.5px] font-semibold">{i === 0 ? 'Enquiries' : f.l}</span>
+                                    <span className="w-[96px] text-[13.5px] font-semibold">{ic(i === 0 ? 'Enquiries' : f.l)}</span>
                                     <div className="flex-1 h-[30px] rounded-xl overflow-hidden" style={{ background: 'var(--cream)' }}>
-                                        <div className="jb-growx h-full rounded-xl flex items-center px-3 text-[13px] font-bold" style={{ width: `${Math.max(6, (f.n / maxF) * 100)}%`, background: SOFT[i], color: 'var(--ink)', animationDelay: `${i * 80}ms` }}>{f.n}</div>
+                                        <div className="jb-growx h-full rounded-xl flex items-center px-3 text-[13px] font-bold" style={{ width: `${Math.max(6, (f.n / maxF) * 100)}%`, background: SOFT[i], color: 'var(--ink)', animationDelay: `${i * 80}ms` }}>{ic(f.n)}</div>
                                     </div>
-                                    <span className="w-[54px] text-right text-[13px] font-bold" style={{ color: step == null ? 'var(--muted)' : step >= 60 ? 'var(--ok)' : 'var(--late)' }}>{step == null ? '' : `${step}%`}</span>
+                                    <span className="w-[54px] text-right text-[13px] font-bold" style={{ color: step == null ? 'var(--muted)' : step >= 60 ? 'var(--ok)' : 'var(--late)' }}>{ic(step == null ? '' : `${step}%`)}</span>
                                 </div>
                                 );
                             })}
@@ -425,7 +426,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                                     <li key={s.s} style={{ borderTop: i ? '1px solid var(--track)' : 'none' }}>
                                         <button type="button" onClick={() => setSrc(s.s)} aria-pressed={on} className="w-full flex items-center gap-2.5 text-left rounded-xl px-3 py-2.5 transition-colors text-[13.5px]" style={{ background: on ? 'var(--cream)' : 'transparent' }}>
                                             <span aria-hidden="true" className="w-2 h-2 rounded-full" style={{ background: SRC_DOT[i] }} />
-                                            <span className={`flex-1 ${on ? 'font-bold' : 'font-semibold'}`}>{s.s}</span>
+                                            <span className={`flex-1 ${on ? 'font-bold' : 'font-semibold'}`}>{ic(s.s)}</span>
                                             <span className="tabular-nums" style={{ color: 'var(--sub)' }}>{Math.round((s.n / srcTotal) * 100)}%</span>
                                             {on && <b className="jb-pop tabular-nums w-[78px] text-right" style={{ color: 'var(--ok)' }}>{Math.round((s.j / s.n) * 100)}% joined</b>}
                                         </button>

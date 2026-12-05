@@ -14,6 +14,7 @@ import { useNavigate } from 'react-router-dom';
 import StudentManager from '../../../components/StudentManager';
 import StudentAcademicProfile from '../../../components/StudentAcademicProfile';
 import { CENTERS } from '../../../utils/centers';
+import { Ico, ic } from '../../../components/Ico';
 
 // One place that sorts a payment mode into the ledger's buckets, used by the
 // totals and by the lists (so clicking a mode card lists the same payments).
@@ -688,7 +689,7 @@ const AccountantDashboard = ({ userProfile }) => {
                 <div>
                     <p className="text-[13px] font-semibold" style={{ color: 'var(--muted)' }}>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
                     <h1 className="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-tight">Full ledger</h1>
-                    <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{centerFilter === 'ALL' ? 'All centres' : CENTERS[centerFilter]?.name}{lastSynced ? ` · synced ${lastSynced.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : ''}</p>
+                    <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{ic(centerFilter === 'ALL' ? 'All centres' : CENTERS[centerFilter]?.name)}{ic(lastSynced ? ` · synced ${lastSynced.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : '')}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <select aria-label="Period" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)} className={accSel}>
@@ -700,18 +701,18 @@ const AccountantDashboard = ({ userProfile }) => {
                                 {Array.from({ length: 12 }, (_, i) => <option key={i} value={i}>{new Date(2026, i, 1).toLocaleString('en-IN', { month: 'long' })}</option>)}
                             </select>
                             <select aria-label="Year" value={new Date(selectedDate || new Date()).getFullYear()} onChange={(e) => { const d = new Date(selectedDate || new Date()); d.setFullYear(parseInt(e.target.value, 10)); setSelectedDate(d); }} className={accSel}>
-                                {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i).map(y => <option key={y} value={y}>{y}</option>)}
+                                {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i).map(y => <option key={y} value={y}>{ic(y)}</option>)}
                             </select>
                         </>
                     )}
                     <select aria-label="Centre" value={centerFilter} onChange={(e) => setCenterFilter(e.target.value)} className={accSel}>
-                        <option value="ALL">All centres</option>{Object.values(CENTERS).filter(c => c.id !== 'PRAYAS').map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        <option value="ALL">All centres</option>{Object.values(CENTERS).filter(c => c.id !== 'PRAYAS').map(c => <option key={c.id} value={c.id}>{ic(c.name)}</option>)}
                     </select>
                     <select aria-label="Payment mode" value={modeFilter} onChange={(e) => setModeFilter(e.target.value)} className={accSel}>
                         <option value="ALL">All modes</option><option value="KAPONLINE">KAP Online (RTGS/NEFT)</option><option value="CASH">Cash</option><option value="CHEQUE">Cheque</option>
                         <option value="KAPQR">KAP QR (Axis)</option><option value="UJJIVANQR">Ujjivan QR</option><option value="PosSHS">POS SHS</option><option value="SHSONLINE">SHS Online (RTGS/NEFT)</option><option value="OTHER">Other</option>
                     </select>
-                    <button type="button" onClick={() => fetchData(true)} disabled={loading} className="jb-act jb-act-soft disabled:opacity-50" aria-label="Refresh">{loading ? '…' : '↻'} Refresh</button>
+                    <button type="button" onClick={() => fetchData(true)} disabled={loading} className="jb-act jb-act-soft disabled:opacity-50" aria-label="Refresh">{ic(loading ? '…' : '↻')} Refresh</button>
                 </div>
             </div>
 
@@ -726,21 +727,21 @@ const AccountantDashboard = ({ userProfile }) => {
                     <button type="button" key={label} aria-pressed={modeFilter === key} title={`Show ${label} payments`}
                         onClick={() => { setModeFilter(f => (f === key ? 'ALL' : key)); setActiveTab('COLLECT'); setTimeout(() => document.getElementById('ledger-lists')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }}
                         className="jb-rise jb-lift text-left rounded-2xl px-3 py-3" style={{ background: tone === 'cream' ? 'var(--cream)' : `var(--t-${tone})`, boxShadow: modeFilter === key ? '0 0 0 2px var(--ink)' : 'none' }}>
-                        <p className="text-[11.5px] font-bold truncate" style={{ color: 'var(--sub)' }}>{label}</p>
+                        <p className="text-[11.5px] font-bold truncate" style={{ color: 'var(--sub)' }}>{ic(label)}</p>
                         <b className="text-[15px]">₹{(val || 0).toLocaleString('en-IN')}</b>
-                        <span className="block text-[11px] font-semibold mt-0.5" style={{ color: 'var(--muted)' }}>{modeFilter === key ? '✓ Showing · tap to clear' : 'Tap to see students ›'}</span>
+                        <span className="block text-[11px] font-semibold mt-0.5" style={{ color: 'var(--muted)' }}>{ic(modeFilter === key ? '✓ Showing · tap to clear' : 'Tap to see students ›')}</span>
                     </button>
                 ))}
             </div>
 
             {mismatches.length > 0 && (
                 <details className="jb-card" style={{ padding: 16 }}>
-                    <summary className="cursor-pointer text-[13.5px] font-bold">⚠️ {mismatches.length} students' payment history doesn't match their total paid. Tap to see.</summary>
+                    <summary className="cursor-pointer text-[13.5px] font-bold"><Ico e="⚠️" /> {ic(mismatches.length)} students' payment history doesn't match their total paid. Tap to see.</summary>
                     <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>The numbers above already use the history. Check these records when you have time.</p>
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-3">
                         {mismatches.map(m => (
                             <div key={m.id} className="rounded-2xl p-3 text-[12.5px]" style={{ background: 'var(--t-butter)' }}>
-                                <b className="block text-[13.5px]">{m.studentName}</b>Total paid ₹{m.aggPaid.toLocaleString('en-IN')} · history ₹{m.sumPayments.toLocaleString('en-IN')} · <b>difference ₹{m.diff.toLocaleString('en-IN')}</b>
+                                <b className="block text-[13.5px]">{ic(m.studentName)}</b>Total paid ₹{m.aggPaid.toLocaleString('en-IN')} · history ₹{m.sumPayments.toLocaleString('en-IN')} · <b>difference ₹{m.diff.toLocaleString('en-IN')}</b>
                             </div>
                         ))}
                     </div>
@@ -781,7 +782,7 @@ const AccountantDashboard = ({ userProfile }) => {
                                 <thead className="bg-slate-50 border-b border-slate-100">
                                     <tr>
                                         {['Date', 'Student', 'Total Fee', 'Token Amount', 'Payment Mode', 'Action'].map(h => (
-                                            <th key={h} className="p-5 text-xs font-bold text-slate-500 uppercase tracking-wider">{h}</th>
+                                            <th key={h} className="p-5 text-xs font-bold text-slate-500 uppercase tracking-wider">{ic(h)}</th>
                                         ))}
                                     </tr>
                                 </thead>
@@ -789,19 +790,19 @@ const AccountantDashboard = ({ userProfile }) => {
                                     {pendingList.length > 0 ? pendingList.map(item => (
                                         <tr key={item.id} className="hover:bg-slate-50 transition-colors">
                                             <td className="p-5 text-sm font-medium text-slate-500">
-                                                {safeDate(item.createdAt) ? safeDate(item.createdAt).toLocaleDateString('en-IN') : '-'}
+                                                {ic(safeDate(item.createdAt) ? safeDate(item.createdAt).toLocaleDateString('en-IN') : '-')}
                                             </td>
                                             <td className="p-5">
                                                 <div className="flex flex-col">
                                                     <span className="font-bold text-slate-800 text-sm flex items-center gap-2">
-                                                        {item.studentName}
+                                                        {ic(item.studentName)}
                                                         {isDuplicateAdmission(item) && (
                                                             <span className="inline-flex items-center gap-1 bg-red-50 text-red-600 border border-red-100 px-2 py-0.5 rounded text-[10px] font-bold uppercase animate-pulse shadow-sm" title="Duplicate Profile (same name prefix, course, and phone)">
                                                                 <AlertCircle className="w-3 h-3 text-red-500" /> Duplicate
                                                             </span>
                                                         )}
                                                     </span>
-                                                    <span className="text-xs text-slate-400">{item.program || 'N/A'}</span>
+                                                    <span className="text-xs text-slate-400">{ic(item.program || 'N/A')}</span>
                                                 </div>
                                             </td>
 
@@ -828,13 +829,13 @@ const AccountantDashboard = ({ userProfile }) => {
                                             ) : (
                                                 <>
                                                     <td className="p-5 font-bold text-slate-700">₹ {item.amount?.toLocaleString()}</td>
-                                                    <td className="p-5 font-bold text-emerald-600">₹ {item.totalPaid?.toLocaleString() || '0'}</td>
+                                                    <td className="p-5 font-bold text-emerald-600">₹ {ic(item.totalPaid?.toLocaleString() || '0')}</td>
                                                 </>
                                             )}
 
                                             <td className="p-5">
                                                 <span className="px-3 py-1 rounded text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                                                    {item.paymentMode || 'Unknown'}
+                                                    {ic(item.paymentMode || 'Unknown')}
                                                 </span>
                                             </td>
                                             <td className="p-5">
@@ -906,31 +907,31 @@ const AccountantDashboard = ({ userProfile }) => {
                         <div className="rounded-xl border border-slate-200 overflow-hidden">
                             <table className="w-full text-left border-collapse">
                                 <thead className="bg-slate-50 border-b border-slate-100">
-                                    <tr>{['Date', 'Student', 'Center', 'Paid / Stage', 'Status', 'Actions'].map(h => <th key={h} className="p-4 text-xs font-bold text-slate-500 uppercase tracking-wider">{h}</th>)}</tr>
+                                    <tr>{['Date', 'Student', 'Center', 'Paid / Stage', 'Status', 'Actions'].map(h => <th key={h} className="p-4 text-xs font-bold text-slate-500 uppercase tracking-wider">{ic(h)}</th>)}</tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-50">
                                     {retoolingList.map(item => (
                                         <tr key={item.id} className="hover:bg-slate-50 transition-colors">
-                                            <td className="p-4 text-slate-500 text-xs font-medium">{safeDate(item.createdAt) ? safeDate(item.createdAt).toLocaleDateString('en-IN') : '-'}</td>
+                                            <td className="p-4 text-slate-500 text-xs font-medium">{ic(safeDate(item.createdAt) ? safeDate(item.createdAt).toLocaleDateString('en-IN') : '-')}</td>
                                             <td className="p-4 cursor-pointer group/name" onClick={() => setViewProfile(item)}>
                                                 <div className="flex flex-col">
                                                     <span className="font-bold text-slate-800 text-sm group-hover/name:text-blue-600 transition-colors flex items-center gap-2">
-                                                        {item.studentName} <FileText className="w-3 h-3 opacity-0 group-hover/name:opacity-100" />
+                                                        {ic(item.studentName)} <FileText className="w-3 h-3 opacity-0 group-hover/name:opacity-100" />
                                                         {isDuplicateAdmission(item) && (
                                                             <span className="inline-flex items-center gap-1 bg-red-50 text-red-600 border border-red-100 px-2 py-0.5 rounded text-[10px] font-bold uppercase animate-pulse shadow-sm" title="Duplicate Profile (same name prefix, course, and phone)">
                                                                 <AlertCircle className="w-3 h-3 text-red-500" /> Duplicate
                                                             </span>
                                                         )}
                                                     </span>
-                                                    <span className="text-xs text-slate-400">{item.program}</span>
+                                                    <span className="text-xs text-slate-400">{ic(item.program)}</span>
                                                 </div>
                                             </td>
-                                            <td className="p-4 text-xs font-bold text-slate-400">{item.centerId}</td>
+                                            <td className="p-4 text-xs font-bold text-slate-400">{ic(item.centerId)}</td>
                                             <td className="p-4">
                                                 <div className="flex flex-col">
                                                     <span className="font-bold text-emerald-600 text-sm">₹ {(item.totalPaid || 0).toLocaleString()}</span>
                                                     <span className="text-[10px] text-slate-500 font-bold uppercase">
-                                                        Cleared Installment {item.currentStage}
+                                                        Cleared Installment {ic(item.currentStage)}
                                                     </span>
                                                 </div>
                                             </td>
@@ -980,7 +981,7 @@ const AccountantDashboard = ({ userProfile }) => {
                                     />
                                 </div>
                                 <div className="whitespace-nowrap text-xs font-bold text-slate-500 bg-white px-3 py-2 rounded-lg border border-slate-200 shadow-sm">
-                                    Showing <span className="text-indigo-600">{Math.min(activeList.length, limitCount)}</span> of <span className="text-slate-800">{activeList.length}</span>
+                                    Showing <span className="text-indigo-600">{Math.min(activeList.length, limitCount)}</span> of <span className="text-slate-800">{ic(activeList.length)}</span>
                                 </div>
                             </div>
                             <button onClick={() => exportToCSV(activeList, "Fee_Collection")} className="flex items-center gap-2 px-4 py-2 bg-white text-emerald-700 border border-emerald-200 rounded-lg text-sm font-bold hover:bg-emerald-50 transition shadow-sm hover:scale-105 active:scale-95">
@@ -993,7 +994,7 @@ const AccountantDashboard = ({ userProfile }) => {
                                 <thead className="bg-slate-50 border-b border-slate-100">
                                     <tr>
                                         {['Roll No', 'Mode', 'Student', 'Center', 'Total Fee', 'Paid', 'Balance', 'Action'].map(h => (
-                                            <th key={h} className="p-4 text-xs font-bold text-slate-500 uppercase tracking-wider">{h}</th>
+                                            <th key={h} className="p-4 text-xs font-bold text-slate-500 uppercase tracking-wider">{ic(h)}</th>
                                         ))}
                                     </tr>
                                 </thead>
@@ -1003,16 +1004,16 @@ const AccountantDashboard = ({ userProfile }) => {
                                         const isOnline = item.admissionMode === 'ONLINE';
                                         return (
                                             <tr key={item.id} className={`transition-colors ${item.refundAmount > 0 ? 'bg-rose-50/40 hover:bg-rose-100/30' : 'hover:bg-slate-50'}`} style={item.refundAmount > 0 ? { borderLeft: '4px solid #F43F5E' } : {}}>
-                                                <td className="p-4 text-xs font-mono font-bold text-slate-500">{item.rollNumber || 'PENDING'}</td>
+                                                <td className="p-4 text-xs font-mono font-bold text-slate-500">{ic(item.rollNumber || 'PENDING')}</td>
                                                 <td className="p-4">
                                                     <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wide border ${isOnline ? 'bg-purple-50 text-purple-600 border-purple-100' : 'bg-gray-100 text-gray-500 border-gray-200'}`}>
-                                                        {item.admissionMode || 'OFFLINE'}
+                                                        {ic(item.admissionMode || 'OFFLINE')}
                                                     </span>
                                                 </td>
                                                 <td className="p-4">
                                                     <div className="flex flex-col">
                                                         <span className="font-bold text-slate-700 text-sm flex items-center gap-2">
-                                                            {item.studentName}
+                                                            {ic(item.studentName)}
                                                             {isDuplicateAdmission(item) && (
                                                                 <span className="inline-flex items-center gap-1 bg-red-50 text-red-600 border border-red-100 px-2 py-0.5 rounded text-[10px] font-bold uppercase animate-pulse shadow-sm" title="Duplicate Profile (same name prefix, course, and phone)">
                                                                     <AlertCircle className="w-3 h-3 text-red-500" /> Duplicate
@@ -1024,10 +1025,10 @@ const AccountantDashboard = ({ userProfile }) => {
                                                                 </span>
                                                             )}
                                                         </span>
-                                                        <span className="text-xs text-slate-400">{item.program || item.course || 'N/A'}</span>
+                                                        <span className="text-xs text-slate-400">{ic(item.program || item.course || 'N/A')}</span>
                                                     </div>
                                                 </td>
-                                                <td className="p-4 text-xs font-bold text-slate-400">{item.centerId}</td>
+                                                <td className="p-4 text-xs font-bold text-slate-400">{ic(item.centerId)}</td>
 
                                                 <td className="p-4 text-sm font-medium text-slate-600">₹ {(item.amount || 0).toLocaleString()}</td>
                                                 <td className="p-4 text-sm font-bold text-emerald-600">₹ {(item.totalPaid || 0).toLocaleString()}</td>
@@ -1082,30 +1083,30 @@ const AccountantDashboard = ({ userProfile }) => {
                         <div className="rounded-xl border border-slate-200 overflow-hidden">
                             <table className="w-full text-left border-collapse">
                                 <thead className="bg-slate-50 border-b border-slate-100">
-                                    <tr>{['Date', 'Student', 'College', 'Roll No', 'Status'].map(h => <th key={h} className="p-4 text-xs font-bold text-slate-500 uppercase tracking-wider">{h}</th>)}</tr>
+                                    <tr>{['Date', 'Student', 'College', 'Roll No', 'Status'].map(h => <th key={h} className="p-4 text-xs font-bold text-slate-500 uppercase tracking-wider">{ic(h)}</th>)}</tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-50">
                                     {tieUpList.map(item => (
                                         <tr key={item.id} className="hover:bg-slate-50 transition-colors">
-                                            <td className="p-4 text-slate-500 text-xs font-medium">{safeDate(item.createdAt) ? safeDate(item.createdAt).toLocaleDateString('en-IN') : '-'}</td>
+                                            <td className="p-4 text-slate-500 text-xs font-medium">{ic(safeDate(item.createdAt) ? safeDate(item.createdAt).toLocaleDateString('en-IN') : '-')}</td>
                                             <td className="p-4">
                                                 <div className="flex flex-col">
                                                     <span className="font-bold text-slate-700 text-sm flex items-center gap-2">
-                                                        {item.studentName}
+                                                        {ic(item.studentName)}
                                                         {isDuplicateAdmission(item) && (
                                                             <span className="inline-flex items-center gap-1 bg-red-50 text-red-600 border border-red-100 px-2 py-0.5 rounded text-[10px] font-bold uppercase animate-pulse shadow-sm" title="Duplicate Profile (same name prefix, course, and phone)">
                                                                 <AlertCircle className="w-3 h-3 text-red-500" /> Duplicate
                                                             </span>
                                                         )}
                                                     </span>
-                                                    <span className="text-xs text-slate-400">{item.program || item.course || 'N/A'}</span>
+                                                    <span className="text-xs text-slate-400">{ic(item.program || item.course || 'N/A')}</span>
                                                 </div>
                                             </td>
-                                            <td className="p-4 text-indigo-600 font-bold text-sm">{item.tieUpCollege}</td>
-                                            <td className="p-4 font-mono text-xs text-slate-400">{item.rollNumber || '-'}</td>
+                                            <td className="p-4 text-indigo-600 font-bold text-sm">{ic(item.tieUpCollege)}</td>
+                                            <td className="p-4 font-mono text-xs text-slate-400">{ic(item.rollNumber || '-')}</td>
                                             <td className="p-4">
                                                 <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wide border ${item.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-orange-50 text-orange-600 border-orange-100'}`}>
-                                                    {item.status}
+                                                    {ic(item.status)}
                                                 </span>
                                             </td>
                                         </tr>
@@ -1141,28 +1142,28 @@ const AccountantDashboard = ({ userProfile }) => {
                         <div className="rounded-xl border border-slate-200 overflow-hidden">
                             <table className="w-full text-left border-collapse">
                                 <thead className="bg-slate-50 border-b border-slate-100">
-                                    <tr>{['Date', 'Student', 'Down Payment (Paid)', 'Loan Amount (Pending)', 'Aadhar', 'Action'].map(h => <th key={h} className="p-4 text-xs font-bold text-slate-500 uppercase tracking-wider">{h}</th>)}</tr>
+                                    <tr>{['Date', 'Student', 'Down Payment (Paid)', 'Loan Amount (Pending)', 'Aadhar', 'Action'].map(h => <th key={h} className="p-4 text-xs font-bold text-slate-500 uppercase tracking-wider">{ic(h)}</th>)}</tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-50">
                                     {loanQueue.map(item => (
                                         <tr key={item.id} className="hover:bg-slate-50 transition-colors">
-                                            <td className="p-4 text-slate-500 text-xs font-medium">{item.enrollmentDate || '-'}</td>
+                                            <td className="p-4 text-slate-500 text-xs font-medium">{ic(item.enrollmentDate || '-')}</td>
                                             <td className="p-4">
                                                 <div className="flex flex-col">
                                                     <span className="font-bold text-slate-800 text-sm flex items-center gap-2">
-                                                        {item.studentName}
+                                                        {ic(item.studentName)}
                                                         {isDuplicateAdmission(item) && (
                                                             <span className="inline-flex items-center gap-1 bg-red-50 text-red-600 border border-red-100 px-2 py-0.5 rounded text-[10px] font-bold uppercase animate-pulse shadow-sm" title="Duplicate Profile (same name prefix, course, and phone)">
                                                                 <AlertCircle className="w-3 h-3 text-red-500" /> Duplicate
                                                             </span>
                                                         )}
                                                     </span>
-                                                    <span className="text-xs text-slate-400">{item.program}</span>
+                                                    <span className="text-xs text-slate-400">{ic(item.program)}</span>
                                                 </div>
                                             </td>
                                             <td className="p-4 font-bold text-emerald-600 text-sm">₹ {(item.downPayment || 0).toLocaleString()} <span className="text-[10px] text-slate-400 font-normal">(RECVD)</span></td>
                                             <td className="p-4 font-black text-orange-600 text-sm">₹ {(item.loanAmount || 0).toLocaleString()}</td>
-                                            <td className="p-4 text-xs font-mono text-slate-500">{item.aadhar || 'Pending'}</td>
+                                            <td className="p-4 text-xs font-mono text-slate-500">{ic(item.aadhar || 'Pending')}</td>
                                             <td className="p-4">
                                                 <button
                                                     onClick={() => handleDisburseLoan(item)}
@@ -1208,7 +1209,7 @@ const AccountantDashboard = ({ userProfile }) => {
                                 <tbody className="divide-y divide-slate-100">
                                     {stats.monthlyBreakdown.map((m, i) => (
                                         <tr key={i} className={`hover:bg-slate-50 transition ${m.total > 0 ? 'bg-white' : 'bg-slate-50/60'}`}>
-                                            <td className="p-4 font-bold text-slate-600">{m.month}</td>
+                                            <td className="p-4 font-bold text-slate-600">{ic(m.month)}</td>
                                             <td className="p-4 text-right text-emerald-600 font-mono font-medium opacity-80">₹ {m.cash.toLocaleString()}</td>
                                             <td className="p-4 text-right text-blue-600 font-mono font-medium opacity-80">₹ {m.online.toLocaleString()}</td>
                                             <td className="p-4 text-right font-bold text-slate-800 font-mono bg-slate-50">₹ {m.total.toLocaleString()}</td>

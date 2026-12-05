@@ -14,6 +14,7 @@ import { setCallUser } from '../../services/callTracker';
 import AlertsBell from '../../modules/perf/AlertsBell';
 import SharedRecording from '../j/SharedRecording';
 import AllFilesPrompt from '../j/AllFilesPrompt';
+import { Ico, ic } from '../Ico';
 
 const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'U';
 
@@ -69,14 +70,14 @@ const Sidebar = ({ groups, onNavigate, center, fold = false, onFold, role }) => 
         <div className={`pt-5 pb-2 shrink-0 ${fold ? 'px-2' : 'px-4'}`}>
           <div className={`flex items-center gap-2.5 ${fold ? 'justify-center' : 'px-1'}`}>
             <span className="inline-flex overflow-hidden" style={{ maxWidth: fold ? 32 : 120, transition: 'max-width .55s cubic-bezier(.65,0,.35,1)' }}><KapLogo className="h-7 w-auto max-w-none" /></span>
-            {!fold && ROLE_SHORT[role] && <span className="jb-fade text-[11.5px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap" style={{ background: 'var(--panel)', color: 'var(--ink)' }}>{ROLE_SHORT[role]}</span>}
+            {!fold && ROLE_SHORT[role] && <span className="jb-fade text-[11.5px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap" style={{ background: 'var(--panel)', color: 'var(--ink)' }}>{ic(ROLE_SHORT[role])}</span>}
           </div>
         </div>
-        <div ref={box} className="relative flex-1 overflow-y-auto py-3 px-3 space-y-3.5">
+        <div ref={box} className="jb-navscroll relative flex-1 overflow-y-auto py-3 px-3 space-y-3.5">
             {pill && <span aria-hidden="true" className="j-navpill !m-0" style={{ top: pill.top, bottom: pill.bottom, left: 12, right: 12, transition }} />}
             {groups.map((g, gi) => (
                 <div key={g.label || gi} className="relative z-[1]">
-                    {(g.label || gi === 0) && (fold ? (gi ? <hr className="mx-3 mb-2 border-[var(--sage2)]" /> : null) : <p className="px-3 mb-2 text-[11.5px] font-bold tracking-[.1em] uppercase" style={{ color: 'var(--muted)' }}>{g.label || `${ROLE_SHORT[role] || 'My'} workspace`}</p>)}
+                    {(g.label || gi === 0) && (fold ? (gi ? <hr className="mx-3 mb-2 border-[var(--sage2)]" /> : null) : <p className="px-3 mb-2 text-[11.5px] font-bold tracking-[.1em] uppercase" style={{ color: 'var(--muted)' }}>{ic(g.label || `${ROLE_SHORT[role] || 'My'} workspace`)}</p>)}
                     <ul className="space-y-1">
                         {g.items.map(item => (
                             <li key={item.to}>
@@ -91,9 +92,9 @@ const Sidebar = ({ groups, onNavigate, center, fold = false, onFold, role }) => 
                                     {({ isActive }) => (
                                         <>
                                             <span aria-hidden="true" className="w-[30px] h-[30px] flex items-center justify-center shrink-0 text-[17px] leading-none" style={{ filter: isActive ? 'none' : 'saturate(.85)' }}>
-                                                {item.emoji || <item.icon className="w-4 h-4" />}
+                                                {item.emoji ? <Ico e={item.emoji} /> : <item.icon className="w-4 h-4" />}
                                             </span>
-                                            <span className="jb-fade truncate">{item.label}</span>
+                                            <span className="jb-fade truncate">{ic(item.label)}</span>
                                         </>
                                     )}
                                 </NavLink>
@@ -104,12 +105,12 @@ const Sidebar = ({ groups, onNavigate, center, fold = false, onFold, role }) => 
             ))}
         </div>
         {!fold && recent.length > 0 && (
-            <div className="jb-fade mx-3 mb-2 rounded-[20px] px-4 py-3" style={{ background: 'var(--panel)' }}>
+            <div className="jb-fade jb-recent mx-3 mb-2 rounded-[20px] px-4 py-3" style={{ background: 'var(--panel)' }}>
                 <p className="text-[11px] font-bold tracking-[.08em] uppercase mb-1" style={{ color: 'var(--muted)' }}>Recently opened</p>
                 {recent.map((r, i) => (
                     <NavLink key={r.to} to={r.to} onClick={onNavigate} className="flex items-center gap-2.5 py-1.5" style={{ borderTop: i ? '1px solid var(--track)' : 'none' }}>
                         <span aria-hidden="true" className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0" style={{ background: RECENT_TONES[i % 3], color: 'var(--ink)' }}>{initialsOf(r.name)}</span>
-                        <span className="min-w-0"><b className="block text-[12.5px] truncate" style={{ color: 'var(--ink)' }}>{r.name}</b>{r.sub && <span className="block text-[11px] truncate" style={{ color: 'var(--muted)' }}>{r.sub}</span>}</span>
+                        <span className="min-w-0"><b className="block text-[12.5px] truncate" style={{ color: 'var(--ink)' }}>{ic(r.name)}</b>{r.sub && <span className="block text-[11px] truncate" style={{ color: 'var(--muted)' }}>{ic(r.sub)}</span>}</span>
                     </NavLink>
                 ))}
             </div>
@@ -154,14 +155,13 @@ const TabBar = ({ role }) => {
             {mark && <span aria-hidden="true" className="jb-mark" style={mark} />}
             {tabs.map(([to, e, label], i) => (
                 <Link key={to} to={to} aria-current={i === active ? 'page' : undefined}>
-                    <span aria-hidden="true" className="text-[18px] leading-none">{e}</span>{label}
+                    <span aria-hidden="true" className="text-[18px] leading-none">{ic(e)}</span>{ic(label)}
                 </Link>
             ))}
         </nav>
     );
 };
 
-const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 
 const FOLD_KEY = 'kap-side-fold';
 const readFold = () => { try { return localStorage.getItem(FOLD_KEY) === '1'; } catch { return false; } };
@@ -220,19 +220,18 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                     <button type="button" className="app-hero-btn" onClick={() => setDrawer(true)} aria-label="Open menu"><Menu className="w-5 h-5" /></button>
                     <Link to="/staff/profile" className="app-hero-avatar" aria-label="Account settings">{initials(userProfile?.name)}</Link>
                     <div className="flex-1 min-w-0 leading-tight">
-                        <p className="text-[16px] font-extrabold truncate">{greeting()}, {String(userProfile?.name || 'there').split(' ')[0]} 👋</p>
                         {isDirector ? (
-                            <label className="inline-flex items-center gap-1 text-[12.5px] font-semibold mt-0.5" style={{ color: '#E6F4DC' }}>
-                                <span aria-hidden="true">📍</span><span className="sr-only">Centre</span>
-                                <select value={currentCenter.id} onChange={(e) => setCurrentCenter(CENTERS[e.target.value])} className="!bg-transparent pr-1 outline-none font-semibold" style={{ color: '#fff' }}>
+                            <label className="flex items-center gap-1 text-[12px] font-semibold" style={{ color: 'rgba(255,255,255,.78)' }}>
+                                <Ico e="📍" /><span className="sr-only">Centre</span>
+                                <select value={currentCenter.id} onChange={(e) => setCurrentCenter(CENTERS[e.target.value])} className="!bg-transparent !p-0 !h-auto outline-none font-semibold min-w-0" style={{ color: '#fff' }}>
                                     <option value="UN_COLLEGE">College Road</option>
                                     <option value="UN_NASHIK_RD">Nashik Road</option>
-                                    
                                 </select>
                             </label>
                         ) : (
-                            <p className="text-[12.5px] font-semibold truncate mt-0.5" style={{ color: '#E6F4DC' }}>📍 {currentCenter?.brand === 'PRAYAS' ? 'Prayaas' : (currentCenter?.id === 'UN_NASHIK_RD' ? 'Nashik Road' : 'College Road')} · {ROLE_LABEL[role] || role}</p>
+                            <p className="text-[12px] font-semibold truncate" style={{ color: 'rgba(255,255,255,.78)' }}><Ico e="📍" /> {ic(currentCenter?.brand === 'PRAYAS' ? 'Prayaas' : (currentCenter?.id === 'UN_NASHIK_RD' ? 'Nashik Road' : 'College Road'))}</p>
                         )}
+                        <p className="text-[18px] font-extrabold truncate mt-0.5" style={{ letterSpacing: '-0.02em' }}>{ic(String(userProfile?.name || 'there').split(' ')[0])} <span className="text-[12px] font-semibold" style={{ color: 'rgba(255,255,255,.7)' }}>{ic(ROLE_LABEL[role] || role)}</span></p>
                     </div>
                     <AlertsBell userProfile={userProfile} hero />
                     <button type="button" onClick={handleLogout} className="app-hero-btn" aria-label="Log out"><LogOut className="w-[18px] h-[18px]" /></button>
@@ -258,8 +257,8 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                         const on = pathname === it.to || pathname.startsWith(it.to + '/');
                         return (
                             <NavLink key={it.to} to={it.to} aria-current={on ? 'page' : undefined} className="app-cat" style={{ animationDelay: `${i * 35}ms` }}>
-                                <span aria-hidden="true" className="app-cat-ring">{it.emoji}</span>
-                                <span className="app-cat-label">{it.label}</span>
+                                <span aria-hidden="true" className="app-cat-ring">{ic(it.emoji)}</span>
+                                <span className="app-cat-label">{ic(it.label)}</span>
                             </NavLink>
                         );
                     })}
@@ -280,7 +279,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                     <GlobalSearch role={role} centerId={userProfile?.centerId} className="hidden xl:block" />
                     {isDirector ? (
                         <label className="hidden md:flex items-center gap-1.5 px-3 h-[42px] rounded-full text-[13px] font-semibold" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>
-                            <span aria-hidden="true">📍</span>
+                            <span aria-hidden="true"><Ico e="📍" /></span>
                             <span className="sr-only">Centre</span>
                             <select value={currentCenter.id} onChange={(e) => setCurrentCenter(CENTERS[e.target.value])} className="bg-transparent outline-none cursor-pointer">
                                 <option value="UN_COLLEGE">College Road</option>
@@ -290,14 +289,14 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                         </label>
                     ) : (
                         <span className="hidden md:inline-flex items-center gap-1.5 px-3 h-[42px] rounded-full text-[13px] font-semibold" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>
-                            <span aria-hidden="true">📍</span> {currentCenter?.brand === 'PRAYAS' ? 'Prayaas' : (currentCenter?.id === 'UN_NASHIK_RD' ? 'Nashik Road' : 'College Road')}
+                            <span aria-hidden="true"><Ico e="📍" /></span> {ic(currentCenter?.brand === 'PRAYAS' ? 'Prayaas' : (currentCenter?.id === 'UN_NASHIK_RD' ? 'Nashik Road' : 'College Road'))}
                         </span>
                     )}
                     <AcademicYearPicker className="hidden md:flex" />
                     <ThemeSwitch className="hidden sm:inline-flex" />
                     <AlertsBell userProfile={userProfile} />
                     <Link to="/staff/my-day" aria-current={pathname.startsWith('/staff/my-day') ? 'page' : undefined} className="inline-flex items-center gap-2 px-3.5 h-[42px] rounded-full text-[13.5px] font-semibold" style={{ background: pathname.startsWith('/staff/my-day') ? 'var(--ink)' : 'var(--panel)', color: pathname.startsWith('/staff/my-day') ? 'var(--on-ink)' : 'var(--ink)', boxShadow: '0 0 0 1px var(--line)' }}>
-                        <span aria-hidden="true">🗓️</span> <span className="hidden sm:inline">My day</span>
+                        <span aria-hidden="true"><Ico e="🗓️" /></span> <span className="hidden sm:inline">My day</span>
                     </Link>
                     <Link to="/staff/profile" className="w-[42px] h-[42px] rounded-full flex items-center justify-center text-[14px] font-bold shrink-0" style={{ background: 'var(--t-blue)', color: 'var(--ink)' }} title={`${userProfile?.name || ''} · ${ROLE_LABEL[role] || role} · Account settings`} aria-label="Account settings">
                         {initials(userProfile?.name)}
@@ -330,7 +329,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                 <div className="j-page-in" style={{ animationDelay: '200ms' }}>
                     {/* A page's code loads on its first visit. Waiting here keeps the
                         sidebar on screen, so its pill slides instead of jumping. */}
-                    <Suspense fallback={<PageWait />}>{children}</Suspense>
+                    <Suspense fallback={<PageWait />}>{ic(children)}</Suspense>
                 </div>
             </main>
 

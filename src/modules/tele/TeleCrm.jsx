@@ -16,6 +16,7 @@ import {
     fetchTeleLeads, handOver, markVisited, campaignStats,
 } from '../../services/teleService';
 import { STAGE, STAGES } from './constants';
+import { Ico, ic } from '../../components/Ico';
 
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round((s || 0) / 60)}m`);
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -25,7 +26,7 @@ const RECALL = ['NEW', 'NATC', 'DNP', 'COLD', 'WARM'];
 
 const Chip = ({ stage }) => {
     const s = STAGE[stage || 'NEW'] || STAGE.NEW;
-    return <span className="inline-block rounded-full px-2 py-0.5 text-[11.5px] font-bold whitespace-nowrap" style={{ background: `${s.tone}26`, color: 'var(--ink)', boxShadow: `inset 0 0 0 1px ${s.tone}66` }}>{s.label}</span>;
+    return <span className="inline-block rounded-full px-2 py-0.5 text-[11.5px] font-bold whitespace-nowrap" style={{ background: `${s.tone}26`, color: 'var(--ink)', boxShadow: `inset 0 0 0 1px ${s.tone}66` }}>{ic(s.label)}</span>;
 };
 
 // Which campaign leads became admissions, from the Admissions board copies.
@@ -93,36 +94,36 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                 <div className="flex flex-wrap gap-2">
                     <select value={f.campaignId} onChange={set('campaignId')} className="jb-input !w-auto" aria-label="Campaign">
                         <option value="">All campaigns</option>
-                        {campaigns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        {campaigns.map(c => <option key={c.id} value={c.id}>{ic(c.name)}</option>)}
                     </select>
                     <select value={f.assignedTo} onChange={set('assignedTo')} className="jb-input !w-auto" aria-label="Caller">
                         <option value="">Every caller</option>
                         <option value="NONE">Not given to anyone</option>
-                        {people.map(p => <option key={p.uid} value={p.uid}>{p.name}</option>)}
+                        {people.map(p => <option key={p.uid} value={p.uid}>{ic(p.name)}</option>)}
                     </select>
                     <select value={f.stage} onChange={set('stage')} className="jb-input !w-auto" aria-label="Stage">
                         <option value="">Every stage</option>
-                        {STAGES.map(s => <option key={s.id} value={s.id}>{s.label}{byStage[s.id] && !f.stage ? ` · ${byStage[s.id]}` : ''}</option>)}
+                        {STAGES.map(s => <option key={s.id} value={s.id}>{ic(s.label)}{ic(byStage[s.id] && !f.stage ? ` · ${byStage[s.id]}` : '')}</option>)}
                     </select>
                     <input value={f.phone} onChange={set('phone')} placeholder="Phone number" inputMode="numeric" className="jb-input !w-[150px]" aria-label="Phone number" />
                     <input value={q} onChange={e => setQ(e.target.value)} placeholder="Name or school" className="jb-input !w-[170px]" aria-label="Name or school" />
                 </div>
                 {rows !== null && (
                     <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>
-                        {shown.length.toLocaleString('en-IN')} leads{rows.length >= 1500 ? ' (first 1,500: narrow the filters to see the rest)' : ''}
+                        {shown.length.toLocaleString('en-IN')} leads{ic(rows.length >= 1500 ? ' (first 1,500: narrow the filters to see the rest)' : '')}
                     </p>
                 )}
             </Card>
 
             {sel.length > 0 && (
                 <div className="jb-rise flex flex-wrap items-center gap-2 rounded-2xl px-4 py-3" style={{ background: 'var(--t-blue)' }}>
-                    <b className="text-[13.5px]">{sel.length} picked</b>
+                    <b className="text-[13.5px]">{ic(sel.length)} picked</b>
                     <span className="text-[13px]">Give them to</span>
                     <select value={to} onChange={e => setTo(e.target.value)} className="jb-input !w-auto !py-1.5" aria-label="New caller">
                         <option value="">Pick a caller</option>
-                        {people.map(p => <option key={p.uid} value={p.uid}>{p.name}</option>)}
+                        {people.map(p => <option key={p.uid} value={p.uid}>{ic(p.name)}</option>)}
                     </select>
-                    <button type="button" className="jb-act jb-act-ink !py-1.5" disabled={busy === 'give'} onClick={give}>{busy === 'give' ? 'Saving…' : 'Give for a fresh call'}</button>
+                    <button type="button" className="jb-act jb-act-ink !py-1.5" disabled={busy === 'give'} onClick={give}>{ic(busy === 'give' ? 'Saving…' : 'Give for a fresh call')}</button>
                     <button type="button" className="jb-act jb-act-line !py-1.5" onClick={() => setSel([])}>Clear</button>
                 </div>
             )}
@@ -142,17 +143,17 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                                 {shown.slice(0, 300).map(l => (
                                     <tr key={l.id} style={{ borderTop: '1px solid var(--line)' }}>
                                         <td className="px-2 py-2"><input type="checkbox" aria-label={`Pick ${l.studentName || l.phone}`} checked={sel.includes(l.id)} onChange={() => setSel(x => (x.includes(l.id) ? x.filter(y => y !== l.id) : [...x, l.id]))} /></td>
-                                        <td className="px-2 py-2"><b className="block">{l.studentName || 'No name'}</b><span className="text-[12px] tabular-nums" style={{ color: 'var(--muted)' }}>{l.phone}{l.school ? ` · ${l.school}` : ''}</span></td>
+                                        <td className="px-2 py-2"><b className="block">{ic(l.studentName || 'No name')}</b><span className="text-[12px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic(l.phone)}{ic(l.school ? ` · ${l.school}` : '')}</span></td>
                                         <td className="px-2 py-2"><Chip stage={l.stage} /></td>
                                         <td className="px-2 py-2">{l.assignedToName || <span style={{ color: 'var(--muted)' }}>Not given</span>}
                                             {(l.prevCallers || []).length > 0 && <span className="block text-[11.5px]" style={{ color: 'var(--muted)' }}>before: {l.prevCallers.map(p => p.name).join(', ')}</span>}</td>
-                                        <td className="px-2 py-2 text-right tabular-nums">{l.callCount || 0}</td>
-                                        <td className="px-2 py-2" style={{ color: 'var(--muted)' }}>{toMs(l.lastCallAt) ? ago(toMs(l.lastCallAt)) : 'Not called'}</td>
-                                        <td className="px-2 py-2" style={{ color: 'var(--muted)' }}>{l.campaignName || l.uploadName || ''}</td>
+                                        <td className="px-2 py-2 text-right tabular-nums">{ic(l.callCount || 0)}</td>
+                                        <td className="px-2 py-2" style={{ color: 'var(--muted)' }}>{ic(toMs(l.lastCallAt) ? ago(toMs(l.lastCallAt)) : 'Not called')}</td>
+                                        <td className="px-2 py-2" style={{ color: 'var(--muted)' }}>{ic(l.campaignName || l.uploadName || '')}</td>
                                         <td className="px-2 py-2 text-right whitespace-nowrap">
                                             {l.promotedLeadId
                                                 ? <Link to={`/staff/leads/${l.promotedLeadId}`} className="jb-act jb-act-line !py-1 !px-2.5 text-[12px]">On Admissions ›</Link>
-                                                : STAGE[l.stage || 'NEW']?.open !== false && <button type="button" disabled={busy === l.id} className="jb-act jb-act-line !py-1 !px-2.5 text-[12px]" onClick={() => visited(l)}>{busy === l.id ? 'Saving…' : '🏫 Visited'}</button>}
+                                                : STAGE[l.stage || 'NEW']?.open !== false && <button type="button" disabled={busy === l.id} className="jb-act jb-act-line !py-1 !px-2.5 text-[12px]" onClick={() => visited(l)}>{ic(busy === l.id ? 'Saving…' : '🏫 Visited')}</button>}
                                         </td>
                                     </tr>
                                 ))}
@@ -205,31 +206,31 @@ const NewCampaign = ({ centre, user, people, uploads, onDone }) => {
                     <p className="text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>LEADS FROM</p>
                     <div className="flex flex-wrap gap-1.5">
                         <button type="button" aria-pressed={!files.length} onClick={() => setFiles([])} className={`jb-act ${!files.length ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>Every upload</button>
-                        {uploads.map(u => <button key={u.id} type="button" aria-pressed={files.includes(u.id)} onClick={() => toggle(setFiles, u.id)} className={`jb-act ${files.includes(u.id) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{u.name}</button>)}
+                        {uploads.map(u => <button key={u.id} type="button" aria-pressed={files.includes(u.id)} onClick={() => toggle(setFiles, u.id)} className={`jb-act ${files.includes(u.id) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(u.name)}</button>)}
                     </div>
                 </div>
                 <div>
                     <p className="text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>STAGES</p>
                     <div className="flex flex-wrap gap-1.5">
-                        {STAGES.filter(s => s.open && !s.promote).map(s => <button key={s.id} type="button" aria-pressed={stages.includes(s.id)} onClick={() => toggle(setStages, s.id)} className={`jb-act ${stages.includes(s.id) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{s.label}</button>)}
+                        {STAGES.filter(s => s.open && !s.promote).map(s => <button key={s.id} type="button" aria-pressed={stages.includes(s.id)} onClick={() => toggle(setStages, s.id)} className={`jb-act ${stages.includes(s.id) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(s.label)}</button>)}
                     </div>
                 </div>
                 <div>
                     <p className="text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>TEAM</p>
                     {people.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No telecallers at this centre yet.</p> : (
                         <div className="flex flex-wrap gap-1.5">
-                            {people.map(p => <button key={p.uid} type="button" aria-pressed={team.includes(p.uid)} onClick={() => toggle(setTeam, p.uid)} className={`jb-act ${team.includes(p.uid) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{team.includes(p.uid) ? '✓ ' : ''}{p.name}</button>)}
+                            {people.map(p => <button key={p.uid} type="button" aria-pressed={team.includes(p.uid)} onClick={() => toggle(setTeam, p.uid)} className={`jb-act ${team.includes(p.uid) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(team.includes(p.uid) ? '✓ ' : '')}{ic(p.name)}</button>)}
                         </div>
                     )}
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-[13px]" style={{ color: 'var(--muted)' }}>{pool === null ? 'Counting…' : `${pool.length.toLocaleString('en-IN')} waiting leads match`}</span>
+                    <span className="text-[13px]" style={{ color: 'var(--muted)' }}>{ic(pool === null ? 'Counting…' : `${pool.length.toLocaleString('en-IN')} waiting leads match`)}</span>
                     <label className="text-[13px] font-bold flex items-center gap-2">How many
                         <input type="number" min={1} value={howMany} onChange={e => setHowMany(e.target.value)} placeholder={String((pool || []).length)} className="jb-input !w-24 !py-1.5" />
                     </label>
                 </div>
-                {team.length > 0 && n > 0 && <p className="text-[13px] rounded-2xl px-3 py-2" style={{ background: 'var(--okbg)' }}>Each of the {team.length} callers gets about {Math.ceil(n / team.length)} leads.</p>}
-                <button type="button" className="jb-act jb-act-ink" disabled={busy || !name.trim() || !team.length || !n} onClick={go}>{busy ? 'Starting…' : `Start campaign with ${n.toLocaleString('en-IN')} leads`}</button>
+                {team.length > 0 && n > 0 && <p className="text-[13px] rounded-2xl px-3 py-2" style={{ background: 'var(--okbg)' }}>Each of the {ic(team.length)} callers gets about {Math.ceil(n / team.length)} leads.</p>}
+                <button type="button" className="jb-act jb-act-ink" disabled={busy || !name.trim() || !team.length || !n} onClick={go}>{ic(busy ? 'Starting…' : `Start campaign with ${n.toLocaleString('en-IN')} leads`)}</button>
             </div>
         </Card>
     );
@@ -262,12 +263,12 @@ const CampaignReport = ({ c, user, admitted, onBack }) => {
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <button type="button" className="text-[13px] font-bold" style={{ color: 'var(--muted)' }} onClick={onBack}>‹ All campaigns</button>
-                    <h2 className="jb-h text-[22px]">📣 {c.name}</h2>
-                    <p className="text-[13px]" style={{ color: 'var(--muted)' }}>Team: {(c.team || []).map(x => x.name).join(', ')} · started {dateLabel(toMs(c.createdAt))} by {c.by}</p>
+                    <h2 className="jb-h text-[22px]"><Ico e="📣" /> {ic(c.name)}</h2>
+                    <p className="text-[13px]" style={{ color: 'var(--muted)' }}>Team: {(c.team || []).map(x => x.name).join(', ')} · started {dateLabel(toMs(c.createdAt))} by {ic(c.by)}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <button type="button" className="jb-act jb-act-ink" disabled={busy || !recall.length} onClick={rotate}>{busy ? 'Swapping…' : `🔁 Second call by another caller (${recall.length})`}</button>
-                    <button type="button" className="jb-act jb-act-line" onClick={() => setCampaignStatus(c.id, c.status === 'DONE' ? 'ACTIVE' : 'DONE')}>{c.status === 'DONE' ? 'Open again' : 'Mark finished'}</button>
+                    <button type="button" className="jb-act jb-act-ink" disabled={busy || !recall.length} onClick={rotate}>{ic(busy ? 'Swapping…' : `🔁 Second call by another caller (${recall.length})`)}</button>
+                    <button type="button" className="jb-act jb-act-line" onClick={() => setCampaignStatus(c.id, c.status === 'DONE' ? 'ACTIVE' : 'DONE')}>{ic(c.status === 'DONE' ? 'Open again' : 'Mark finished')}</button>
                 </div>
             </div>
             {leads === null ? <div className="jb-sk h-[300px] rounded-3xl" /> : (
@@ -282,13 +283,13 @@ const CampaignReport = ({ c, user, admitted, onBack }) => {
                         {v.people.length === 0 ? <Empty emoji="🎧">No calls yet.</Empty> : (
                             <div className="overflow-x-auto -mx-2">
                                 <table className="w-full text-[13px]" style={{ minWidth: 560 }}>
-                                    <thead><tr className="text-left text-[12px]" style={{ color: 'var(--muted)' }}>{['Caller', 'Leads now', 'Calls', 'Connected', 'Talk', 'Interested', 'Visited'].map(h => <th key={h} className="px-2 py-2">{h}</th>)}</tr></thead>
+                                    <thead><tr className="text-left text-[12px]" style={{ color: 'var(--muted)' }}>{['Caller', 'Leads now', 'Calls', 'Connected', 'Talk', 'Interested', 'Visited'].map(h => <th key={h} className="px-2 py-2">{ic(h)}</th>)}</tr></thead>
                                     <tbody>{v.people.map(p => (
                                         <tr key={p.name} style={{ borderTop: '1px solid var(--line)' }}>
-                                            <td className="px-2 py-2"><span className="flex items-center gap-2"><Avatar name={p.name} size={26} /><b>{p.name}</b></span></td>
-                                            <td className="px-2 py-2 tabular-nums">{p.leads}</td><td className="px-2 py-2 tabular-nums">{p.calls}</td>
-                                            <td className="px-2 py-2 tabular-nums">{p.connected} <span style={{ color: 'var(--muted)' }}>({pct(p.connected, p.calls)}%)</span></td>
-                                            <td className="px-2 py-2 tabular-nums">{mins(p.talk)}</td><td className="px-2 py-2 tabular-nums">{p.hot}</td><td className="px-2 py-2 tabular-nums">{p.visited}</td>
+                                            <td className="px-2 py-2"><span className="flex items-center gap-2"><Avatar name={p.name} size={26} /><b>{ic(p.name)}</b></span></td>
+                                            <td className="px-2 py-2 tabular-nums">{ic(p.leads)}</td><td className="px-2 py-2 tabular-nums">{ic(p.calls)}</td>
+                                            <td className="px-2 py-2 tabular-nums">{ic(p.connected)} <span style={{ color: 'var(--muted)' }}>({pct(p.connected, p.calls)}%)</span></td>
+                                            <td className="px-2 py-2 tabular-nums">{mins(p.talk)}</td><td className="px-2 py-2 tabular-nums">{ic(p.hot)}</td><td className="px-2 py-2 tabular-nums">{ic(p.visited)}</td>
                                         </tr>))}</tbody>
                                 </table>
                             </div>
@@ -296,7 +297,7 @@ const CampaignReport = ({ c, user, admitted, onBack }) => {
                     </Card>
                     <Card title="Where the leads are" sub="Stage of every lead in this campaign">
                         <div className="flex flex-wrap gap-2">
-                            {STAGES.map(s => { const k = (leads || []).filter(l => (l.stage || 'NEW') === s.id).length; return k ? <span key={s.id} className="flex items-center gap-1.5"><Chip stage={s.id} /><b className="tabular-nums text-[13px]">{k}</b></span> : null; })}
+                            {STAGES.map(s => { const k = (leads || []).filter(l => (l.stage || 'NEW') === s.id).length; return k ? <span key={s.id} className="flex items-center gap-1.5"><Chip stage={s.id} /><b className="tabular-nums text-[13px]">{ic(k)}</b></span> : null; })}
                         </div>
                     </Card>
                 </>
@@ -324,7 +325,7 @@ export const Campaigns = ({ centre, user, people, uploads }) => {
     if (c) return <CampaignReport c={c} user={user} admitted={admitted} onBack={() => setOpen(null)} />;
     return (
         <div className="space-y-4">
-            <div className="flex justify-end"><button type="button" className="jb-act jb-act-ink" onClick={() => setAdding(a => !a)}>{adding ? 'Close' : '+ New campaign'}</button></div>
+            <div className="flex justify-end"><button type="button" className="jb-act jb-act-ink" onClick={() => setAdding(a => !a)}>{ic(adding ? 'Close' : '+ New campaign')}</button></div>
             {adding && <NewCampaign centre={centre} user={user} people={people} uploads={uploads} onDone={(id) => { setAdding(false); setOpen(id); }} />}
             {list === null ? <div className="jb-sk h-[200px] rounded-3xl" /> : list.length === 0 ? <Card><Empty emoji="📣">No campaigns at this centre yet. Start one to give a set of leads to a team.</Empty></Card> : (
                 <div className="grid md:grid-cols-2 gap-4">
@@ -333,13 +334,13 @@ export const Campaigns = ({ centre, user, people, uploads }) => {
                         return (
                             <button key={x.id} type="button" onClick={() => setOpen(x.id)} className="jb-card jb-rise jb-lift text-left p-5" style={{ animationDelay: `${i * 50}ms` }}>
                                 <span className="flex items-start justify-between gap-2">
-                                    <b className="text-[16px]">📣 {x.name}</b>
-                                    <span className="text-[11.5px] font-bold rounded-full px-2 py-0.5" style={{ background: x.status === 'DONE' ? 'var(--cream2)' : 'var(--okbg)' }}>{x.status === 'DONE' ? 'Finished' : 'Running'}</span>
+                                    <b className="text-[16px]"><Ico e="📣" /> {ic(x.name)}</b>
+                                    <span className="text-[11.5px] font-bold rounded-full px-2 py-0.5" style={{ background: x.status === 'DONE' ? 'var(--cream2)' : 'var(--okbg)' }}>{ic(x.status === 'DONE' ? 'Finished' : 'Running')}</span>
                                 </span>
                                 <span className="block text-[12.5px] mt-0.5" style={{ color: 'var(--muted)' }}>{(x.team || []).map(m => m.name).join(', ')} · {dateLabel(toMs(x.createdAt))}</span>
                                 <span className="grid grid-cols-4 gap-2 mt-3 text-[12px]">
                                     {[['Leads', t?.leads], ['Called', t?.called], ['Interested', t?.hot], ['Admissions', t?.admitted]].map(([k, n]) => (
-                                        <span key={k} className="rounded-xl px-2 py-1.5" style={{ background: 'var(--cream)' }}><b className="block text-[16px] tabular-nums">{n ?? '…'}</b>{k}</span>
+                                        <span key={k} className="rounded-xl px-2 py-1.5" style={{ background: 'var(--cream)' }}><b className="block text-[16px] tabular-nums">{ic(n ?? '…')}</b>{ic(k)}</span>
                                     ))}
                                 </span>
                             </button>

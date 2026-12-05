@@ -7,6 +7,7 @@ import { doc, collection, query, where, onSnapshot } from 'firebase/firestore'; 
 import { Card, Tile, Count, Avatar, Contact, Empty } from '../../../components/j';
 import { exportToCSV } from '../../../utils/exportUtils';
 import StudentAcademicProfile from '../../../components/StudentAcademicProfile';
+import { Ico, ic } from '../../../components/Ico';
 
 const BatchDetails = () => {
     const { id } = useParams();
@@ -160,15 +161,15 @@ const BatchDetails = () => {
             <section className="jb-rise rounded-[24px] p-5 sm:p-6 flex flex-wrap items-center gap-5" style={{ background: 'var(--pine)', color: '#fff' }}>
                 <div className="flex-1 min-w-[220px]">
                     <span className="inline-block text-[11.5px] font-bold px-3 py-1 rounded-full mb-2" style={{ background: 'rgba(255,255,255,.16)' }}>{String(batch.course || '').replace(/_/g, ' ')}</span>
-                    <h1 className="text-[28px] sm:text-[34px] font-extrabold tracking-tight leading-tight">{batch.name}</h1>
-                    <p className="text-[13.5px] mt-1" style={{ color: '#DCE8D2' }}>🗓️ {startLabel ? `Starts ${startLabel}` : 'Start date not set'} · {Math.max(0, seats - students.length)} seats left</p>
+                    <h1 className="text-[28px] sm:text-[34px] font-extrabold tracking-tight leading-tight">{ic(batch.name)}</h1>
+                    <p className="text-[13.5px] mt-1" style={{ color: '#DCE8D2' }}><Ico e="🗓️" /> {ic(startLabel ? `Starts ${startLabel}` : 'Start date not set')} · {Math.max(0, seats - students.length)} seats left</p>
                     <div className="mt-3 h-2.5 rounded-full overflow-hidden max-w-[360px]" style={{ background: 'rgba(255,255,255,.18)' }}>
                         <span className="jb-growx block h-full rounded-full" style={{ width: `${filled}%`, background: '#C9E7A8' }} />
                     </div>
                 </div>
                 <div className="text-center rounded-[20px] px-5 py-3" style={{ background: 'rgba(255,255,255,.12)' }}>
                     <p className="text-[34px] font-extrabold leading-none"><Count value={students.length} /></p>
-                    <p className="text-[12px] mt-1" style={{ color: '#DCE8D2' }}>of {seats} enrolled</p>
+                    <p className="text-[12px] mt-1" style={{ color: '#DCE8D2' }}>of {ic(seats)} enrolled</p>
                 </div>
             </section>
 
@@ -185,7 +186,7 @@ const BatchDetails = () => {
                         {batch.faculty.map((fac, i) => (
                             <span key={i} className="flex items-center gap-2 rounded-full pl-1.5 pr-3.5 py-1.5" style={{ background: 'var(--cream)' }}>
                                 <Avatar name={fac.name} size={30} />
-                                <span className="text-[13px]"><b>{fac.name}</b> <span style={{ color: 'var(--muted)' }}>· {fac.subject}</span></span>
+                                <span className="text-[13px]"><b>{ic(fac.name)}</b> <span style={{ color: 'var(--muted)' }}>· {ic(fac.subject)}</span></span>
                             </span>
                         ))}
                     </div>
@@ -194,15 +195,15 @@ const BatchDetails = () => {
 
             <Card title={`Students · ${students.length}`} delay={160}
                 right={<div className="flex flex-wrap gap-2 justify-end">
-                    <button type="button" onClick={handleDownloadContacts} className="jb-act" style={{ background: 'var(--wa-bg)', color: 'var(--wa)' }}>💬 WhatsApp contacts</button>
+                    <button type="button" onClick={handleDownloadContacts} className="jb-act" style={{ background: 'var(--wa-bg)', color: 'var(--wa)' }}><Ico e="💬" /> WhatsApp contacts</button>
                     <button type="button" onClick={handleExport} className="jb-act jb-act-line">⬇️ Export</button>
                 </div>}>
                 <label className="flex items-center gap-2.5 rounded-full px-4 h-[44px] mb-3" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
-                    <span aria-hidden="true">🔎</span>
+                    <span aria-hidden="true"><Ico e="🔎" /></span>
                     <input type="text" placeholder="Search by name, phone or roll no" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
                         aria-label="Search students" className="flex-1 min-w-0 text-[14px]" style={{ border: 0, background: 'transparent', outline: 'none', boxShadow: 'none' }} />
                 </label>
-                {filteredStudents.length === 0 ? <Empty emoji="🔎">{searchTerm ? 'No matching students.' : 'No students in this batch yet.'}</Empty> : (
+                {filteredStudents.length === 0 ? <Empty emoji="🔎">{ic(searchTerm ? 'No matching students.' : 'No students in this batch yet.')}</Empty> : (
                     <ul className="flex flex-col gap-1.5">
                         {filteredStudents.map((std, i) => {
                             const bal = (Number(std.amount) || 0) - (Number(std.totalPaid) || 0);
@@ -210,10 +211,10 @@ const BatchDetails = () => {
                                 <li key={std.id} className="jb-row jb-rise flex flex-wrap items-center gap-3 rounded-2xl px-3 py-2.5" style={{ background: 'var(--cream)', animationDelay: `${Math.min(i, 12) * 30}ms` }}>
                                     <Avatar name={std.studentName} size={38} />
                                     <span className="flex-1 min-w-[140px]">
-                                        <b className="block text-[14px] truncate">{std.studentName}</b>
-                                        <span className="block text-[12px]" style={{ color: 'var(--muted)' }}>{std.rollNumber ? `Roll ${std.rollNumber}` : 'Roll not given yet'} · {std.phone}</span>
+                                        <b className="block text-[14px] truncate">{ic(std.studentName)}</b>
+                                        <span className="block text-[12px]" style={{ color: 'var(--muted)' }}>{ic(std.rollNumber ? `Roll ${std.rollNumber}` : 'Roll not given yet')} · {ic(std.phone)}</span>
                                     </span>
-                                    <span className="jb-tag" style={{ background: bal > 100 ? 'var(--t-coral)' : 'var(--t-sage)', color: 'var(--ink)' }}>{bal > 100 ? `₹${Math.round(bal).toLocaleString('en-IN')} due` : '✓ Fees clear'}</span>
+                                    <span className="jb-tag" style={{ background: bal > 100 ? 'var(--t-coral)' : 'var(--t-sage)', color: 'var(--ink)' }}>{ic(bal > 100 ? `₹${Math.round(bal).toLocaleString('en-IN')} due` : '✓ Fees clear')}</span>
                                     <Contact name={std.studentName} phone={std.parentPhone || std.phone} size="sm" />
                                     <button type="button" className="jb-act jb-act-line" onClick={() => setSelectedStudent(std)}>Marks</button>
                                     <Link to={`/staff/student/${std.id}`} className="jb-act jb-act-ink">Profile ›</Link>

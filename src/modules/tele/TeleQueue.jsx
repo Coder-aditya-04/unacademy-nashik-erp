@@ -17,6 +17,7 @@ import { ratingText } from '../../utils/timeline';
 import { STAGE, STAGES, RESULTS, RESULT } from './constants';
 import { workTime } from './workTime.js';
 import TargetCard from '../perf/TargetCard';
+import { Ico, ic } from '../../components/Ico';
 
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
@@ -112,30 +113,30 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
                     <div className="flex items-start justify-between gap-3">
                         <div>
                             <h2 className="jb-h text-[19px]">How did the call go?</h2>
-                            <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{lead.studentName} · {source === 'calllog' ? `talked ${mins(secs)} (from the phone's call log)` : secs ? `about ${mins(secs)} away from the page` : 'logged by hand'}</p>
+                            <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{ic(lead.studentName)} · {ic(source === 'calllog' ? `talked ${mins(secs)} (from the phone's call log)` : secs ? `about ${mins(secs)} away from the page` : 'logged by hand')}</p>
                         </div>
-                        <button type="button" onClick={onClose} className="jb-act jb-act-line" aria-label="Close">✕</button>
+                        <button type="button" onClick={onClose} className="jb-act jb-act-line" aria-label="Close"><Ico e="✕" /></button>
                     </div>
                     <p className="text-[12px] font-bold mt-4 mb-1.5" style={{ color: 'var(--muted)' }}>CALL RESULT</p>
                     <div className="flex flex-wrap gap-1.5">
-                        {RESULTS.map(r => <button key={r.id} type="button" className={chip(result === r.id)} style={{ padding: '7px 11px', fontSize: 13 }} onClick={() => setResult(r.id)}>{r.e} {r.label}</button>)}
+                        {RESULTS.map(r => <button key={r.id} type="button" className={chip(result === r.id)} style={{ padding: '7px 11px', fontSize: 13 }} onClick={() => setResult(r.id)}>{ic(r.e)} {ic(r.label)}</button>)}
                     </div>
                     <p className="text-[12px] font-bold mt-4 mb-1.5" style={{ color: 'var(--muted)' }}>LEAD STAGE</p>
                     <div className="flex flex-wrap gap-1.5">
-                        {STAGES.map(s => <button key={s.id} type="button" className={chip(stage === s.id)} style={{ padding: '6px 10px', fontSize: 12.5 }} onClick={() => setStage(s.id)}>{s.label}</button>)}
+                        {STAGES.map(s => <button key={s.id} type="button" className={chip(stage === s.id)} style={{ padding: '6px 10px', fontSize: 12.5 }} onClick={() => setStage(s.id)}>{ic(s.label)}</button>)}
                     </div>
-                    {STAGE[stage]?.promote && !lead.promotedLeadId && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}>🏫 The parents have visited, so saving this moves the lead to the Admissions board for the counsellor.</p>}
+                    {STAGE[stage]?.promote && !lead.promotedLeadId && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}><Ico e="🏫" /> The parents have visited, so saving this moves the lead to the Admissions board for the counsellor.</p>}
                     {toBoard && (
                         <label className="block mt-4 text-[12px] font-bold" style={{ color: 'var(--muted)' }}>COUNSELLOR FOR THE VISIT
                             <select value={cn} onChange={e => setCn(e.target.value)} className="mt-1 w-full rounded-xl px-3 py-2.5 text-[14px] font-semibold" style={{ background: 'var(--panel)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
                                 <option value="">Let the manager decide</option>
-                                {team.map(u => <option key={u.uid} value={u.uid}>{u.name}{String(u.role).toUpperCase() === 'MANAGER' ? ' (Manager)' : ''}</option>)}
+                                {team.map(u => <option key={u.uid} value={u.uid}>{ic(u.name)}{ic(String(u.role).toUpperCase() === 'MANAGER' ? ' (Manager)' : '')}</option>)}
                             </select>
                             <span className="block font-normal text-[12px] mt-1">They see the student's profile and your call notes on their screen when the parents come.</span>
                         </label>
                     )}
                     <div className="grid grid-cols-2 gap-2 mt-4">
-                        <label className="text-[12px] font-bold" style={{ color: 'var(--muted)' }}>{needsDate ? 'DATE *' : 'CALL BACK ON'}
+                        <label className="text-[12px] font-bold" style={{ color: 'var(--muted)' }}>{ic(needsDate ? 'DATE *' : 'CALL BACK ON')}
                             <input type="date" value={day} min={ymd(Date.now())} onChange={e => setDay(e.target.value)} className="mt-1 w-full rounded-xl px-3 py-2 text-[14px]" style={{ background: 'var(--panel)', border: '1px solid var(--line)', color: 'var(--ink)' }} />
                         </label>
                         <label className="text-[12px] font-bold" style={{ color: 'var(--muted)' }}>TIME
@@ -144,7 +145,7 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
                     </div>
                     <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} maxLength={500} placeholder="Note, e.g. Wants NEET 2 year, will visit with father on Sunday"
                         className="mt-3 w-full rounded-xl px-3 py-2 text-[14px]" style={{ background: 'var(--panel)', border: '1px solid var(--line)', color: 'var(--ink)' }} />
-                    <button type="button" disabled={busy} onClick={save} className="jb-act jb-act-ink w-full justify-center mt-3" style={{ padding: '12px', fontSize: 15 }}>{busy ? 'Saving…' : 'Save and next lead →'}</button>
+                    <button type="button" disabled={busy} onClick={save} className="jb-act jb-act-ink w-full justify-center mt-3" style={{ padding: '12px', fontSize: 15 }}>{ic(busy ? 'Saving…' : 'Save and next lead →')}</button>
                 </div>
             </div>
         </Layer>
@@ -239,19 +240,19 @@ const TeleQueue = ({ userProfile }) => {
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="jb-h text-[26px]">Calling queue</h1>
-                    <p className="jb-sub text-[14px]">{v.queue.length ? `${v.due} call-backs due · ${v.fresh} new leads` : 'Nothing left to call right now'}</p>
+                    <p className="jb-sub text-[14px]">{ic(v.queue.length ? `${v.due} call-backs due · ${v.fresh} new leads` : 'Nothing left to call right now')}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <Seg size="sm" label="View" value={view} onChange={setView} pillBg="var(--ink)" onInk="var(--on-ink)"
                         options={[{ value: 'QUEUE', label: '📞 Queue' }, { value: 'FOLLOW', label: `⏰ Follow-ups ${groups[0][1].length + groups[1][1].length || ''}`.trim() }, { value: 'ALL', label: '📋 My leads' }]} />
-                    {inApp() && <button type="button" aria-pressed={auto} onClick={() => setAuto(a => !a)} className={`jb-act ${auto ? 'jb-act-ink' : 'jb-act-line'}`}>⚡ Auto-dial {auto ? 'on' : 'off'}</button>}
+                    {inApp() && <button type="button" aria-pressed={auto} onClick={() => setAuto(a => !a)} className={`jb-act ${auto ? 'jb-act-ink' : 'jb-act-line'}`}><Ico e="⚡" /> Auto-dial {ic(auto ? 'on' : 'off')}</button>}
                 </div>
             </div>
 
             {countdown && (
                 <div role="status" className="jb-rise flex flex-wrap items-center gap-3 rounded-[20px] px-4 py-3" style={{ background: 'var(--pine)', color: '#fff' }}>
-                    <span className="jb-pop w-10 h-10 rounded-full flex items-center justify-center text-[18px] font-extrabold" key={countdown.n} style={{ background: '#fff', color: 'var(--ink)' }}>{countdown.n}</span>
-                    <span className="flex-1 min-w-[160px]"><b className="block">Calling {countdown.lead.studentName} next</b><span className="text-[12.5px]" style={{ color: '#DCE8D2' }}>{countdown.lead.phone} · {STAGE[countdown.lead.stage || 'NEW'].label}</span></span>
+                    <span className="jb-pop w-10 h-10 rounded-full flex items-center justify-center text-[18px] font-extrabold" key={countdown.n} style={{ background: '#fff', color: 'var(--ink)' }}>{ic(countdown.n)}</span>
+                    <span className="flex-1 min-w-[160px]"><b className="block">Calling {ic(countdown.lead.studentName)} next</b><span className="text-[12.5px]" style={{ color: '#DCE8D2' }}>{ic(countdown.lead.phone)} · {ic(STAGE[countdown.lead.stage || 'NEW'].label)}</span></span>
                     <button type="button" className="jb-act" style={{ background: '#fff', color: '#1D2A22' }} onClick={() => { const l = countdown.lead; setCountdown(null); setSelId(l.id); dial(l, l.phone); }}>Call now</button>
                     <button type="button" className="jb-act" style={{ background: 'rgba(255,255,255,.15)', color: '#fff' }} onClick={() => setCountdown(null)}>Stop</button>
                 </div>
@@ -274,9 +275,9 @@ const TeleQueue = ({ userProfile }) => {
                                 <div className="space-y-1.5">
                                     {list.slice(0, 30).map(l => (
                                         <div key={l.id} className="flex items-center gap-2 rounded-2xl px-3 py-2" style={{ background: bg }}>
-                                            <span className="flex-1 min-w-0"><b className="block text-[13.5px] truncate">{l.studentName}</b>
-                                                <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>⏰ {l.nextFollowUp} · {STAGE[l.stage || 'NEW'].label}{l.lastNote ? ` · ${l.lastNote}` : ''}</span></span>
-                                            <a data-queue="1" href={`tel:+91${l.phone}`} onClick={(e) => { setSelId(l.id); setView('QUEUE'); dial(l, l.phone, e); }} className="jb-act jb-act-ink !py-2">📞 Call</a>
+                                            <span className="flex-1 min-w-0"><b className="block text-[13.5px] truncate">{ic(l.studentName)}</b>
+                                                <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}><Ico e="⏰" /> {ic(l.nextFollowUp)} · {ic(STAGE[l.stage || 'NEW'].label)}{ic(l.lastNote ? ` · ${l.lastNote}` : '')}</span></span>
+                                            <a data-queue="1" href={`tel:+91${l.phone}`} onClick={(e) => { setSelId(l.id); setView('QUEUE'); dial(l, l.phone, e); }} className="jb-act jb-act-ink !py-2"><Ico e="📞" /> Call</a>
                                         </div>
                                     ))}
                                 </div>
@@ -289,14 +290,14 @@ const TeleQueue = ({ userProfile }) => {
             {view === 'ALL' && (
                 <Card title={`My leads · ${allMine.length}`} right={
                     <label className="flex items-center gap-2 rounded-full px-3 h-[38px]" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
-                        <span aria-hidden="true">🔎</span>
+                        <span aria-hidden="true"><Ico e="🔎" /></span>
                         <input value={find} onChange={e => setFind(e.target.value)} placeholder="Name or phone" aria-label="Search my leads" className="w-[150px] text-[13px]" style={{ border: 0, background: 'transparent', outline: 'none' }} />
                     </label>}>
                     <div className="flex flex-wrap gap-1.5 mb-3">
-                        <button type="button" aria-pressed={!stageF} onClick={() => setStageF('')} className={`jb-act ${!stageF ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '5px 10px', fontSize: 12 }}>All {(leads || []).length}</button>
+                        <button type="button" aria-pressed={!stageF} onClick={() => setStageF('')} className={`jb-act ${!stageF ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '5px 10px', fontSize: 12 }}>All {ic((leads || []).length)}</button>
                         {STAGES.filter(st => stageCounts[st.id]).map(st => (
                             <button key={st.id} type="button" aria-pressed={stageF === st.id} onClick={() => setStageF(st.id)} className={`jb-act ${stageF === st.id ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '5px 10px', fontSize: 12 }}>
-                                <span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: st.tone }} />{st.label} {stageCounts[st.id]}
+                                <span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: st.tone }} />{ic(st.label)} {ic(stageCounts[st.id])}
                             </button>
                         ))}
                     </div>
@@ -304,13 +305,13 @@ const TeleQueue = ({ userProfile }) => {
                         {allMine.slice(0, 60).map(l => (
                             <button key={l.id} type="button" onClick={() => { setSelId(l.id); setView('QUEUE'); }} className="jb-row w-full text-left flex items-center gap-2" style={{ padding: '8px 10px', borderRadius: 14, background: 'var(--cream)' }}>
                                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: STAGE[l.stage || 'NEW'].tone }} />
-                                <span className="flex-1 min-w-0"><b className="block text-[13px] truncate">{l.studentName}</b>
-                                    <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{l.phone} · {STAGE[l.stage || 'NEW'].label}{l.callCount ? ` · called ${l.callCount}×` : ''}</span></span>
+                                <span className="flex-1 min-w-0"><b className="block text-[13px] truncate">{ic(l.studentName)}</b>
+                                    <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{ic(l.phone)} · {ic(STAGE[l.stage || 'NEW'].label)}{ic(l.callCount ? ` · called ${l.callCount}×` : '')}</span></span>
                                 <span className="text-[12px] font-bold">Open ›</span>
                             </button>
                         ))}
                         {allMine.length === 0 && <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No leads match.</p>}
-                        {allMine.length > 60 && <p className="text-[12px] px-1" style={{ color: 'var(--muted)' }}>Showing 60 of {allMine.length}. Search to narrow down.</p>}
+                        {allMine.length > 60 && <p className="text-[12px] px-1" style={{ color: 'var(--muted)' }}>Showing 60 of {ic(allMine.length)}. Search to narrow down.</p>}
                     </div>
                 </Card>
             )}
@@ -322,42 +323,42 @@ const TeleQueue = ({ userProfile }) => {
                     <Card delay={60}>
                         <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                                <p className="text-[12px] font-bold" style={{ color: 'var(--muted)' }}>{cur.nextFollowUp ? `⏰ CALL-BACK ${cur.nextFollowUp}` : cur.callCount ? `CALLED ${cur.callCount}×` : 'NEW LEAD'}</p>
-                                <h2 className="jb-h text-[26px] leading-tight">{cur.studentName}</h2>
-                                <p className="text-[14px] tabular-nums" style={{ color: 'var(--sub)' }}>{cur.phone}{cur.parentPhone ? ` · parent ${cur.parentPhone}` : ''}</p>
+                                <p className="text-[12px] font-bold" style={{ color: 'var(--muted)' }}>{ic(cur.nextFollowUp ? `⏰ CALL-BACK ${cur.nextFollowUp}` : cur.callCount ? `CALLED ${cur.callCount}×` : 'NEW LEAD')}</p>
+                                <h2 className="jb-h text-[26px] leading-tight">{ic(cur.studentName)}</h2>
+                                <p className="text-[14px] tabular-nums" style={{ color: 'var(--sub)' }}>{ic(cur.phone)}{ic(cur.parentPhone ? ` · parent ${cur.parentPhone}` : '')}</p>
                             </div>
-                            <span className="jb-tag" style={{ background: STAGE[cur.stage || 'NEW'].tone, color: '#fff' }}>{STAGE[cur.stage || 'NEW'].label}</span>
+                            <span className="jb-tag" style={{ background: STAGE[cur.stage || 'NEW'].tone, color: '#fff' }}>{ic(STAGE[cur.stage || 'NEW'].label)}</span>
                         </div>
                         <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4 text-[13px]">
                             {[['Class', cur.currentClass], ['Course', programLabel(cur.courseInterest)], ['School', cur.school], ['Board', cur.board], ['UNSAT score', cur.score], ['Rank', cur.rank], ['Area', cur.area], ['Source', cur.source || cur.uploadName], ['Collected by', cur.collectedBy]]
-                                .filter(([, x]) => x).map(([k, x]) => <div key={k}><dt style={{ color: 'var(--muted)' }}>{k}</dt><dd className="font-bold break-words">{x}</dd></div>)}
+                                .filter(([, x]) => x).map(([k, x]) => <div key={k}><dt style={{ color: 'var(--muted)' }}>{ic(k)}</dt><dd className="font-bold break-words">{ic(x)}</dd></div>)}
                         </dl>
                         <div className="mt-4"><RatingPicker compact value={{ temperature: cur.temperature, stars: cur.stars }} onChange={async (r) => {
                             try { await setTeleRating(cur, r, userProfile); } catch (e) { console.error(e); toast('⚠️', 'Could not save the rating.'); }
                         }} /></div>
-                        {cur.lastNote && <p className="mt-3 rounded-xl px-3 py-2 text-[13px]" style={{ background: 'var(--cream)' }}>📝 {cur.lastNote}</p>}
+                        {cur.lastNote && <p className="mt-3 rounded-xl px-3 py-2 text-[13px]" style={{ background: 'var(--cream)' }}><Ico e="📝" /> {ic(cur.lastNote)}</p>}
                         <div className="flex flex-wrap gap-2 mt-5">
-                            <a data-queue="1" href={`tel:+91${cur.phone}`} onClick={(e) => dial(cur, cur.phone, e)} className="jb-act jb-act-ink" style={{ padding: '13px 22px', fontSize: 16 }}>📞 Call {cur.studentName.split(' ')[0]}</a>
-                            {cur.parentPhone && <a data-queue="1" href={`tel:+91${cur.parentPhone}`} onClick={(e) => dial(cur, cur.parentPhone, e)} className="jb-act jb-act-soft" style={{ padding: '13px 18px', fontSize: 15 }}>📞 Call parent</a>}
+                            <a data-queue="1" href={`tel:+91${cur.phone}`} onClick={(e) => dial(cur, cur.phone, e)} className="jb-act jb-act-ink" style={{ padding: '13px 22px', fontSize: 16 }}><Ico e="📞" /> Call {ic(cur.studentName.split(' ')[0])}</a>
+                            {cur.parentPhone && <a data-queue="1" href={`tel:+91${cur.parentPhone}`} onClick={(e) => dial(cur, cur.parentPhone, e)} className="jb-act jb-act-soft" style={{ padding: '13px 18px', fontSize: 15 }}><Ico e="📞" /> Call parent</a>}
                             <Contact name={cur.studentName} phone={cur.phone} who="student" message={`Hello ${cur.studentName.split(' ')[0]}, this is Unacademy Nashik.`} />
-                            <button type="button" className="jb-act jb-act-line" onClick={() => setSheet({ lead: cur, started: null })}>✍️ Log a call</button>
+                            <button type="button" className="jb-act jb-act-line" onClick={() => setSheet({ lead: cur, started: null })}><Ico e="✍️" /> Log a call</button>
                             <button type="button" className="jb-act jb-act-line" onClick={() => { const i = v.queue.indexOf(cur); setSelId(v.queue[(i + 1) % v.queue.length]?.id); }}>Skip ›</button>
                         </div>
                         {calling && <p className="mt-3 text-[13px] font-semibold jb-pulse">On the call… the result sheet opens when you come back.</p>}
 
                         <p className="text-[12px] font-bold mt-6 mb-2" style={{ color: 'var(--muted)' }}>HISTORY</p>
-                        {history.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No calls yet{cur.uploadName ? ` · came from “${cur.uploadName}”` : ''}.</p> : (
+                        {history.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No calls yet{ic(cur.uploadName ? ` · came from “${cur.uploadName}”` : '')}.</p> : (
                             <ol className="space-y-2">
                                 {history.slice(0, 8).map((h, i) => h.type === 'RATING' ? (
                                     <li key={i} className="flex gap-3 text-[13px]">
-                                        <span aria-hidden="true">⭐</span>
-                                        <span className="flex-1"><b>Rated {ratingText(h.to)}</b>{h.by ? ` · ${h.by}` : ''}</span>
+                                        <span aria-hidden="true"><Ico e="⭐" /></span>
+                                        <span className="flex-1"><b>Rated {ratingText(h.to)}</b>{ic(h.by ? ` · ${h.by}` : '')}</span>
                                         <span className="text-[12px] whitespace-nowrap" style={{ color: 'var(--muted)' }}>{ago(toMs(h.at))}</span>
                                     </li>
                                 ) : (
                                     <li key={i} className="flex gap-3 text-[13px]">
-                                        <span aria-hidden="true">{RESULT[h.result]?.e || '📞'}</span>
-                                        <span className="flex-1"><b>{RESULT[h.result]?.label}</b> · {STAGE[h.stage]?.label}{h.talkSeconds ? ` · ${mins(h.talkSeconds)}` : ''}{h.note ? <span className="block" style={{ color: 'var(--sub)' }}>{h.note}</span> : null}</span>
+                                        <span aria-hidden="true">{ic(RESULT[h.result]?.e || '📞')}</span>
+                                        <span className="flex-1"><b>{ic(RESULT[h.result]?.label)}</b> · {ic(STAGE[h.stage]?.label)}{ic(h.talkSeconds ? ` · ${mins(h.talkSeconds)}` : '')}{h.note ? <span className="block" style={{ color: 'var(--sub)' }}>{ic(h.note)}</span> : null}</span>
                                         <span className="text-[12px] whitespace-nowrap" style={{ color: 'var(--muted)' }}>{ago(toMs(h.at))}</span>
                                     </li>
                                 ))}
@@ -371,13 +372,13 @@ const TeleQueue = ({ userProfile }) => {
                                 <button key={l.id} type="button" onClick={() => setSelId(l.id)} className="jb-row w-full text-left flex items-center gap-2"
                                     style={{ padding: '8px 10px', borderRadius: 14, background: l.id === cur.id ? 'var(--sage2)' : 'var(--cream)' }}>
                                     <span className="w-2 h-2 rounded-full shrink-0" style={{ background: STAGE[l.stage || 'NEW'].tone }} />
-                                    <span className="flex-1 min-w-0"><b className="block text-[13px] truncate">{l.studentName}</b>
-                                        <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{l.nextFollowUp ? `⏰ ${l.nextFollowUp}` : l.callCount ? `Last call ${ago(toMs(l.lastCallAt))}` : 'New'} · {STAGE[l.stage || 'NEW'].label}</span></span>
+                                    <span className="flex-1 min-w-0"><b className="block text-[13px] truncate">{ic(l.studentName)}</b>
+                                        <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{ic(l.nextFollowUp ? `⏰ ${l.nextFollowUp}` : l.callCount ? `Last call ${ago(toMs(l.lastCallAt))}` : 'New')} · {ic(STAGE[l.stage || 'NEW'].label)}</span></span>
                                 </button>
                             ))}
                             {v.queue.length > 12 && <p className="text-[12px] px-1" style={{ color: 'var(--muted)' }}>and {v.queue.length - 12} more</p>}
                         </div>
-                        {v.later.length > 0 && <p className="text-[12px] mt-3" style={{ color: 'var(--muted)' }}>{v.later.length} leads have a later call-back or were called today.</p>}
+                        {v.later.length > 0 && <p className="text-[12px] mt-3" style={{ color: 'var(--muted)' }}>{ic(v.later.length)} leads have a later call-back or were called today.</p>}
                     </Card>
                 </div>
             )}
@@ -388,9 +389,9 @@ const TeleQueue = ({ userProfile }) => {
                         {calls.slice().sort((a, b) => (toMs(b.startedAt) || 0) - (toMs(a.startedAt) || 0)).slice(0, 15).map(c => (
                             <div key={c.id} className="flex flex-wrap items-center gap-x-3 text-[13px] rounded-xl px-3 py-1.5" style={{ background: 'var(--cream)' }}>
                                 <span className="tabular-nums w-16 text-[12px]" style={{ color: 'var(--muted)' }}>{timeLabel(toMs(c.startedAt))}</span>
-                                <b>{c.studentName}</b><span>{RESULT[c.result]?.e} {RESULT[c.result]?.label}</span>
-                                <span className="jb-tag jb-tag-soft">{STAGE[c.stage]?.label}</span>
-                                {c.nextFollowUp && <span className="text-[12px]" style={{ color: 'var(--muted)' }}>⏰ {c.nextFollowUp.length > 10 ? c.nextFollowUp : dateLabel(new Date(c.nextFollowUp).getTime())}</span>}
+                                <b>{ic(c.studentName)}</b><span>{ic(RESULT[c.result]?.e)} {ic(RESULT[c.result]?.label)}</span>
+                                <span className="jb-tag jb-tag-soft">{ic(STAGE[c.stage]?.label)}</span>
+                                {c.nextFollowUp && <span className="text-[12px]" style={{ color: 'var(--muted)' }}><Ico e="⏰" /> {ic(c.nextFollowUp.length > 10 ? c.nextFollowUp : dateLabel(new Date(c.nextFollowUp).getTime()))}</span>}
                                 {c.result === 'CONNECTED' && <span className="ml-auto py-1"><CallRecording call={c} user={userProfile} compact /></span>}
                             </div>
                         ))}

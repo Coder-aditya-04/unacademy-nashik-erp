@@ -8,6 +8,7 @@ import { saveAdmissionWithRoll, findRollOwner, ROLL_PATTERN } from '../../../ser
 import { PROGRAMS } from '../../../utils/feeData'; // Import Data
 import { Upload } from 'lucide-react';
 import { Money } from '../../../components/Money';
+import { Ico, ic } from '../../../components/Ico';
 import { CENTERS } from '../../../utils/centers'; // Import centers
 
 const FinalizeAdmission = ({ userProfile }) => {
@@ -262,15 +263,15 @@ const FinalizeAdmission = ({ userProfile }) => {
                 <div className="jb-rise rounded-[24px] p-5" style={{ background: 'var(--t-sage)' }}>
                     <p className="text-[13px] font-bold">Token received</p>
                     <p className="jb-h text-[26px] mt-1"><Money value={Number(fullData?.totalPaid || fullData?.amount || 0)} /></p>
-                    {fullData?.batchName && <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>Batch: {fullData.batchName}</p>}
+                    {fullData?.batchName && <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>Batch: {ic(fullData.batchName)}</p>}
                 </div>
                 <div className="jb-rise rounded-[24px] p-5" style={{ background: 'var(--t-blue)', animationDelay: '40ms' }}>
                     <p className="text-[13px] font-bold">Counsellor</p>
-                    <p className="jb-h text-[20px] mt-1 break-words">{counsellor}</p>
+                    <p className="jb-h text-[20px] mt-1 break-words">{ic(counsellor)}</p>
                 </div>
                 <div className="jb-rise rounded-[24px] p-5" style={{ background: formData.proofImage ? 'var(--t-sage)' : 'var(--t-coral)', animationDelay: '80ms' }}>
                     <p className="text-[13px] font-bold">Payment proof</p>
-                    <p className="jb-h text-[20px] mt-1">{formData.proofImage ? '✓ Uploaded' : 'Missing'}</p>
+                    <p className="jb-h text-[20px] mt-1">{ic(formData.proofImage ? '✓ Uploaded' : 'Missing')}</p>
                     {!formData.proofImage && <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>Can't confirm without it</p>}
                 </div>
             </div>
@@ -334,11 +335,11 @@ const FinalizeAdmission = ({ userProfile }) => {
                                 <img src={formData.proofImage} alt="" className="w-full h-full object-cover" />
                             </button>
                         ) : (
-                            <span className="w-24 h-24 rounded-2xl inline-flex items-center justify-center text-[28px]" style={{ background: 'var(--panel)' }} aria-hidden="true">🧾</span>
+                            <span className="w-24 h-24 rounded-2xl inline-flex items-center justify-center text-[28px]" style={{ background: 'var(--panel)' }} aria-hidden="true"><Ico e="🧾" /></span>
                         )}
                         <div>
                             <label className="jb-act jb-act-soft cursor-pointer inline-flex items-center gap-2">
-                                <Upload className="w-4 h-4" /> {formData.proofImage ? 'Change proof' : 'Upload proof'}
+                                <Upload className="w-4 h-4" /> {ic(formData.proofImage ? 'Change proof' : 'Upload proof')}
                                 <input type="file" accept="image/*" className="hidden" onChange={onProof} />
                             </label>
                             <p className="text-[11.5px] mt-1.5" style={{ color: 'var(--sub)' }}>You can replace a wrong screenshot from the counsellor.</p>
@@ -349,12 +350,12 @@ const FinalizeAdmission = ({ userProfile }) => {
                 <div className="jb-card jb-rise flex flex-wrap items-center justify-between gap-3" style={{ padding: 20 }}>
                     <p className="text-[13px] max-w-md" style={{ color: 'var(--sub)' }}>Confirming means the token is in the bank or cash drawer. The centre manager places the student in a batch afterwards.</p>
                     <button type="submit" disabled={submitting} className="jb-act jb-act-ink disabled:opacity-50" style={{ padding: '12px 22px' }}>
-                        {submitting ? 'Confirming…' : '✓ Confirm payment & activate'}
+                        {ic(submitting ? 'Confirming…' : '✓ Confirm payment & activate')}
                     </button>
                 </div>
             </form>
 
-            <style>{`.fa-lab{display:block;font-size:12px;font-weight:700;color:var(--sub);margin-bottom:4px}`}</style>
+            <style>{ic(`.fa-lab{display:block;font-size:12px;font-weight:700;color:var(--sub);margin-bottom:4px}`)}</style>
         </div>
     );
 };

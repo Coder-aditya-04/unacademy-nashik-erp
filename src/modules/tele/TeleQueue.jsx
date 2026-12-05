@@ -79,7 +79,7 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
         });
         return () => { live = false; };
     }, [lead.centerId, user?.centerId]);
-    const toBoard = STAGE[stage]?.promote || !!lead.promotedLeadId;
+    const toBoard = STAGE[stage]?.hot || !!lead.promotedLeadId; // pick the counsellor who will meet the parents
     const needsDate = result === 'CALL_LATER' || ['VISIT_SCHEDULED', 'VISIT_RESCHEDULED'].includes(stage);
 
     const save = async () => {
@@ -92,7 +92,7 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
                 counsellor: toBoard && cn ? { uid: cn, name: team.find(u => u.uid === cn)?.name || lead.counsellorName || 'Counsellor' } : null,
             }, user);
             const who = toBoard && cn ? team.find(u => u.uid === cn)?.name : null;
-            toast(r.promotedLeadId ? '🔥' : '✅', r.promotedLeadId ? `${lead.studentName} sent to ${who || 'the Admissions board'}` : 'Call saved');
+            toast(r.promotedLeadId ? '🏫' : '✅', r.promotedLeadId ? `${lead.studentName} visited: now on the Admissions board${who ? ` with ${who}` : ''}` : 'Call saved');
             if (inApp() && started && result === 'CONNECTED') {
                 // Upload the phone recorder's file in the background; the queue moves on.
                 uploadRecording({ callId: r.id, number: number || lead.phone, since: started, uid: user?.uid, talkSeconds: result === 'CONNECTED' ? secs : 0 })
@@ -124,7 +124,7 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
                     <div className="flex flex-wrap gap-1.5">
                         {STAGES.map(s => <button key={s.id} type="button" className={chip(stage === s.id)} style={{ padding: '6px 10px', fontSize: 12.5 }} onClick={() => setStage(s.id)}>{s.label}</button>)}
                     </div>
-                    {STAGE[stage]?.promote && !lead.promotedLeadId && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}>🔥 Saving this also puts the lead on the Admissions board for the counsellors.</p>}
+                    {STAGE[stage]?.promote && !lead.promotedLeadId && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}>🏫 The parents have visited, so saving this moves the lead to the Admissions board for the counsellor.</p>}
                     {toBoard && (
                         <label className="block mt-4 text-[12px] font-bold" style={{ color: 'var(--muted)' }}>COUNSELLOR FOR THE VISIT
                             <select value={cn} onChange={e => setCn(e.target.value)} className="mt-1 w-full rounded-xl px-3 py-2.5 text-[14px] font-semibold" style={{ background: 'var(--panel)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
@@ -192,7 +192,7 @@ const TeleQueue = ({ userProfile }) => {
     const stats = useMemo(() => ({
         work: workTime(calls),
         n: calls.length, conn: calls.filter(c => c.result === 'CONNECTED').length,
-        talk: calls.reduce((s, c) => s + (c.talkSeconds || 0), 0), warm: calls.filter(c => STAGE[c.stage]?.promote).length,
+        talk: calls.reduce((s, c) => s + (c.talkSeconds || 0), 0), warm: calls.filter(c => STAGE[c.stage]?.hot).length,
     }), [calls]);
 
 
@@ -250,7 +250,7 @@ const TeleQueue = ({ userProfile }) => {
 
             {countdown && (
                 <div role="status" className="jb-rise flex flex-wrap items-center gap-3 rounded-[20px] px-4 py-3" style={{ background: 'var(--pine)', color: '#fff' }}>
-                    <span className="jb-pop w-10 h-10 rounded-full flex items-center justify-center text-[18px] font-extrabold" key={countdown.n} style={{ background: '#fff', color: 'var(--pine)' }}>{countdown.n}</span>
+                    <span className="jb-pop w-10 h-10 rounded-full flex items-center justify-center text-[18px] font-extrabold" key={countdown.n} style={{ background: '#fff', color: 'var(--ink)' }}>{countdown.n}</span>
                     <span className="flex-1 min-w-[160px]"><b className="block">Calling {countdown.lead.studentName} next</b><span className="text-[12.5px]" style={{ color: '#DCE8D2' }}>{countdown.lead.phone} · {STAGE[countdown.lead.stage || 'NEW'].label}</span></span>
                     <button type="button" className="jb-act" style={{ background: '#fff', color: '#1D2A22' }} onClick={() => { const l = countdown.lead; setCountdown(null); setSelId(l.id); dial(l, l.phone); }}>Call now</button>
                     <button type="button" className="jb-act" style={{ background: 'rgba(255,255,255,.15)', color: '#fff' }} onClick={() => setCountdown(null)}>Stop</button>
@@ -263,7 +263,7 @@ const TeleQueue = ({ userProfile }) => {
                 <Tile tone="blue" emoji="📋" title="Left to call" value={<Count value={v.queue.length} />} sub={`${(leads || []).length} leads with you`} />
                 <Tile tone="sage" emoji="📞" title="Calls today" value={<Count value={stats.n} />} sub={`${stats.conn} connected`} delay={60} />
                 <Tile tone="butter" emoji="⏱️" title="Talk time" value={mins(stats.talk)} sub={calls.some(c => c.talkSource === 'calllog') ? "From the phone's call log" : inApp() ? 'From the call log after each call' : 'Estimated in the browser'} delay={120} />
-                <Tile tone="coral" emoji="🕘" title="Work time" value={mins(stats.work.active)} sub={stats.work.first ? `${timeLabel(stats.work.first)} – ${timeLabel(stats.work.last)} · ${stats.warm} to Admissions` : 'Starts with your first call'} delay={180} />
+                <Tile tone="coral" emoji="🕘" title="Work time" value={mins(stats.work.active)} sub={stats.work.first ? `${timeLabel(stats.work.first)} – ${timeLabel(stats.work.last)} · ${stats.warm} interested` : 'Starts with your first call'} delay={180} />
             </div>
 
             {view === 'FOLLOW' && (

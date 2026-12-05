@@ -80,7 +80,11 @@ export const buildTimeline = ({ lead, admission } = {}) => {
 };
 
 // Converts telecalling activity into lead timeline entries (on promotion).
-export const fromTeleActivity = (activity = [], stageLabel = (s) => s) => activity.map(a => (a.type === 'RATING' ? a : {
+export const fromTeleActivity = (activity = [], stageLabel = (s) => s) => activity.map(a => (a.type === 'RATING' ? a : a.type === 'HANDOVER' ? {
+    type: 'ASSIGN', result: `Telecaller: ${a.to}`, note: `Given from ${a.from} for a fresh call`, date: a.at, by: a.by || 'Manager', role: a.role || 'Manager',
+} : a.type === 'VISIT' ? {
+    type: 'VISIT', result: 'Parents visited the centre', note: a.note || '', date: a.at, by: a.by || 'Manager', role: a.role || 'Manager',
+} : {
     type: 'CALL', ...(a.callId ? { callId: a.callId } : {}), result: stageLabel(a.stage), note: a.note || '', date: a.at, by: a.by || 'Telecaller', role: 'Telecaller',
     ...(a.talkSeconds ? { talkSeconds: a.talkSeconds } : {}),
 }));

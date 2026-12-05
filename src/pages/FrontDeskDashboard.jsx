@@ -4,7 +4,7 @@
 // queue; the counsellor sees them on the Admissions board.
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, Timestamp, updateDoc, where, arrayUnion } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, Timestamp, updateDoc, where, arrayUnion, limit } from 'firebase/firestore';
 import { db } from '../firebase';
 import { createLead } from '../services/leadService';
 import { getCounsellorsByCenter } from '../services/userService';
@@ -116,9 +116,9 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
         const leads = collection(db, 'leads');
         const safe = (p) => p.then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => []);
         Promise.all([
-            safe(getDocs(query(leads, where('phone', '==', digits)))),
-            safe(getDocs(query(leads, where('parentPhone', '==', digits)))),
-            safe(getDocs(query(collection(db, 'admissions'), where('phone', '==', digits)))),
+            safe(getDocs(query(leads, where('phone', '==', digits), limit(5)))),
+            safe(getDocs(query(leads, where('parentPhone', '==', digits), limit(5)))),
+            safe(getDocs(query(collection(db, 'admissions'), where('phone', '==', digits), limit(5)))),
         ]).then(([a, b, c]) => {
             if (!live) return;
             const lead = a[0] || b[0];

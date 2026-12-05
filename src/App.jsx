@@ -1,4 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { setScopeUser } from './services/scope';
 import { HashRouter, Routes, Route, Link, Navigate } from 'react-router-dom';
 import { normaliseRole } from './utils/navItems';
 import { getAuth, onAuthStateChanged, signOut } from 'firebase/auth';
@@ -125,6 +126,7 @@ function App() {
 
 
           // CRITICAL FIX: Inject the UID into the profile object so it can be used for queries
+          setScopeUser(profile);
           setUserProfile({ ...profile, uid: currentUser.uid, id: currentUser.uid });
 
           // Set current center based on user's assigned center, or default

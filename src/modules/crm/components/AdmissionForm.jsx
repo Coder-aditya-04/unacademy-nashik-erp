@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { db } from '../../../firebase';
-import { doc, setDoc, updateDoc, Timestamp, arrayUnion, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, Timestamp, arrayUnion, collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { clearAdmissionsCache } from '../../../services/cacheService';
 import { fetchBatches } from '../../../services/batchService';
 import { Card, Avatar, Layer } from '../../../components/j';
@@ -232,7 +232,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         if (name === 'phone' && String(value).replace(/\D/g, '').length >= 10) {
             try {
                 const p = String(value).replace(/\D/g, '').slice(-10);
-                const as = await getDocs(query(collection(db, "admissions"), where("phone", "==", p)));
+                const as = await getDocs(query(collection(db, "admissions"), where("phone", "==", p), limit(5)));
                 const clash = as.docs.map(d => ({ id: d.id, ...d.data() }))
                     .find(a => !['REFUNDED', 'CANCELLED', 'REJECTED'].includes(String(a.status || '').toUpperCase()) && !(Number(a.refundAmount) > 0));
                 if (clash) { setExistingLead(null); setAdmitted(clash); return; }
@@ -252,8 +252,8 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
 
                 // Check BOTH phone fields in DB for this number
                 // (e.g. Father's number might be saved as primary phone in lead)
-                const q1 = query(leadsRef, where("phone", "==", value));
-                const q2 = query(leadsRef, where("parentPhone", "==", value));
+                const q1 = query(leadsRef, where("phone", "==", value), limit(5));
+                const q2 = query(leadsRef, where("parentPhone", "==", value), limit(5));
 
                 const [snap1, snap2] = await Promise.all([getDocs(q1), getDocs(q2)]);
 
@@ -302,7 +302,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         try {
             // Student phone only: siblings may share a parent's number.
             const p = String(formData.phone || '').replace(/\D/g, '').slice(-10);
-            const snaps = p.length === 10 ? [await getDocs(query(collection(db, "admissions"), where("phone", "==", p)))] : [];
+            const snaps = p.length === 10 ? [await getDocs(query(collection(db, "admissions"), where("phone", "==", p), limit(5)))] : [];
             const clash = snaps.flatMap(sn => sn.docs.map(d => ({ id: d.id, ...d.data() })))
                 .find(a => !['REFUNDED', 'CANCELLED', 'REJECTED'].includes(String(a.status || '').toUpperCase()) && !(Number(a.refundAmount) > 0));
             if (clash) {
@@ -327,7 +327,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
             let resolvedLeadData = leadData.id ? leadData : null; // Keep track of the lead's existing data
 
             if (!finalLeadId && formData.phone) {
-                const q = query(collection(db, "leads"), where("phone", "==", formData.phone));
+                const q = query(collection(db, "leads"), where("phone", "==", formData.phone), limit(5));
                 const snap = await getDocs(q);
                 if (!snap.empty) {
                     finalLeadId = snap.docs[0].id;

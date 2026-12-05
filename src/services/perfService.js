@@ -2,6 +2,7 @@
 // targets and the leaderboard. Each person's own app adds to their own day
 // after every call; everyone on the team can read them for the leaderboard.
 // The raw calls stay in `calls` for the Manager to check.
+import { centreIds, managerCentre } from './scope';
 import { collection, doc, getDoc, getDocs, increment, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DEFAULT_TARGETS, cleanTargets, ymdLocal } from '../utils/targets';
@@ -82,7 +83,7 @@ export const subscribePerf = (from, to, cb) => share(`perf:${from}:${to}`, (emit
 
 // Walk-ins from..to: a DONE walk-in counts as parents counselled.
 export const subscribeWalkIns = (from, to, cb) => share(`walk:${from}:${to}`, (emit) => onSnapshot(
-    query(collection(db, 'leads'), where('walkInDay', '>=', from), where('walkInDay', '<=', to)),
+    query(collection(db, 'leads'), where('walkInDay', '>=', from), where('walkInDay', '<=', to), ...(managerCentre() ? [where('centerId', 'in', centreIds(managerCentre()))] : [])),
     (s) => emit(rows(s).map(l => ({ id: l.id, walkInDay: l.walkInDay, walkIn: l.walkIn, centerId: l.centerId }))), (e) => { console.error('walk-ins', e); emit([]); }), cb);
 
 // Telecallers and counsellors (the people who have a talk-time target).

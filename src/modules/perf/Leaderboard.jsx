@@ -9,6 +9,7 @@ import { Avatar, Card, Count, Empty, Seg } from '../../components/j';
 import { useToast } from '../../components/j/context';
 import { average, dur, isCounsellor, ranked } from '../../utils/targets';
 import TargetCard from './TargetCard';
+import { Ico, ic } from '../../components/Ico';
 
 const inr = (n) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
 const PERIODS = [{ value: 'TODAY', label: 'Today' }, { value: 'WEEK', label: 'Last 7 days' }, { value: 'MONTH', label: 'This month' }];
@@ -38,7 +39,7 @@ const Compare = ({ me, team, counsellor }) => {
                     return (
                         <div key={k}>
                             <div className="flex items-baseline justify-between gap-2 mb-1.5">
-                                <span className="text-[13px] font-bold">{label}</span>
+                                <span className="text-[13px] font-bold">{ic(label)}</span>
                                 <span className="text-[13px] tabular-nums"><b>{f(me[k])}</b> <span style={{ color: 'var(--muted)' }}>· avg {f(avg)} · best {f(top)}</span></span>
                             </div>
                             <Bar value={me[k]} max={top} />
@@ -72,13 +73,13 @@ const MyStanding = ({ me, list, sort, sortLabel }) => {
         <div className="jb-rise rounded-[24px] p-5 sm:p-6 grid sm:grid-cols-[auto,1fr] gap-4 items-center" style={{ background: bg }}>
             <div className="text-center sm:pr-4">
                 <p className="text-[12.5px] font-bold" style={{ color: 'var(--sub, var(--muted))' }}>YOUR PLACE</p>
-                <p className="text-[44px] font-extrabold tabular-nums leading-none mt-1">{MEDAL[me.rank - 1] || `#${me.rank}`}</p>
+                <p className="text-[44px] font-extrabold tabular-nums leading-none mt-1">{ic(MEDAL[me.rank - 1] || `#${me.rank}`)}</p>
                 <p className="text-[13px] mt-1" style={{ color: 'var(--sub, var(--muted))' }}>of {n} · by {sortLabel.toLowerCase()}</p>
             </div>
             <div>
-                <b className="text-[20px] block">{title}</b>
-                <p className="text-[14px] mt-0.5">{hint}</p>
-                <p className="text-[13.5px] mt-2 font-semibold">{above ? `${fmtBy(sort, gap)} more ${sort === 'pct' ? 'of your target' : sortLabel.toLowerCase()} to move up to #${above.rank}.` : n > 1 ? 'You are first. Nobody to catch.' : 'You are the only one here so far.'}</p>
+                <b className="text-[20px] block">{ic(title)}</b>
+                <p className="text-[14px] mt-0.5">{ic(hint)}</p>
+                <p className="text-[13.5px] mt-2 font-semibold">{ic(above ? `${fmtBy(sort, gap)} more ${sort === 'pct' ? 'of your target' : sortLabel.toLowerCase()} to move up to #${above.rank}.` : n > 1 ? 'You are first. Nobody to catch.' : 'You are the only one here so far.')}</p>
             </div>
         </div>
     );
@@ -89,10 +90,10 @@ const TargetsEditor = ({ targets, userProfile }) => {
     const [t, setT] = useState(null);
     const v = t || targets;
     const field = (k, label, hint) => (
-        <label className="block text-[12.5px] font-bold">{label}
+        <label className="block text-[12.5px] font-bold">{ic(label)}
             <span className="flex items-center gap-2 mt-1">
                 <input type="number" min={0} max={600} value={v[k]} onChange={e => setT({ ...v, [k]: e.target.value })} className="jb-input !w-24 tabular-nums" />
-                <span className="font-medium" style={{ color: 'var(--muted)' }}>{hint}</span>
+                <span className="font-medium" style={{ color: 'var(--muted)' }}>{ic(hint)}</span>
             </span>
         </label>
     );
@@ -108,7 +109,7 @@ const TargetsEditor = ({ targets, userProfile }) => {
                 {field('sessionMin', 'Less per parent counselled', 'min')}
             </div>
             <p className="text-[12.5px] mt-3" style={{ color: 'var(--muted)' }}>
-                Example: with {Number(v.sessionMin) || 0} min per session, a counsellor who counsels 4 parents in person needs {dur(Math.max(0, (Number(v.counsellorMin) || 0) - 4 * (Number(v.sessionMin) || 0)) * 60)} on the phone.
+                Example: with {ic(Number(v.sessionMin) || 0)} min per session, a counsellor who counsels 4 parents in person needs {dur(Math.max(0, (Number(v.counsellorMin) || 0) - 4 * (Number(v.sessionMin) || 0)) * 60)} on the phone.
             </p>
             {t && <div className="mt-3 flex gap-2"><button type="button" className="jb-act jb-act-ink" onClick={save}>Save targets</button><button type="button" className="jb-act jb-act-line" onClick={() => setT(null)}>Cancel</button></div>}
         </Card>
@@ -118,7 +119,7 @@ const TargetsEditor = ({ targets, userProfile }) => {
 const NoteBox = ({ row, userProfile }) => {
     const toast = useToast();
     const [v, setV] = useState(null);
-    if (v === null) return <button type="button" className="jb-act jb-act-line !py-1 !px-2.5 text-[12px]" onClick={() => setV(row.managerNote || '')}>{row.managerNote ? '✏️ Note' : '+ Note'}</button>;
+    if (v === null) return <button type="button" className="jb-act jb-act-line !py-1 !px-2.5 text-[12px]" onClick={() => setV(row.managerNote || '')}>{ic(row.managerNote ? '✏️ Note' : '+ Note')}</button>;
     const save = async () => {
         const ok = await saveManagerNote(row, v, userProfile).catch(e => { console.error(e); return false; });
         toast?.(ok ? '💬' : '⚠️', ok ? 'Note saved' : `${row.name} has no calls today yet, so there is nothing to note on`);
@@ -151,8 +152,8 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
         <div className="space-y-5 max-w-[1180px]">
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <h1 className="jb-h text-[28px]">{boss ? '🏆 Leaderboard' : '🏆 Where I stand'}</h1>
-                    <p className="jb-sub text-[14px]">Talk time against the daily target{counsellor ? ', parents counselled, admissions and money collected' : ', calls and interested leads'}.</p>
+                    <h1 className="jb-h text-[28px]">{ic(boss ? '🏆 Leaderboard' : '🏆 Where I stand')}</h1>
+                    <p className="jb-sub text-[14px]">Talk time against the daily target{ic(counsellor ? ', parents counselled, admissions and money collected' : ', calls and interested leads')}.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {boss && <Seg size="sm" label="Team" value={who} onChange={(v) => { setWho(v); setSort('pct'); }} options={[{ value: 'COUNSELLOR', label: '🎓 Counsellors' }, { value: 'TELECALLER', label: '🎧 Telecallers' }]} />}
@@ -166,17 +167,17 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
                 <>
                     {!boss && <MyStanding me={me} list={list} sort={sort} sortLabel={SORTS[who].find(([k]) => k === sort)?.[1] || 'Target %'} />}
                     {!boss && <div className="flex flex-wrap gap-1.5">{SORTS[who].map(([k, label]) => (
-                        <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className={`jb-act ${sort === k ? 'jb-act-ink' : 'jb-act-line'} !py-1.5 !px-3 text-[12.5px]`}>{label}</button>
+                        <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className={`jb-act ${sort === k ? 'jb-act-ink' : 'jb-act-line'} !py-1.5 !px-3 text-[12.5px]`}>{ic(label)}</button>
                     ))}</div>}
                     {boss && list.length > 0 && (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                             {list.slice(0, 3).map((r, i) => (
                                 <div key={r.uid} className="jb-rise rounded-[24px] p-5 flex items-center gap-3" style={{ background: ['var(--t-butter)', 'var(--t-blue)', 'var(--t-coral)'][i], animationDelay: `${i * 90}ms` }}>
-                                    <span aria-hidden="true" className="text-[30px] jb-pop" style={{ animationDelay: `${200 + i * 90}ms` }}>{MEDAL[r.rank - 1] || '🏅'}</span>
+                                    <span aria-hidden="true" className="text-[30px] jb-pop" style={{ animationDelay: `${200 + i * 90}ms` }}>{ic(MEDAL[r.rank - 1] || '🏅')}</span>
                                     <span className="min-w-0 flex-1">
-                                        <b className="block truncate text-[15px]">{r.name}{r.uid === userProfile?.uid ? ' (you)' : ''}</b>
+                                        <b className="block truncate text-[15px]">{ic(r.name)}{ic(r.uid === userProfile?.uid ? ' (you)' : '')}</b>
                                         <span className="text-[13px]" style={{ color: 'var(--sub, var(--muted))' }}>
-                                            {sort === 'collected' ? inr(r.collected) : sort === 'admissions' ? `${r.admissions} admissions` : sort === 'calls' ? `${r.calls} calls` : sort === 'sessions' ? `${r.sessions} sessions` : sort === 'connected' ? `${r.connected} connected` : sort === 'warm' ? `${r.warm} sent` : `${dur(r.talk)} · ${r.pct}%`}
+                                            {ic(sort === 'collected' ? inr(r.collected) : sort === 'admissions' ? `${r.admissions} admissions` : sort === 'calls' ? `${r.calls} calls` : sort === 'sessions' ? `${r.sessions} sessions` : sort === 'connected' ? `${r.connected} connected` : sort === 'warm' ? `${r.warm} sent` : `${dur(r.talk)} · ${r.pct}%`)}
                                         </span>
                                     </span>
                                 </div>
@@ -189,15 +190,15 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
                     {boss && <Card title={`${counsellor ? 'Counsellors' : 'Telecallers'} · ${PERIODS.find(p => p.value === period).label.toLowerCase()}`}
                         sub={days > 1 ? `Target is ${days} days of the daily target` : `Target today: ${dur((counsellor ? targets.counsellorMin : targets.telecallerMin) * 60)}${counsellor ? `, ${targets.sessionMin} min less per parent counselled` : ''}`}
                         right={<div className="flex flex-wrap gap-1.5 justify-end">{SORTS[who].map(([k, label]) => (
-                            <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className={`jb-act ${sort === k ? 'jb-act-ink' : 'jb-act-line'} !py-1.5 !px-3 text-[12.5px]`}>{label}</button>
+                            <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className={`jb-act ${sort === k ? 'jb-act-ink' : 'jb-act-line'} !py-1.5 !px-3 text-[12.5px]`}>{ic(label)}</button>
                         ))}</div>}>
-                        {list.length === 0 ? <Empty emoji="🎧">No {counsellor ? 'counsellors' : 'telecallers'} at this centre yet.</Empty> : (
+                        {list.length === 0 ? <Empty emoji="🎧">No {ic(counsellor ? 'counsellors' : 'telecallers')} at this centre yet.</Empty> : (
                             <div className="overflow-x-auto -mx-2">
                                 <table className="w-full text-[13.5px]" style={{ minWidth: 720 }}>
                                     <thead>
                                         <tr className="text-left text-[12px]" style={{ color: 'var(--muted)' }}>
                                             <th className="px-2 py-2 w-10">#</th><th className="px-2 py-2">Name</th><th className="px-2 py-2 w-[170px]">Target</th>
-                                            {cols.map(c => <th key={c} className="px-2 py-2 text-right">{c}</th>)}
+                                            {cols.map(c => <th key={c} className="px-2 py-2 text-right">{ic(c)}</th>)}
                                             {boss && <th className="px-2 py-2">Reason / note</th>}
                                         </tr>
                                     </thead>
@@ -206,27 +207,27 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
                                             const mine = r.uid === userProfile?.uid;
                                             return (
                                                 <tr key={r.uid} className="jb-rise" style={{ animationDelay: `${Math.min(i, 10) * 40}ms`, background: mine ? 'var(--leaf-soft, var(--okbg))' : undefined }}>
-                                                    <td className="px-2 py-2.5 font-extrabold tabular-nums">{MEDAL[r.rank - 1] || r.rank}</td>
-                                                    <td className="px-2 py-2.5"><span className="flex items-center gap-2.5"><Avatar name={r.name} size={30} /><b className="truncate">{r.name}{mine ? ' (you)' : ''}</b></span></td>
-                                                    <td className="px-2 py-2.5"><span className="flex items-center gap-2"><span className="flex-1"><Bar value={r.pct} max={100} tone={r.pct >= 100 ? 'var(--ok)' : r.pct < 40 ? 'var(--late)' : 'var(--leaf, var(--ok))'} /></span><b className="tabular-nums w-10 text-right">{r.pct}%</b></span></td>
+                                                    <td className="px-2 py-2.5 font-extrabold tabular-nums">{ic(MEDAL[r.rank - 1] || r.rank)}</td>
+                                                    <td className="px-2 py-2.5"><span className="flex items-center gap-2.5"><Avatar name={r.name} size={30} /><b className="truncate">{ic(r.name)}{ic(mine ? ' (you)' : '')}</b></span></td>
+                                                    <td className="px-2 py-2.5"><span className="flex items-center gap-2"><span className="flex-1"><Bar value={r.pct} max={100} tone={r.pct >= 100 ? 'var(--ok)' : r.pct < 40 ? 'var(--late)' : 'var(--leaf, var(--ok))'} /></span><b className="tabular-nums w-10 text-right">{ic(r.pct)}%</b></span></td>
                                                     <td className="px-2 py-2.5 text-right tabular-nums">{dur(r.talk)}</td>
                                                     {counsellor ? (
                                                         <>
-                                                            <td className="px-2 py-2.5 text-right tabular-nums">{r.sessions}</td>
-                                                            <td className="px-2 py-2.5 text-right tabular-nums">{r.admissions}</td>
+                                                            <td className="px-2 py-2.5 text-right tabular-nums">{ic(r.sessions)}</td>
+                                                            <td className="px-2 py-2.5 text-right tabular-nums">{ic(r.admissions)}</td>
                                                             <td className="px-2 py-2.5 text-right tabular-nums font-bold">{inr(r.collected)}</td>
                                                         </>
                                                     ) : (
                                                         <>
-                                                            <td className="px-2 py-2.5 text-right tabular-nums">{r.calls}</td>
-                                                            <td className="px-2 py-2.5 text-right tabular-nums">{r.connected}</td>
-                                                            <td className="px-2 py-2.5 text-right tabular-nums">{r.warm}</td>
+                                                            <td className="px-2 py-2.5 text-right tabular-nums">{ic(r.calls)}</td>
+                                                            <td className="px-2 py-2.5 text-right tabular-nums">{ic(r.connected)}</td>
+                                                            <td className="px-2 py-2.5 text-right tabular-nums">{ic(r.warm)}</td>
                                                         </>
                                                     )}
                                                     {boss && (
                                                         <td className="px-2 py-2.5 text-[12.5px] max-w-[240px]">
-                                                            {r.reason ? <span className="block">📝 {r.reason}</span> : r.todayTarget > 0 && r.todayPct < 100 ? <span style={{ color: 'var(--muted)' }}>No reason given</span> : null}
-                                                            {r.managerNote && <span className="block" style={{ color: 'var(--muted)' }}>💬 {r.managerNote}</span>}
+                                                            {r.reason ? <span className="block"><Ico e="📝" /> {ic(r.reason)}</span> : r.todayTarget > 0 && r.todayPct < 100 ? <span style={{ color: 'var(--muted)' }}>No reason given</span> : null}
+                                                            {r.managerNote && <span className="block" style={{ color: 'var(--muted)' }}><Ico e="💬" /> {ic(r.managerNote)}</span>}
                                                             {period === 'TODAY' && <NoteBox row={r} userProfile={userProfile} />}
                                                         </td>
                                                     )}
@@ -248,8 +249,8 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
                                             <li key={r.uid} className="flex items-center gap-3 rounded-2xl px-3 py-2.5" style={{ background: 'var(--cream)' }}>
                                                 <Avatar name={r.name} size={32} />
                                                 <span className="flex-1 min-w-0">
-                                                    <b className="block text-[13.5px] truncate">{r.name} <span className="font-semibold" style={{ color: 'var(--muted)' }}>· {isCounsellor(r.role) ? 'Counsellor' : 'Telecaller'}</span></b>
-                                                    <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{dur(r.todayTalk)} of {dur(r.todayTarget)}{r.reason ? ` · “${r.reason}”` : ' · no reason yet'}</span>
+                                                    <b className="block text-[13.5px] truncate">{ic(r.name)} <span className="font-semibold" style={{ color: 'var(--muted)' }}>· {ic(isCounsellor(r.role) ? 'Counsellor' : 'Telecaller')}</span></b>
+                                                    <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{dur(r.todayTalk)} of {dur(r.todayTarget)}{ic(r.reason ? ` · “${r.reason}”` : ' · no reason yet')}</span>
                                                 </span>
                                                 <b className="tabular-nums" style={{ color: r.todayPct < 40 ? 'var(--late)' : 'var(--ink)' }}><Count value={r.todayPct} />%</b>
                                             </li>

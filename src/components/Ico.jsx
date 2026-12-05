@@ -17,7 +17,7 @@ import {
     Sun, Sparkles, PhoneCall, Footprints, Megaphone, Pin, PhoneOff, CloudSun, TrendingDown, Wrench, Rocket, LockKeyhole,
     Folder, BedDouble, ChartColumn, Save, ArrowRight, Clock3, Cake, TrendingUp, Mail, MessagesSquare, Notebook, CircleX,
     Repeat, FileText, FolderOpen, Printer, Settings, Smile, HeartCrack, Target, Scale, Moon, Plus, Building2, Sofa, Send,
-    TriangleAlert, UserRound, Award, Clock9, Baby,
+    TriangleAlert, UserRound, Award, Clock9, Baby, BicepsFlexed,
 } from 'lucide-react';
 
 // [icon, optional fixed colour]. Colour is kept only where it carries meaning
@@ -43,7 +43,7 @@ const MAP = {
     '📁': [Folder], '📂': [FolderOpen], '🗂': [FolderOpen], '🏨': [BedDouble], '📊': [ChartColumn], '💾': [Save],
     '➡': [ArrowRight], '🕑': [Clock3], '🕘': [Clock9], '🎂': [Cake], '✉': [Mail], '📨': [Send], '📒': [Notebook],
     '📄': [FileText], '🖨': [Printer], '🙂': [Smile], '💔': [HeartCrack], '🎯': [Target], '⚖': [Scale], '➕': [Plus],
-    '🏢': [Building2], '🏅️': [Award], '👶': [Baby],
+    '🏢': [Building2], '🏅️': [Award], '👶': [Baby], '💪': [BicepsFlexed],
 };
 
 // One emoji (with optional variation selector and ZWJ joins).

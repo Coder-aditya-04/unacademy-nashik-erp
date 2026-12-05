@@ -229,9 +229,9 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                                 </select>
                             </label>
                         ) : (
-                            <p className="text-[12px] font-semibold truncate" style={{ color: 'rgba(255,255,255,.78)' }}><Ico e="📍" /> {currentCenter?.brand === 'PRAYAS' ? 'Prayaas' : (currentCenter?.id === 'UN_NASHIK_RD' ? 'Nashik Road' : 'College Road')}</p>
+                            <p className="text-[12px] font-semibold truncate" style={{ color: 'rgba(255,255,255,.78)' }}><Ico e="📍" /> {ic(currentCenter?.brand === 'PRAYAS' ? 'Prayaas' : (currentCenter?.id === 'UN_NASHIK_RD' ? 'Nashik Road' : 'College Road'))}</p>
                         )}
-                        <p className="text-[18px] font-extrabold truncate mt-0.5" style={{ letterSpacing: '-0.02em' }}>{String(userProfile?.name || 'there').split(' ')[0]} <span className="text-[12px] font-semibold" style={{ color: 'rgba(255,255,255,.7)' }}>{ROLE_LABEL[role] || role}</span></p>
+                        <p className="text-[18px] font-extrabold truncate mt-0.5" style={{ letterSpacing: '-0.02em' }}>{ic(String(userProfile?.name || 'there').split(' ')[0])} <span className="text-[12px] font-semibold" style={{ color: 'rgba(255,255,255,.7)' }}>{ic(ROLE_LABEL[role] || role)}</span></p>
                     </div>
                     <AlertsBell userProfile={userProfile} hero />
                     <button type="button" onClick={handleLogout} className="app-hero-btn" aria-label="Log out"><LogOut className="w-[18px] h-[18px]" /></button>

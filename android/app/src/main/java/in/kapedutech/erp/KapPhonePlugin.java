@@ -1,6 +1,12 @@
 package in.kapedutech.erp;
 
 import android.Manifest;
+import android.app.Activity;
+import android.content.SharedPreferences;
+import android.media.MediaMetadataRetriever;
+import android.provider.DocumentsContract;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.annotation.ActivityCallback;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
@@ -99,6 +105,166 @@ public class KapPhonePlugin extends Plugin {
     }
 
     private static final long MAX_UPLOAD = 25L * 1024 * 1024;
+
+    /* ------------------------------------------------------------------
+     * Recordings folder chosen by the user (like TeleCRM's setting): the
+     * Storage Access Framework folder picker with a lasting read permission.
+     * Play allows this (no All files access needed), and it reaches the
+     * recorder folders that Android 11+ hides from normal file reads.
+     * ------------------------------------------------------------------ */
+    private static final String PREFS = "kap_phone";
+
+    private SharedPreferences prefs() { return getContext().getSharedPreferences(PREFS, 0); }
+
+    /** The chosen folder, if its permission still holds. */
+    private Uri savedTree() {
+        String s = prefs().getString("recTree", null);
+        if (s == null) return null;
+        Uri u = Uri.parse(s);
+        for (android.content.UriPermission p : getContext().getContentResolver().getPersistedUriPermissions()) {
+            if (p.getUri().equals(u) && p.isReadPermission()) return u;
+        }
+        return null;
+    }
+
+    /** "primary:Music/Recordings/Call Recordings" -> "Internal storage/Music/Recordings/Call Recordings". */
+    private static String treeLabel(Uri tree) {
+        try {
+            String id = DocumentsContract.getTreeDocumentId(tree);
+            return id.replaceFirst("^primary:", "Internal storage/").replaceFirst("^([0-9A-F]{4}-[0-9A-F]{4}):", "SD card/");
+        } catch (Exception e) { return tree.toString(); }
+    }
+
+    /** Where the phone's own recorder usually saves, to open the picker there. */
+    private static String likelyFolder() {
+        String m = Build.MANUFACTURER.toLowerCase();
+        if (m.contains("xiaomi") || m.contains("redmi") || m.contains("poco")) return "MIUI/sound_recorder/call_rec";
+        if (m.contains("oppo") || m.contains("realme") || m.contains("oneplus")) return "Music/Recordings/Call Recordings";
+        if (m.contains("vivo") || m.contains("iqoo")) return "Recordings/Record/Call";
+        if (m.contains("samsung")) return "Recordings/Call";
+        return "Recordings";
+    }
+
+    @PluginMethod
+    public void pickRecordingsFolder(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        if (Build.VERSION.SDK_INT >= 26) {
+            Uri start = savedTree();
+            if (start == null) start = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:" + likelyFolder());
+            i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, start);
+        }
+        startActivityForResult(call, i, "folderPicked");
+    }
+
+    @ActivityCallback
+    private void folderPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject r = new JSObject();
+        Intent data = result.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) {
+            r.put("picked", false);
+            call.resolve(r);
+            return;
+        }
+        Uri tree = data.getData();
+        try {
+            getContext().getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception e) {
+            r.put("picked", false);
+            r.put("error", e.getMessage());
+            call.resolve(r);
+            return;
+        }
+        prefs().edit().putString("recTree", tree.toString()).apply();
+        r.put("picked", true);
+        r.put("path", treeLabel(tree));
+        int[] count = { 0 };
+        DocHit newest = walkTree(tree, DocumentsContract.getTreeDocumentId(tree), 0, 0, "", null, count);
+        r.put("audioFiles", count[0]);
+        if (newest != null) r.put("newest", newest.name);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void recordingsFolder(PluginCall call) {
+        Uri t = savedTree();
+        JSObject r = new JSObject();
+        r.put("set", t != null);
+        r.put("suggest", "Internal storage/" + likelyFolder());
+        if (t != null) r.put("path", treeLabel(t));
+        call.resolve(r);
+    }
+
+    private static class DocHit {
+        Uri uri; String name; long modified; long size; int score;
+    }
+
+    /** Audio files in the chosen folder (and 3 levels below) changed since `since`; best match wins. */
+    private DocHit walkTree(Uri tree, String parentId, int depth, long since, String want, DocHit best, int[] count) {
+        Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
+        String[] cols = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_SIZE };
+        try (Cursor c = getContext().getContentResolver().query(kids, cols, null, null, null)) {
+            while (c != null && c.moveToNext()) {
+                String id = c.getString(0);
+                String name = c.getString(1) == null ? "" : c.getString(1);
+                String mime = c.getString(2) == null ? "" : c.getString(2);
+                long mod = c.isNull(3) ? 0 : c.getLong(3);
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    if (depth < 3 && !name.startsWith(".")) best = walkTree(tree, id, depth + 1, since, want, best, count);
+                    continue;
+                }
+                String lower = name.toLowerCase();
+                if (!(mime.startsWith("audio/") || isAudioName(lower))) continue;
+                count[0]++;
+                if (mod < since - 30000) continue;
+                int score = 1;
+                if (want.length() == 10 && lower.replaceAll("[^0-9]", "").contains(want)) score += 4;
+                if (best == null || score > best.score || (score == best.score && mod > best.modified)) {
+                    DocHit h = new DocHit();
+                    h.uri = DocumentsContract.buildDocumentUriUsingTree(tree, id);
+                    h.name = name; h.modified = mod; h.size = c.isNull(4) ? 0 : c.getLong(4); h.score = score;
+                    best = h;
+                }
+            }
+        } catch (Exception ignored) { }
+        return best;
+    }
+
+    /** Length of an audio file in seconds, or -1. */
+    private long durationOf(Uri uri) {
+        MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+        try {
+            mmr.setDataSource(getContext(), uri);
+            String d = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            return d == null ? -1 : Long.parseLong(d) / 1000;
+        } catch (Exception e) {
+            return -1;
+        } finally {
+            try { mmr.release(); } catch (Exception ignored) { }
+        }
+    }
+
+    /** The recording for this call in the chosen folder: newest since the call, or one whose length matches. */
+    private JSObject fromChosenFolder(long since, String want, long talk) {
+        Uri tree = savedTree();
+        if (tree == null) return null;
+        DocHit best = walkTree(tree, DocumentsContract.getTreeDocumentId(tree), 0, since, want, null, new int[] { 0 });
+        if (best == null) return null;
+        if (talk > 0 && best.score < 5) {
+            long d = durationOf(best.uri);
+            // A file of a very different length is another call's recording.
+            if (d >= 0 && Math.abs(d - talk) > Math.max(15, talk / 4)) return null;
+        }
+        JSObject r = new JSObject();
+        r.put("found", true);
+        r.put("uri", best.uri.toString());
+        r.put("name", best.name);
+        r.put("size", best.size);
+        r.put("from", "folder");
+        return r;
+    }
 
     private static final String[] RECORDER_DIRS = {
         "Recordings/Call", "Recordings/Call recordings", "Recordings", "Call", "CallRecordings",
@@ -206,6 +372,15 @@ public class KapPhonePlugin extends Plugin {
         r.put("callLog", getPermissionState("callLog") == PermissionState.GRANTED);
         r.put("audio", getPermissionState(audioAlias()) == PermissionState.GRANTED);
         r.put("allFiles", allFiles());
+        Uri tree = savedTree();
+        r.put("folder", tree == null ? "" : treeLabel(tree));
+        r.put("suggest", "Internal storage/" + likelyFolder());
+        if (tree != null) {
+            int[] count = { 0 };
+            DocHit h = walkTree(tree, DocumentsContract.getTreeDocumentId(tree), 0, since, "", null, count);
+            r.put("folderAudio", count[0]);
+            if (h != null) r.put("folderNewest", h.name);
+        }
         if (allFiles()) {
             File newest = walkForRecording(Environment.getExternalStorageDirectory(), 0, since, "", 0, null, false);
             if (newest != null) r.put("newestRecording", newest.getAbsolutePath().replace(Environment.getExternalStorageDirectory().getAbsolutePath() + "/", ""));
@@ -299,6 +474,11 @@ public class KapPhonePlugin extends Plugin {
         long since = call.getLong("since", 0L);
         String want = last10(call.getString("number", ""));
         long talk = call.getLong("talkSeconds", 0L);
+        // 1. The folder the user chose in the app (most reliable on Android 11+).
+        try {
+            JSObject chosen = fromChosenFolder(since, want, talk);
+            if (chosen != null) { call.resolve(chosen); return; }
+        } catch (Exception ignored) { }
         File root = Environment.getExternalStorageDirectory();
         File best = null;
         JSArray looked = new JSArray();

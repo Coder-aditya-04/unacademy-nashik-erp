@@ -112,3 +112,16 @@ export const openAllFilesSettings = () => (inApp() ? KapPhone.openAllFilesSettin
 export const scanRecordings = () => (inApp() ? KapPhone.scanRecordings({ since: Date.now() - 3 * 86400000 }) : Promise.resolve(null));
 
 export const recordingUrl = (path) => getDownloadURL(ref(storage, path));
+
+// The recordings folder the user picks once (Profile, or the prompt after
+// sign-in), like TeleCRM's setting. Kept with a lasting read permission.
+export const recordingsFolder = async () => (inApp() ? KapPhone.recordingsFolder().catch(() => ({ set: false })) : { set: true });
+export const pickRecordingsFolder = () => (inApp() ? KapPhone.pickRecordingsFolder() : Promise.resolve({ picked: false }));
+// Plain advice per phone brand: which folder to pick.
+export const FOLDER_TIPS = [
+    ['Oppo, Realme, OnePlus', 'Music › Recordings › Call Recordings'],
+    ['Xiaomi, Redmi, Poco', 'MIUI › sound_recorder › call_rec'],
+    ['Vivo', 'Recordings › Record › Call'],
+    ['Samsung', 'Recordings › Call'],
+    ['Motorola, Pixel (Google Phone app)', 'No folder: open the call in Phone › Recents, press Share on the recording, pick KAP ERP'],
+];

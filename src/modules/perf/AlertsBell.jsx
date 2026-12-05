@@ -64,7 +64,7 @@ const AlertsBell = ({ userProfile, hero = false }) => {
         const once = (k) => { if (SEEN[k] && Date.now() - SEEN[k] < 2000) return false; SEEN[k] = Date.now(); return true; };
         const on = (e) => once('call') && toast?.('📞', `Call with ${e.detail?.name || 'parent'} saved${e.detail?.talkSeconds ? `: ${dur(e.detail.talkSeconds)}` : ''}`);
         const ask = () => once('perm') && toast?.('⚠️', 'Allow "Call logs" and "Music and audio" for KAP ERP in phone Settings › Apps › Permissions, so talk time and recordings are saved.');
-        const rec = () => once('rec') && toast?.('🎙️', 'Recording not found. Check call recording is on in the Phone app, and All files access is on for KAP ERP (My profile › Call recording check).');
+        const rec = () => once('rec') && toast?.('🎙️', 'Recording not found. Check call recording is on in the Phone app, and the recordings folder is chosen (My profile › Call recordings).');
         window.addEventListener(CALL_LOGGED, on);
         window.addEventListener(CALL_PERMISSION, ask);
         window.addEventListener(REC_MISSING, rec);

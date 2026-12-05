@@ -52,7 +52,7 @@ export const CallRecording = ({ call, user, compact = false }) => {
                     const at = call.startedAt?.toMillis ? call.startedAt.toMillis() : call.startedAt?.seconds ? call.startedAt.seconds * 1000 : Number(call.startedAt) || Date.now();
                     const u = await uploadRecording({ callId: call.id, number: call.phone, since: at, uid: user.uid, talkSeconds: call.talkSeconds || 0, quick: true });
                     if (u.uploaded) { setPath(u.path); toast?.('🎙️', 'Recording found and saved'); }
-                    else toast?.('🎙️', 'Not found on this phone. Turn on All files access (My profile › Call recording check).');
+                    else toast?.('🎙️', 'Not found. Choose the folder where this phone saves call recordings (My profile › Call recordings), then try again.');
                 } catch (err) { console.error(err); toast?.('⚠️', err.message || 'Could not look for the recording'); }
                 setBusy(false);
             }}>🔄 Find it on this phone</button>}

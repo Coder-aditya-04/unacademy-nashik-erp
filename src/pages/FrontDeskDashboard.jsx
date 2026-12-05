@@ -4,7 +4,7 @@
 // queue; the counsellor sees them on the Admissions board.
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, Timestamp, updateDoc, where, arrayUnion } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, Timestamp, updateDoc, where, arrayUnion, limit } from 'firebase/firestore';
 import { db } from '../firebase';
 import { createLead } from '../services/leadService';
 import { getCounsellorsByCenter } from '../services/userService';
@@ -14,6 +14,8 @@ import { dueInfo } from '../utils/recovery';
 import { Card, Tile, Count, Avatar, Contact, Empty } from '../components/j';
 import { useToast } from '../components/j/context';
 import { CENTRE_NAME, programLabel, phoneOf } from '../modules/j/data';
+import TakePayment from '../components/j/TakePayment';
+import { subscribeMyIntakes, intakeMs } from '../services/paymentIntake';
 
 const CLASSES = ['Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12', 'Dropper'];
 const INTEREST = ['NEET', 'JEE', 'Foundation', 'MHT-CET'];
@@ -62,6 +64,11 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
     const [queue, setQueue] = useState([]);
     const [todayCount, setTodayCount] = useState(0);
     const [dues, setDues] = useState([]);
+    const [allAdm, setAllAdm] = useState([]);
+    const [find, setFind] = useState('');
+    const [paying, setPaying] = useState(null);
+    const [intakes, setIntakes] = useState([]);
+    const [admTick, setAdmTick] = useState(0);
 
     useEffect(() => { const t = setInterval(() => setNow(new Date()), 60000); return () => clearInterval(t); }, []);
     useEffect(() => { getCounsellorsByCenter(centreId).then(list => setCounsellors((list || []).filter(c => ['COUNSELLOR', 'COUNSELOR', 'STAFF', 'MANAGER'].includes(String(c.role || '').toUpperCase())))).catch(() => setCounsellors([])); }, [centreId]);
@@ -81,10 +88,23 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
     // Fees due today or overdue (Accounts takes and verifies the payment).
     useEffect(() => {
         getCachedAdmissions(centreId, false, { allSessions: true }).then(list => {
+            setAllAdm((list || []).filter(a => !['REFUNDED', 'CANCELLED', 'REJECTED'].includes(String(a.status || '').toUpperCase()) && (Number(a.amount) || 0) - (Number(a.totalPaid) || 0) > 100));
             const rows = (list || []).map(a => ({ a, d: dueInfo(a) })).filter(x => x.d && x.d.daysOverdue >= 0).sort((x, y) => y.d.daysOverdue - x.d.daysOverdue);
             setDues(rows.slice(0, 6));
         }).catch(() => setDues([]));
-    }, [centreId]);
+    }, [centreId, admTick]);
+
+    // Payments I took and sent to Accounts (today, plus any still waiting).
+    useEffect(() => (userProfile?.uid ? subscribeMyIntakes(userProfile.uid, setIntakes) : undefined), [userProfile?.uid]);
+    const dayStartMs = new Date(now).setHours(0, 0, 0, 0);
+    const myIntakes = intakes.filter(i => i.status === 'PENDING' || intakeMs(i) >= dayStartMs);
+    const takenToday = intakes.filter(i => intakeMs(i) >= dayStartMs && i.status !== 'REJECTED').reduce((x, i) => x + (Number(i.amount) || 0), 0);
+
+    // Any student with a balance, by name, phone or roll number.
+    const q = find.trim().toLowerCase();
+    const qDigits = q.replace(/\D/g, '');
+    const found = q.length < 2 ? [] : allAdm.filter(a => String(a.studentName || '').toLowerCase().includes(q)
+        || (qDigits.length >= 3 && (String(phoneOf(a) || '').includes(qDigits) || String(a.rollNumber || '').includes(qDigits)))).slice(0, 5);
 
     // Check the number as soon as it has 10 digits.
     const digits = phone.replace(/\D/g, '').slice(-10);
@@ -95,9 +115,9 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
         const leads = collection(db, 'leads');
         const safe = (p) => p.then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => []);
         Promise.all([
-            safe(getDocs(query(leads, where('phone', '==', digits)))),
-            safe(getDocs(query(leads, where('parentPhone', '==', digits)))),
-            safe(getDocs(query(collection(db, 'admissions'), where('phone', '==', digits)))),
+            safe(getDocs(query(leads, where('phone', '==', digits), limit(5)))),
+            safe(getDocs(query(leads, where('parentPhone', '==', digits), limit(5)))),
+            safe(getDocs(query(collection(db, 'admissions'), where('phone', '==', digits), limit(5)))),
         ]).then(([a, b, c]) => {
             if (!live) return;
             const lead = a[0] || b[0];
@@ -282,7 +302,26 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
                         )}
                     </Card>
 
-                    <Card title="Fees due today" right={<span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>Accounts takes and verifies every payment</span>} delay={120}>
+                    <Card title="Take a payment" right={<span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{takenToday > 0 ? `${inr(takenToday)} taken today` : 'Accounts verifies every payment'}</span>} delay={120}>
+                        <label className="flex items-center gap-2.5 rounded-[14px] px-3.5 h-[48px] mb-3" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
+                            <span aria-hidden="true">🔎</span>
+                            <input value={find} onChange={e => setFind(e.target.value)} placeholder="Find a student by name, phone or roll no" aria-label="Find a student" className="flex-1 min-w-0 text-[14px]" style={bare} />
+                            {find && <button type="button" onClick={() => setFind('')} aria-label="Clear" className="text-[13px] font-bold" style={{ color: 'var(--muted)' }}>✕</button>}
+                        </label>
+                        {q.length >= 2 && (
+                            <ul className="flex flex-col gap-2 mb-3">
+                                {found.length === 0 && <li className="text-[13px] px-1" style={{ color: 'var(--muted)' }}>No student with a balance matches “{find.trim()}”.</li>}
+                                {found.map(a => (
+                                    <li key={a.id} className="jb-rise flex flex-wrap items-center gap-3 rounded-2xl px-3 py-2.5" style={{ background: 'var(--t-blue)' }}>
+                                        <Avatar name={a.studentName} size={34} />
+                                        <span className="flex-1 min-w-[120px]"><b className="block text-[14px] truncate">{a.studentName}</b><span className="block text-[12px]" style={{ color: 'var(--muted)' }}>{[a.rollNumber && `roll ${a.rollNumber}`, programLabel(a.program)].filter(Boolean).join(' · ')}</span></span>
+                                        <b className="text-[14px]">{inr((Number(a.amount) || 0) - (Number(a.totalPaid) || 0))}</b>
+                                        <button type="button" onClick={() => setPaying(a)} className="jb-act jb-act-ink !py-2">Take payment</button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        <p className="text-[12px] font-bold tracking-[.06em] uppercase mb-2" style={{ color: 'var(--muted)' }}>Due today or late</p>
                         {dues.length === 0 ? <Empty emoji="🎉">No fees due today.</Empty> : (
                             <ul className="flex flex-col gap-2">
                                 {dues.map(({ a, d }) => (
@@ -290,13 +329,31 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
                                         <span className="flex-1 min-w-[120px]"><b className="block text-[14px] truncate">{a.studentName}</b><span className="block text-[12px]" style={{ color: d.daysOverdue > 0 ? 'var(--late)' : 'var(--muted)' }}>{programLabel(a.program)} · {d.daysOverdue > 0 ? `${d.daysOverdue} days late` : 'due today'}</span></span>
                                         <b className="text-[15px]">{inr(d.balance)}</b>
                                         <Contact name={a.studentName} phone={phoneOf(a)} message={`Namaste! Gentle reminder from Unacademy Nashik: the fee for ${a.studentName} is due. Please pay at the centre or ask us for the UPI details.`} />
+                                        <button type="button" onClick={() => setPaying(a)} className="jb-act jb-act-ink !py-2">Take payment</button>
                                     </li>
                                 ))}
                             </ul>
                         )}
                     </Card>
+                    {myIntakes.length > 0 && (
+                        <Card title="Sent to Accounts" right={<span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{myIntakes.filter(i => i.status === 'PENDING').length} waiting</span>} delay={160}>
+                            <ul className="flex flex-col gap-2">
+                                {myIntakes.map(i => (
+                                    <li key={i.id} className="flex flex-wrap items-center gap-3 rounded-2xl px-3 py-2.5" style={{ background: 'var(--cream)' }}>
+                                        <span className="flex-1 min-w-[120px]"><b className="block text-[14px] truncate">{i.studentName}</b>
+                                            <span className="block text-[12px] truncate" style={{ color: i.status === 'REJECTED' ? 'var(--late)' : 'var(--muted)' }}>{i.status === 'REJECTED' ? `Sent back: ${i.reason || 'see Accounts'}` : `${i.mode} · ${hhmm(intakeMs(i))}`}</span></span>
+                                        <b className="text-[14px]">{inr(i.amount)}</b>
+                                        <span className="text-[11.5px] font-bold px-2.5 py-1 rounded-full" style={{ background: i.status === 'VERIFIED' ? 'var(--t-sage)' : i.status === 'REJECTED' ? 'var(--t-coral)' : 'var(--t-butter)' }}>
+                                            {i.status === 'VERIFIED' ? '✓ Verified' : i.status === 'REJECTED' ? 'Sent back' : 'Waiting'}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Card>
+                    )}
                 </div>
             </div>
+            {paying && <TakePayment admission={paying} userProfile={userProfile} onClose={() => setPaying(null)} onDone={() => { toast('🧾', 'Sent to Accounts to verify'); setFind(''); setAdmTick(t => t + 1); }} />}
         </div>
     );
 };

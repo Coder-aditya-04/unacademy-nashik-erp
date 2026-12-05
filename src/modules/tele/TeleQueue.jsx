@@ -4,16 +4,19 @@
 // Until the Android app reads the call log, talk time is estimated from the
 // time spent away from the page during the call, and labelled as such.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Card, Empty, Tile, Count, Contact, Layer } from '../../components/j';
+import { Card, Empty, Tile, Count, Contact, Layer, Seg } from '../../components/j';
 import { useToast } from '../../components/j/context';
 import { toMs, dayStart } from '../../components/j/util';
 import { dateLabel, timeLabel, ago, programLabel } from '../j/data';
 import { subscribeMyQueue, subscribeCalls, logCall, setTeleRating } from '../../services/teleService';
 import { RatingPicker } from '../../components/j/LeadBits';
+import { CallRecording } from '../../components/j/CallRecording';
 import { getCounsellorsByCenter } from '../../services/userService';
 import { inApp, dial as phoneDial, talkTimeFromLog, uploadRecording } from '../../services/phone';
 import { ratingText } from '../../utils/timeline';
 import { STAGE, STAGES, RESULTS, RESULT } from './constants';
+import { workTime } from './workTime.js';
+import TargetCard from '../perf/TargetCard';
 
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
@@ -29,6 +32,20 @@ const orderQueue = (leads, now) => {
     const c = open.filter(l => !due(l) && l.callCount && !calledToday(l) && !l.nextFollowUp).sort((x, y) => (toMs(x.lastCallAt) || 0) - (toMs(y.lastCallAt) || 0));
     const later = open.filter(l => !due(l) && l.callCount && (calledToday(l) || l.nextFollowUp));
     return { queue: [...a, ...b, ...c], due: a.length, fresh: b.length, later };
+};
+
+// Follow-ups grouped like TeleCRM: overdue, today, tomorrow, later.
+const followGroups = (leads, now) => {
+    const today = ymd(now), tomorrow = ymd(now + 864e5);
+    const open = leads.filter(l => l.nextFollowUp && STAGE[l.stage || 'NEW']?.open !== false)
+        .sort((a, b) => String(a.nextFollowUp).localeCompare(String(b.nextFollowUp)));
+    const d = (l) => String(l.nextFollowUp).slice(0, 10);
+    return [
+        ['⚠️ Overdue', open.filter(l => d(l) < today), 'var(--t-coral)'],
+        ['📅 Today', open.filter(l => d(l) === today), 'var(--t-butter)'],
+        ['🌤️ Tomorrow', open.filter(l => d(l) === tomorrow), 'var(--t-blue)'],
+        ['🗓️ Later', open.filter(l => d(l) > tomorrow), 'var(--cream2)'],
+    ];
 };
 
 const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
@@ -62,7 +79,7 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
         });
         return () => { live = false; };
     }, [lead.centerId, user?.centerId]);
-    const toBoard = STAGE[stage]?.promote || !!lead.promotedLeadId;
+    const toBoard = STAGE[stage]?.hot || !!lead.promotedLeadId; // pick the counsellor who will meet the parents
     const needsDate = result === 'CALL_LATER' || ['VISIT_SCHEDULED', 'VISIT_RESCHEDULED'].includes(stage);
 
     const save = async () => {
@@ -75,11 +92,11 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
                 counsellor: toBoard && cn ? { uid: cn, name: team.find(u => u.uid === cn)?.name || lead.counsellorName || 'Counsellor' } : null,
             }, user);
             const who = toBoard && cn ? team.find(u => u.uid === cn)?.name : null;
-            toast(r.promotedLeadId ? '🔥' : '✅', r.promotedLeadId ? `${lead.studentName} sent to ${who || 'the Admissions board'}` : 'Call saved');
+            toast(r.promotedLeadId ? '🏫' : '✅', r.promotedLeadId ? `${lead.studentName} visited: now on the Admissions board${who ? ` with ${who}` : ''}` : 'Call saved');
             if (inApp() && started && result === 'CONNECTED') {
                 // Upload the phone recorder's file in the background; the queue moves on.
-                uploadRecording({ callId: r.id, number: number || lead.phone, since: started, uid: user?.uid })
-                    .then(u => { if (u.uploaded) toast('🎙️', 'Call recording saved'); else if (u.reason === 'no recording found') toast('🎙️', 'No recording found. Turn on call recording in the phone dialer.'); })
+                uploadRecording({ callId: r.id, number: number || lead.phone, since: started, uid: user?.uid, talkSeconds: result === 'CONNECTED' ? secs : 0 })
+                    .then(u => { if (u.uploaded) toast('🎙️', 'Call recording saved'); else if (u.reason === 'no recording found') toast('🎙️', 'No recording found yet. In the Phone app open the call, press Share and pick KAP ERP.'); })
                     .catch(e => { console.error(e); toast('⚠️', 'Could not upload the recording'); });
             }
             onSaved();
@@ -107,7 +124,7 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
                     <div className="flex flex-wrap gap-1.5">
                         {STAGES.map(s => <button key={s.id} type="button" className={chip(stage === s.id)} style={{ padding: '6px 10px', fontSize: 12.5 }} onClick={() => setStage(s.id)}>{s.label}</button>)}
                     </div>
-                    {STAGE[stage]?.promote && !lead.promotedLeadId && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}>🔥 Saving this also puts the lead on the Admissions board for the counsellors.</p>}
+                    {STAGE[stage]?.promote && !lead.promotedLeadId && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}>🏫 The parents have visited, so saving this moves the lead to the Admissions board for the counsellor.</p>}
                     {toBoard && (
                         <label className="block mt-4 text-[12px] font-bold" style={{ color: 'var(--muted)' }}>COUNSELLOR FOR THE VISIT
                             <select value={cn} onChange={e => setCn(e.target.value)} className="mt-1 w-full rounded-xl px-3 py-2.5 text-[14px] font-semibold" style={{ background: 'var(--panel)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
@@ -144,13 +161,19 @@ const TeleQueue = ({ userProfile }) => {
     const [sheet, setSheet] = useState(null); // { lead, started }
     const [now, setNow] = useState(() => Date.now());
     const away = useRef(null);
+    const [view, setView] = useState('QUEUE');
+    const [find, setFind] = useState('');
+    const [stageF, setStageF] = useState('');
+    const [auto, setAuto] = useState(() => { try { return localStorage.getItem('kap_autodial') === '1'; } catch { return false; } });
+    const [countdown, setCountdown] = useState(null); // { lead, n }
+    useEffect(() => { try { localStorage.setItem('kap_autodial', auto ? '1' : '0'); } catch { /* private mode */ } }, [auto]);
 
     useEffect(() => (uid ? subscribeMyQueue(uid, setLeads) : undefined), [uid]);
     useEffect(() => (uid ? subscribeCalls(null, dayStart(Date.now()), setCalls, uid) : undefined), [uid]);
     useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t); }, []);
 
     const v = useMemo(() => orderQueue(leads || [], now), [leads, now]);
-    const cur = v.queue.find(l => l.id === selId) || v.queue[0];
+    const cur = (selId && (leads || []).find(l => l.id === selId)) || v.queue[0];
 
     // When the dialer hands control back, open the after-call sheet.
     useEffect(() => {
@@ -167,11 +190,11 @@ const TeleQueue = ({ userProfile }) => {
     }, [calling, leads]);
 
     const stats = useMemo(() => ({
+        work: workTime(calls),
         n: calls.length, conn: calls.filter(c => c.result === 'CONNECTED').length,
-        talk: calls.reduce((s, c) => s + (c.talkSeconds || 0), 0), warm: calls.filter(c => STAGE[c.stage]?.promote).length,
+        talk: calls.reduce((s, c) => s + (c.talkSeconds || 0), 0), warm: calls.filter(c => STAGE[c.stage]?.hot).length,
     }), [calls]);
 
-    if (leads === null) return <div className="jb-sk h-[480px] rounded-3xl" />;
 
     const dial = (l, number, e) => {
         away.current = null;
@@ -186,21 +209,113 @@ const TeleQueue = ({ userProfile }) => {
     };
     const history = (cur?.activity || []).slice().reverse();
 
+    // Auto-dial: after saving, count down 5 s and call the next lead.
+    useEffect(() => {
+        if (!countdown) return undefined;
+        if (countdown.n <= 0) {
+            const l = countdown.lead; setCountdown(null); setSelId(l.id);
+            dial(l, l.phone);
+            return undefined;
+        }
+        const t = setTimeout(() => setCountdown(c => (c ? { ...c, n: c.n - 1 } : c)), 1000);
+        return () => clearTimeout(t);
+    }, [countdown]); // eslint-disable-line react-hooks/exhaustive-deps
+    const savedNext = (savedId) => {
+        setSheet(null); setSelId(null);
+        if (!auto || !inApp()) return;
+        const next = v.queue.find(l => l.id !== savedId);
+        if (next) setCountdown({ lead: next, n: 5 });
+    };
+    const q = find.trim().toLowerCase();
+    const allMine = (leads || []).filter(l => (!stageF || (l.stage || 'NEW') === stageF)
+        && (!q || String(l.studentName || '').toLowerCase().includes(q) || String(l.phone || '').includes(q.replace(/\D/g, '') || '~')));
+    const stageCounts = (leads || []).reduce((m, l) => { const k = l.stage || 'NEW'; m[k] = (m[k] || 0) + 1; return m; }, {});
+    const groups = followGroups(leads || [], now);
+
+    if (leads === null) return <div className="jb-sk h-[480px] rounded-3xl" />;
+
     return (
         <div className="space-y-5 max-w-[980px]">
-            <div>
-                <h1 className="jb-h text-[26px]">Calling queue</h1>
-                <p className="jb-sub text-[14px]">{v.queue.length ? `${v.due} call-backs due · ${v.fresh} new leads` : 'Nothing left to call right now'}</p>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h1 className="jb-h text-[26px]">Calling queue</h1>
+                    <p className="jb-sub text-[14px]">{v.queue.length ? `${v.due} call-backs due · ${v.fresh} new leads` : 'Nothing left to call right now'}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Seg size="sm" label="View" value={view} onChange={setView} pillBg="var(--ink)" onInk="var(--on-ink)"
+                        options={[{ value: 'QUEUE', label: '📞 Queue' }, { value: 'FOLLOW', label: `⏰ Follow-ups ${groups[0][1].length + groups[1][1].length || ''}`.trim() }, { value: 'ALL', label: '📋 My leads' }]} />
+                    {inApp() && <button type="button" aria-pressed={auto} onClick={() => setAuto(a => !a)} className={`jb-act ${auto ? 'jb-act-ink' : 'jb-act-line'}`}>⚡ Auto-dial {auto ? 'on' : 'off'}</button>}
+                </div>
             </div>
+
+            {countdown && (
+                <div role="status" className="jb-rise flex flex-wrap items-center gap-3 rounded-[20px] px-4 py-3" style={{ background: 'var(--pine)', color: '#fff' }}>
+                    <span className="jb-pop w-10 h-10 rounded-full flex items-center justify-center text-[18px] font-extrabold" key={countdown.n} style={{ background: '#fff', color: 'var(--ink)' }}>{countdown.n}</span>
+                    <span className="flex-1 min-w-[160px]"><b className="block">Calling {countdown.lead.studentName} next</b><span className="text-[12.5px]" style={{ color: '#DCE8D2' }}>{countdown.lead.phone} · {STAGE[countdown.lead.stage || 'NEW'].label}</span></span>
+                    <button type="button" className="jb-act" style={{ background: '#fff', color: '#1D2A22' }} onClick={() => { const l = countdown.lead; setCountdown(null); setSelId(l.id); dial(l, l.phone); }}>Call now</button>
+                    <button type="button" className="jb-act" style={{ background: 'rgba(255,255,255,.15)', color: '#fff' }} onClick={() => setCountdown(null)}>Stop</button>
+                </div>
+            )}
+
+            <TargetCard userProfile={userProfile} compact />
 
             <div className="jb-grid4">
                 <Tile tone="blue" emoji="📋" title="Left to call" value={<Count value={v.queue.length} />} sub={`${(leads || []).length} leads with you`} />
                 <Tile tone="sage" emoji="📞" title="Calls today" value={<Count value={stats.n} />} sub={`${stats.conn} connected`} delay={60} />
                 <Tile tone="butter" emoji="⏱️" title="Talk time" value={mins(stats.talk)} sub={calls.some(c => c.talkSource === 'calllog') ? "From the phone's call log" : inApp() ? 'From the call log after each call' : 'Estimated in the browser'} delay={120} />
-                <Tile tone="coral" emoji="🔥" title="To Admissions" value={<Count value={stats.warm} />} sub="Interested or visit booked" delay={180} />
+                <Tile tone="coral" emoji="🕘" title="Work time" value={mins(stats.work.active)} sub={stats.work.first ? `${timeLabel(stats.work.first)} – ${timeLabel(stats.work.last)} · ${stats.warm} interested` : 'Starts with your first call'} delay={180} />
             </div>
 
-            {!cur ? (
+            {view === 'FOLLOW' && (
+                <div className="grid gap-4 md:grid-cols-2">
+                    {groups.map(([title, list, bg], gi) => (
+                        <Card key={title} title={`${title} · ${list.length}`} delay={gi * 60}>
+                            {list.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>Nothing here.</p> : (
+                                <div className="space-y-1.5">
+                                    {list.slice(0, 30).map(l => (
+                                        <div key={l.id} className="flex items-center gap-2 rounded-2xl px-3 py-2" style={{ background: bg }}>
+                                            <span className="flex-1 min-w-0"><b className="block text-[13.5px] truncate">{l.studentName}</b>
+                                                <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>⏰ {l.nextFollowUp} · {STAGE[l.stage || 'NEW'].label}{l.lastNote ? ` · ${l.lastNote}` : ''}</span></span>
+                                            <a data-queue="1" href={`tel:+91${l.phone}`} onClick={(e) => { setSelId(l.id); setView('QUEUE'); dial(l, l.phone, e); }} className="jb-act jb-act-ink !py-2">📞 Call</a>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </Card>
+                    ))}
+                </div>
+            )}
+
+            {view === 'ALL' && (
+                <Card title={`My leads · ${allMine.length}`} right={
+                    <label className="flex items-center gap-2 rounded-full px-3 h-[38px]" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
+                        <span aria-hidden="true">🔎</span>
+                        <input value={find} onChange={e => setFind(e.target.value)} placeholder="Name or phone" aria-label="Search my leads" className="w-[150px] text-[13px]" style={{ border: 0, background: 'transparent', outline: 'none' }} />
+                    </label>}>
+                    <div className="flex flex-wrap gap-1.5 mb-3">
+                        <button type="button" aria-pressed={!stageF} onClick={() => setStageF('')} className={`jb-act ${!stageF ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '5px 10px', fontSize: 12 }}>All {(leads || []).length}</button>
+                        {STAGES.filter(st => stageCounts[st.id]).map(st => (
+                            <button key={st.id} type="button" aria-pressed={stageF === st.id} onClick={() => setStageF(st.id)} className={`jb-act ${stageF === st.id ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '5px 10px', fontSize: 12 }}>
+                                <span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: st.tone }} />{st.label} {stageCounts[st.id]}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="space-y-1.5">
+                        {allMine.slice(0, 60).map(l => (
+                            <button key={l.id} type="button" onClick={() => { setSelId(l.id); setView('QUEUE'); }} className="jb-row w-full text-left flex items-center gap-2" style={{ padding: '8px 10px', borderRadius: 14, background: 'var(--cream)' }}>
+                                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: STAGE[l.stage || 'NEW'].tone }} />
+                                <span className="flex-1 min-w-0"><b className="block text-[13px] truncate">{l.studentName}</b>
+                                    <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{l.phone} · {STAGE[l.stage || 'NEW'].label}{l.callCount ? ` · called ${l.callCount}×` : ''}</span></span>
+                                <span className="text-[12px] font-bold">Open ›</span>
+                            </button>
+                        ))}
+                        {allMine.length === 0 && <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No leads match.</p>}
+                        {allMine.length > 60 && <p className="text-[12px] px-1" style={{ color: 'var(--muted)' }}>Showing 60 of {allMine.length}. Search to narrow down.</p>}
+                    </div>
+                </Card>
+            )}
+
+            {view !== 'QUEUE' ? null : !cur ? (
                 <Card><Empty emoji="🎉">Queue done. New leads appear here as soon as your Manager shares them.</Empty></Card>
             ) : (
                 <div className="jb-grid21">
@@ -222,8 +337,8 @@ const TeleQueue = ({ userProfile }) => {
                         }} /></div>
                         {cur.lastNote && <p className="mt-3 rounded-xl px-3 py-2 text-[13px]" style={{ background: 'var(--cream)' }}>📝 {cur.lastNote}</p>}
                         <div className="flex flex-wrap gap-2 mt-5">
-                            <a href={`tel:+91${cur.phone}`} onClick={(e) => dial(cur, cur.phone, e)} className="jb-act jb-act-ink" style={{ padding: '13px 22px', fontSize: 16 }}>📞 Call {cur.studentName.split(' ')[0]}</a>
-                            {cur.parentPhone && <a href={`tel:+91${cur.parentPhone}`} onClick={(e) => dial(cur, cur.parentPhone, e)} className="jb-act jb-act-soft" style={{ padding: '13px 18px', fontSize: 15 }}>📞 Call parent</a>}
+                            <a data-queue="1" href={`tel:+91${cur.phone}`} onClick={(e) => dial(cur, cur.phone, e)} className="jb-act jb-act-ink" style={{ padding: '13px 22px', fontSize: 16 }}>📞 Call {cur.studentName.split(' ')[0]}</a>
+                            {cur.parentPhone && <a data-queue="1" href={`tel:+91${cur.parentPhone}`} onClick={(e) => dial(cur, cur.parentPhone, e)} className="jb-act jb-act-soft" style={{ padding: '13px 18px', fontSize: 15 }}>📞 Call parent</a>}
                             <Contact name={cur.studentName} phone={cur.phone} who="student" message={`Hello ${cur.studentName.split(' ')[0]}, this is Unacademy Nashik.`} />
                             <button type="button" className="jb-act jb-act-line" onClick={() => setSheet({ lead: cur, started: null })}>✍️ Log a call</button>
                             <button type="button" className="jb-act jb-act-line" onClick={() => { const i = v.queue.indexOf(cur); setSelId(v.queue[(i + 1) % v.queue.length]?.id); }}>Skip ›</button>
@@ -276,6 +391,7 @@ const TeleQueue = ({ userProfile }) => {
                                 <b>{c.studentName}</b><span>{RESULT[c.result]?.e} {RESULT[c.result]?.label}</span>
                                 <span className="jb-tag jb-tag-soft">{STAGE[c.stage]?.label}</span>
                                 {c.nextFollowUp && <span className="text-[12px]" style={{ color: 'var(--muted)' }}>⏰ {c.nextFollowUp.length > 10 ? c.nextFollowUp : dateLabel(new Date(c.nextFollowUp).getTime())}</span>}
+                                {c.result === 'CONNECTED' && <span className="ml-auto py-1"><CallRecording call={c} user={userProfile} compact /></span>}
                             </div>
                         ))}
                     </div>
@@ -283,7 +399,7 @@ const TeleQueue = ({ userProfile }) => {
             )}
 
             {sheet && <AfterCall lead={sheet.lead} started={sheet.started} number={sheet.number} user={userProfile} onClose={() => setSheet(null)}
-                onSaved={() => { setSheet(null); setSelId(null); }} />}
+                onSaved={() => savedNext(sheet.lead.id)} />}
         </div>
     );
 };

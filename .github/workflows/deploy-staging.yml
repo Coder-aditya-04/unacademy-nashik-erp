@@ -23,6 +23,15 @@ on:
         description: Wipe staging data and load the sample data again
         type: boolean
         default: false
+      deploy_app:
+        description: Deploy the app and rules (untick to only add or remove demo data)
+        type: boolean
+        default: true
+      demo_data:
+        description: Demo data (ids demo_*, names "(Demo)"); never touches real records
+        type: choice
+        options: [none, add, remove]
+        default: none
 
 concurrency:
   group: deploy-staging
@@ -77,7 +86,7 @@ jobs:
         run: printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
 
       - name: Deploy hosting and rules to staging
-        if: env.HAS_KEY == 'true'
+        if: env.HAS_KEY == 'true' && (github.event_name != 'workflow_dispatch' || inputs.deploy_app)
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: npx firebase deploy --project staging --only hosting:staging,firestore:rules,storage --non-interactive
@@ -87,6 +96,12 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: node scripts/seed-staging.mjs --project=$STAGING_PROJECT
+
+      - name: Demo data (add or remove; real records untouched)
+        if: env.HAS_KEY == 'true' && github.event_name == 'workflow_dispatch' && inputs.demo_data != 'none'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: node scripts/seed-demo.mjs --project=$STAGING_PROJECT ${{ inputs.demo_data == 'remove' && '--remove' || '' }}
 
       - name: Remove key
         if: always()

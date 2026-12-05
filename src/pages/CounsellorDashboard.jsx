@@ -6,6 +6,7 @@ import { Calculator, Users, CheckCircle, PhoneCall, AlertCircle, Trophy, IndianR
 import { useEffect, useState } from 'react';
 import AddLead from '../modules/crm/pages/AddLead';
 import DailyBriefing from '../modules/crm/components/DailyBriefing';
+import TargetCard from '../modules/perf/TargetCard';
 import { Card, CardHeader, StatCard, QuickLink } from '../components/ui';
 import { greetingFor } from '../utils/greeting';
 import { formatINR } from '../utils/money';
@@ -107,6 +108,9 @@ const CounsellorDashboard = ({ userProfile, center }) => {
                         </button>
                     </div>
                 </div>
+
+                {/* Talk-time target, parents counselled and my rank */}
+                <TargetCard userProfile={userProfile} />
 
                 {/* Today in numbers */}
                 <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">

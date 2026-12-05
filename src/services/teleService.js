@@ -3,6 +3,7 @@
 // CRM. A lead moves into `leads` (the Admissions board) once it is Interested
 // or a centre visit is booked. Every call is one doc in `calls`.
 import { db } from '../firebase';
+import { bumpPerf } from './perfService';
 import {
     collection, doc, getDocs, query, where, writeBatch, addDoc, updateDoc, onSnapshot,
     serverTimestamp, Timestamp, increment, arrayUnion, limit, getCountFromServer,
@@ -124,18 +125,27 @@ export const logCall = async (lead, c, user) => {
         by: user?.name || 'Team', byUid: user?.uid, startedAt, talkSeconds: Math.max(0, Math.round(c.talkSeconds || 0)),
         talkSource: c.talkSource || 'estimate', result: c.result, stageBefore: lead.stage || 'NEW', stage: c.stage,
         note: (c.note || '').slice(0, 500), nextFollowUp: c.nextFollowUp || null, recordingPath: null,
+        ...(lead.campaignId ? { campaignId: lead.campaignId } : {}),
         createdAt: serverTimestamp(),
     };
-    const ref = await addDoc(collection(db, CALLS), call);
+    // A visit marked by the Manager is not a phone call: no call record.
+    const visit = c.result === 'VISITED';
+    const ref = visit ? { id: null } : await addDoc(collection(db, CALLS), call);
+    // Today's talk-time target and the leaderboard. Only talk time read from
+    // the phone's call log counts; a browser estimate is not real talk time.
+    if (!c.noPerf) bumpPerf(user, { talkSeconds: call.talkSource === 'calllog' ? call.talkSeconds : 0, connected: c.result === 'CONNECTED', warm: !!STAGE[c.stage]?.hot && !STAGE[lead.stage || 'NEW']?.hot, at: c.startedAt || Date.now() })
+        .catch(e => console.error('perf', e));
     const update = {
-        stage: c.stage, lastResult: c.result, lastCallAt: startedAt, callCount: increment(1),
+        stage: c.stage, lastResult: c.result, lastCallAt: startedAt, callCount: increment(visit ? 0 : 1),
         nextFollowUp: c.nextFollowUp || null, lastNote: call.note,
-        activity: arrayUnion({ type: 'CALL', role: 'Telecaller', callId: ref.id, result: c.result, stage: c.stage, note: call.note, talkSeconds: call.talkSeconds, at: startedAt, by: call.by }),
+        activity: arrayUnion({ type: visit ? 'VISIT' : 'CALL', role: visit ? 'Manager' : 'Telecaller', callId: ref.id, result: c.result, stage: c.stage, note: call.note, talkSeconds: call.talkSeconds, at: startedAt, by: call.by }),
     };
-    const leadEntry = { type: 'CALL', result: `${STAGE[c.stage]?.label || c.stage}`, note: call.note, date: startedAt, by: call.by, byId: call.byUid || 'unknown', role: 'Telecaller', ...(call.talkSeconds ? { talkSeconds: call.talkSeconds } : {}) };
+    const leadEntry = { type: visit ? 'VISIT' : 'CALL', ...(ref.id ? { callId: ref.id } : {}), result: `${STAGE[c.stage]?.label || c.stage}`, note: call.note, date: startedAt, by: call.by, byId: call.byUid || 'unknown', role: visit ? 'Manager' : 'Telecaller', ...(call.talkSeconds ? { talkSeconds: call.talkSeconds } : {}) };
     const earlier = fromTeleActivity(lead.activity || [], (s) => STAGE[s]?.label || s);
     // Counsellor picked by the telecaller, who meets the parents on the visit.
-    const cn = c.counsellor && c.counsellor.uid ? c.counsellor : null;
+    // Or the one picked earlier, when the visit was booked.
+    const cn = c.counsellor && c.counsellor.uid ? c.counsellor
+        : (STAGE[c.stage]?.promote && lead.counsellorUid ? { uid: lead.counsellorUid, name: lead.counsellorName || 'Counsellor' } : null);
     const assignEntry = cn ? { type: 'ASSIGN', result: `Counsellor: ${cn.name}`, note: 'Picked by the telecaller for the visit', date: startedAt, by: call.by, byId: call.byUid || 'unknown', role: 'Telecaller' } : null;
     const assign = cn ? { assignedTo: cn.uid, assignedByName: cn.name, assignedToName: cn.name } : {};
     if (cn) { update.counsellorUid = cn.uid; update.counsellorName = cn.name; }
@@ -163,7 +173,9 @@ export const logCall = async (lead, c, user) => {
         const l = await addDoc(collection(db, 'leads'), {
             studentName: lead.studentName, phone: lead.phone, ...(lead.parentPhone ? { parentPhone: lead.parentPhone } : {}),
             centerId: lead.centerId || '', courseInterest: lead.courseInterest || '', currentClass: lead.currentClass || '',
-            school: lead.school || '', source: 'Telecalling', sourceDetails: lead.uploadName || '',
+            school: lead.school || '', source: 'Telecalling', sourceDetails: lead.campaignName || lead.uploadName || '',
+            ...(lead.campaignId ? { campaignId: lead.campaignId, campaignName: lead.campaignName || '' } : {}),
+            ...(lead.city ? { city: lead.city } : {}),
             status: 'NEW', nextFollowUp: c.nextFollowUp ? String(c.nextFollowUp).slice(0, 10) : null, nextFollowUpTime: c.nextFollowUp ? String(c.nextFollowUp).slice(11, 16) || null : null, teleLeadId: lead.id, teleStage: c.stage,
             telecaller: call.by, telecallerUid: call.byUid, ...rating, ...assign,
             timeline: [...earlier, leadEntry, ...(assignEntry ? [assignEntry] : [])],
@@ -186,4 +198,120 @@ export const setTeleRating = async (lead, rating, user) => {
         await updateDoc(doc(db, 'leads', lead.promotedLeadId), { temperature: to.temperature, stars: to.stars, timeline: arrayUnion(entry), lastUpdated: serverTimestamp() })
             .catch(e => console.error('rating sync', e));
     }
+};
+
+// ---------------- Campaigns (Aditya, 5 Dec 2026) ----------------
+// A campaign is a named set of telecalling leads given to a team of callers,
+// for one centre. Its numbers come from its leads' call history.
+export const CAMPAIGNS = 'tele_campaigns';
+
+export const subscribeCampaigns = (centerId, cb) => onSnapshot(
+    query(collection(db, CAMPAIGNS), where('centerId', '==', centerId)),
+    (s) => cb(rows(s).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))),
+    (e) => { console.error('campaigns', e); cb([]); });
+
+// Leads waiting in the pool that a new campaign can take.
+export const campaignPool = async (centerId, uploadIds = [], stages = ['NEW']) => {
+    const all = uploadIds.length
+        ? (await Promise.all(uploadIds.map(u => fetchUnassigned(centerId, u)))).flat()
+        : await fetchUnassigned(centerId, null);
+    return all.filter(l => stages.includes(l.stage || 'NEW'));
+};
+
+// team: [{uid, name}]; leads: pool leads (already filtered); shared round robin.
+export const createCampaign = async ({ name, centerId, team, leads, uploadIds = [], stages = [], user }) => {
+    const n = String(name || '').trim();
+    if (!n) throw new Error('Give the campaign a name.');
+    if (!team.length) throw new Error('Pick at least one caller for the team.');
+    const ref = await addDoc(collection(db, CAMPAIGNS), {
+        name: n.slice(0, 80), centerId, team: team.map(t => ({ uid: t.uid, name: t.name })), uploadIds, stages,
+        total: leads.length, status: 'ACTIVE', by: user?.name || 'Team', byUid: user?.uid || null, createdAt: serverTimestamp(),
+    });
+    const at = Timestamp.now();
+    for (let i = 0; i < leads.length; i += CHUNK) {
+        const batch = writeBatch(db);
+        leads.slice(i, i + CHUNK).forEach((l, j) => {
+            const t = team[(i + j) % team.length];
+            batch.update(doc(db, TELE, l.id), {
+                campaignId: ref.id, campaignName: n.slice(0, 80), assignedTo: t.uid, assignedToName: t.name,
+                allocatedAt: at, allocatedBy: user?.name || 'Team',
+            });
+        });
+        await batch.commit();
+    }
+    return { id: ref.id, total: leads.length };
+};
+
+export const setCampaignStatus = (id, status) => updateDoc(doc(db, CAMPAIGNS, id), { status });
+
+export const fetchCampaignLeads = async (campaignId) => rows(await getDocs(query(collection(db, TELE), where('campaignId', '==', campaignId))));
+
+// The telecalling CRM list: one centre, narrowed by caller / stage / campaign.
+export const fetchTeleLeads = async ({ centerId, assignedTo, stage, campaignId, phone }) => {
+    const parts = [where('centerId', '==', centerId)];
+    if (phone) parts.push(where('phone', '==', phone));
+    if (assignedTo === 'NONE') parts.push(where('assignedTo', '==', null));
+    else if (assignedTo) parts.push(where('assignedTo', '==', assignedTo));
+    if (stage) parts.push(where('stage', '==', stage));
+    if (campaignId) parts.push(where('campaignId', '==', campaignId));
+    return rows(await getDocs(query(collection(db, TELE), ...parts, limit(1500))));
+};
+
+// Give leads to another caller for a fresh call. to = {uid, name}, or
+// rotate = team: each lead goes to the next team member after its caller.
+export const handOver = async (leads, { to = null, rotate = null }, user) => {
+    const at = Timestamp.now();
+    let n = 0;
+    for (let i = 0; i < leads.length; i += CHUNK) {
+        const batch = writeBatch(db);
+        leads.slice(i, i + CHUNK).forEach(l => {
+            let next = to;
+            if (rotate && rotate.length > 1) {
+                const k = rotate.findIndex(t => t.uid === l.assignedTo);
+                next = rotate[(k + 1) % rotate.length];
+            }
+            if (!next || next.uid === l.assignedTo) return;
+            n += 1;
+            batch.update(doc(db, TELE, l.id), {
+                assignedTo: next.uid, assignedToName: next.name, allocatedAt: at, allocatedBy: user?.name || 'Team',
+                ...(l.assignedTo ? { prevCallers: arrayUnion({ uid: l.assignedTo, name: l.assignedToName || '', until: at }) } : {}),
+                activity: arrayUnion({ type: 'HANDOVER', from: l.assignedToName || 'Nobody', to: next.name, at, by: user?.name || 'Team', role: 'Manager' }),
+            });
+        });
+        await batch.commit();
+    }
+    return n;
+};
+
+// The Manager marks that the parents came to the centre: the lead moves to
+// the Admissions board (same path as a telecaller's "Visit done").
+export const markVisited = (lead, user) => logCall(lead, {
+    result: 'VISITED', stage: lead.stage === 'VISIT_AGREED' ? 'VISIT_AGREED' : 'VISIT_PENDING', talkSeconds: 0, talkSource: 'none',
+    note: 'Parents visited the centre (marked by the Manager)', noPerf: true,
+}, user);
+
+// Numbers for one campaign, overall and per caller, from its leads.
+export const campaignStats = (leads) => {
+    const tot = { leads: leads.length, called: 0, calls: 0, connected: 0, talk: 0, hot: 0, visited: 0, admitted: 0, closed: 0 };
+    const by = {};
+    const person = (name) => (by[name] = by[name] || { name, leads: 0, calls: 0, connected: 0, talk: 0, hot: 0, visited: 0 });
+    leads.forEach(l => {
+        const st = STAGE[l.stage || 'NEW'] || {};
+        if (l.callCount > 0) tot.called += 1;
+        if (st.hot) tot.hot += 1;
+        if (st.promote || l.promotedLeadId) tot.visited += 1;
+        if (l.stage === 'ENROLLED' || l.admitted) tot.admitted += 1;
+        if (st.open === false && l.stage !== 'ENROLLED') tot.closed += 1;
+        if (l.assignedToName) person(l.assignedToName).leads += 1;
+        (l.activity || []).filter(a => a.type === 'CALL').forEach(a => {
+            const p = person(a.by || 'Team');
+            tot.calls += 1; p.calls += 1;
+            if (a.result === 'CONNECTED') { tot.connected += 1; p.connected += 1; }
+            tot.talk += a.talkSeconds || 0; p.talk += a.talkSeconds || 0;
+        });
+        const last = [...(l.activity || [])].reverse().find(a => a.type === 'CALL');
+        if (last && st.hot) person(last.by || 'Team').hot += 1;
+        if (last && (st.promote || l.promotedLeadId)) person(last.by || 'Team').visited += 1;
+    });
+    return { tot, people: Object.values(by).sort((a, b) => b.calls - a.calls) };
 };

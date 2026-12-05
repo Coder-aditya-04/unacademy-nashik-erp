@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { fetchActiveSessions, terminateSession } from '../services/sessionService';
 import { Smartphone, Monitor, LogOut } from 'lucide-react';
 import { Avatar, Empty } from '../components/j';
+import RecordingCheck from '../components/j/RecordingCheck';
 
 const UserProfile = ({ userProfile }) => {
     const [sessions, setSessions] = useState([]);
@@ -52,6 +53,8 @@ const UserProfile = ({ userProfile }) => {
                     {role && <span className="inline-block mt-2 px-3 py-1 rounded-full text-[12px] font-bold capitalize" style={{ background: 'var(--panel)' }}>{role}</span>}
                 </div>
             </section>
+
+            <RecordingCheck />
 
             <div className="jb-card jb-rise overflow-hidden" style={{ padding: 0, animationDelay: '60ms' }}>
                 <div className="px-5 pt-5 pb-4">

@@ -16,6 +16,7 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
     const [searchTerm, setSearchTerm] = useState("");
     const [viewCenter, setViewCenter] = useState(isManager ? (center?.id || 'UN_COLLEGE') : 'ALL');
     const [filterBatch, setFilterBatch] = useState("ALL");
+    const [city, setCity] = useState("ALL");
     const [lastSynced, setLastSynced] = useState(null);
 
     // Filters
@@ -75,7 +76,10 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
     }, [viewCenter, center, isManager]);
 
     // Client-side Filtering
+    const cityOf = (s) => String(s.city || '').trim().replace(/\b\w/g, c => c.toUpperCase());
+    const cities = [...new Set(admissions.map(cityOf).filter(Boolean))].sort();
     const filteredData = admissions.filter(student => {
+        if (city !== 'ALL' && cityOf(student) !== city) return false;
         const matchesSearch = (student.studentName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
             (student.phone || "").includes(searchTerm);
 
@@ -166,9 +170,12 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
                                 <option value="ALL">All centres</option>
                                 <option value="UN_COLLEGE">College Road</option>
                                 <option value="UN_NASHIK_RD">Nashik Road</option>
-                                <option value="PRAYAS">Prayaas</option>
                             </select>
                         )}
+                        <select aria-label="City" value={city} onChange={(e) => setCity(e.target.value)} className={`${sel} max-w-[180px]`}>
+                            <option value="ALL">📍 All cities</option>
+                            {cities.map(c => <option key={c}>{c}</option>)}
+                        </select>
                         <select aria-label="Batch" value={filterBatch} onChange={(e) => setFilterBatch(e.target.value)} className={`${sel} max-w-[200px]`}>
                             <option value="ALL">All batches</option>
                             <option value="UNASSIGNED">No batch yet</option>

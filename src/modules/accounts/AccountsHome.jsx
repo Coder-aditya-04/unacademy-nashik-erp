@@ -12,6 +12,56 @@ import {
     collectedIn, sparkBuckets, phoneOf, balanceOf, programLabel, ago, dateLabel,
 } from '../j/data';
 import { parseDay } from '../../utils/recovery';
+import { subscribePendingIntakes, verifyIntake, rejectIntake, intakeMs } from '../../services/paymentIntake';
+import { useToast } from '../../components/j/context';
+import { hostelBalance, hostelLabel, hostelPaidOf } from '../../services/hostelPay';
+
+// One payment the front desk took: open proof, Verify (adds it to the
+// student's fees in one go) or Send back with a reason.
+const DeskRow = ({ i, admission, userProfile, now, delay }) => {
+    const toast = useToast();
+    const [state, setState] = useState('idle'); // idle | busy | done | back
+    const [reason, setReason] = useState('');
+    const [proof, setProof] = useState(null);
+    const m = modeOf(i.mode);
+    const openProof = async () => {
+        try { const u = proof || await proofUrlFor({ proofPath: i.proofPath }); setProof(u); window.open(u, '_blank', 'noopener'); }
+        catch { toast('⚠️', 'Could not open the proof'); }
+    };
+    const verify = async () => {
+        if (!admission) { toast('⚠️', 'Student record not loaded yet'); return; }
+        setState('busy');
+        try { await verifyIntake(i, admission, userProfile); setState('done'); toast('🧾', `${inr(i.amount)} added to ${i.studentName}'s fees`); }
+        catch (e) { console.error(e); setState('idle'); toast('⚠️', e.message || 'Could not verify'); }
+    };
+    const sendBack = async () => {
+        setState('busy');
+        try { await rejectIntake(i, reason, userProfile); toast('↩️', 'Sent back to the desk'); }
+        catch (e) { console.error(e); setState('back'); toast('⚠️', e.message || 'Could not send back'); }
+    };
+    return (
+        <li className="jb-row jb-rise flex flex-wrap items-center gap-3 px-2.5 py-2.5 rounded-2xl" style={{ animationDelay: `${delay}ms` }}>
+            <Avatar name={i.studentName} size={38} />
+            <div className="flex-1 min-w-[140px]">
+                <b className="text-[14px]">{i.studentName}</b>
+                <p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>Taken by {i.takenByName} · {ago(intakeMs(i), now)}{i.note ? ` · “${i.note}”` : ''}</p>
+            </div>
+            <span className="jb-tag hidden sm:inline-block" style={{ background: m.bg, color: 'var(--ink)' }}>{m.e} {m.n}</span>
+            <b className="text-[15px] min-w-[76px] text-right">{inr(i.amount)}</b>
+            {i.proofPath ? <button type="button" className="jb-act jb-act-soft" onClick={openProof}>📎 Proof</button> : <span className="text-[11.5px] font-bold px-2 py-1 rounded-full" style={{ background: 'var(--t-butter)' }}>No proof</span>}
+            {state === 'done' ? <span className="jb-act jb-pop" style={{ background: 'var(--ok)', color: 'var(--on-ink)' }}>✓ Verified</span> : state === 'back' ? (
+                <span className="flex items-center gap-2 w-full sm:w-auto">
+                    <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Why? e.g. not in bank yet" aria-label="Why send back" className="jb-input !py-2 flex-1 sm:w-[200px]" autoFocus />
+                    <button type="button" className="jb-act jb-act-ink" disabled={!reason.trim()} onClick={sendBack}>Send back</button>
+                    <button type="button" className="jb-act jb-act-soft" onClick={() => setState('idle')} aria-label="Cancel">✕</button>
+                </span>
+            ) : (<>
+                <button type="button" className="jb-act jb-act-line" disabled={state === 'busy'} onClick={() => setState('back')}>Send back</button>
+                <button type="button" className="jb-act jb-act-ink" disabled={state === 'busy' || !admission} onClick={verify}>{state === 'busy' ? 'Saving…' : 'Verify ✓'}</button>
+            </>)}
+        </li>
+    );
+};
 
 const PERIODS = [{ value: 'TODAY', label: 'Today' }, { value: 'MONTH', label: 'This month' }, { value: 'SESSION', label: 'Session' }];
 const QUEUE = ['TOKEN_PAID', 'CONVERTED', 'PENDING_APPROVAL'];
@@ -134,22 +184,74 @@ const Drawer = ({ a, onClose }) => {
     );
 };
 
-const AccountsHome = ({ onFullTools }) => {
+// Any card opens the students behind its number (Director, 4 Dec: "click on
+// KAP QR card and see the KAP QR payment students").
+const ListSheet = ({ list, onClose }) => {
+    const navigate = useNavigate();
+    useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
+    const total = list.rows.reduce((x, r) => x + (r.p ? r.p.amount : balanceOf(r.a)), 0);
+    return (
+        <Layer>
+            <button type="button" aria-label="Close" onClick={onClose} className="fixed inset-0 z-[70] shell-fade" style={{ background: 'rgba(17,25,21,.32)' }} />
+            <aside aria-label={list.title} role="dialog" aria-modal="true"
+                className="fixed z-[71] top-0 right-0 bottom-0 w-full max-w-[480px] overflow-y-auto shell-slide-in p-5"
+                style={{ background: 'var(--panel)', color: 'var(--ink)', boxShadow: '-10px 0 30px rgba(29,42,34,.18)' }}>
+                <div className="flex items-start gap-3 mb-4">
+                    <div className="flex-1 min-w-0">
+                        <h2 className="jb-h text-[20px]">{list.title}</h2>
+                        <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{list.rows.length} {list.rows[0]?.p ? (list.rows.length === 1 ? 'payment' : 'payments') : (list.rows.length === 1 ? 'student' : 'students')} · {inr(total)}</p>
+                    </div>
+                    <button type="button" onClick={onClose} aria-label="Close" className="w-[38px] h-[38px] rounded-full shrink-0" style={{ background: 'var(--cream2)' }}>✕</button>
+                </div>
+                {list.rows.length === 0 ? <Empty emoji="🌿">Nothing here for this period.</Empty> : (
+                    <ul className="flex flex-col gap-2">
+                        {list.rows.slice(0, 300).map(({ a, p }, i) => (
+                            <li key={`${a.id}-${p?.ms || i}-${i}`}>
+                                <button type="button" onClick={() => navigate(`/staff/student/${a.id}`)} className="jb-lift w-full text-left flex items-center gap-3 rounded-2xl px-3 py-2.5" style={{ background: 'var(--cream)' }}>
+                                    <Avatar name={a.studentName} size={36} />
+                                    <span className="flex-1 min-w-0">
+                                        <b className="block text-[13.5px] truncate">{a.studentName}{a.rollNumber ? <span className="font-semibold" style={{ color: 'var(--muted)' }}> · {a.rollNumber}</span> : null}</b>
+                                        <span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>
+                                            {p ? `${modeOf(p.mode).n} · ${dateLabel(p.ms)} · ${a.counsellorName || a.bookedBy || 'desk'}` : `${programLabel(a.program)} · ${CENTRE_NAME[centreOf(a)]} · paid ${inr(a.totalPaid)} of ${inr(a.amount)}`}
+                                        </span>
+                                    </span>
+                                    <b className="text-[14px] tabular-nums" style={{ color: p ? 'var(--ink)' : 'var(--late)' }}>{inr(p ? p.amount : balanceOf(a))}</b>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {list.rows.length > 300 && <p className="text-[12px] mt-2" style={{ color: 'var(--muted)' }}>Showing the first 300. Use the full ledger for the rest.</p>}
+            </aside>
+        </Layer>
+    );
+};
+
+const AccountsHome = ({ onFullTools, userProfile }) => {
     const [centre, setCentre] = useState('ALL');
     const [period, setPeriod] = useState('MONTH');
     const [tab, setTab] = useState('VERIFY');
     const [admissions, setAdmissions] = useState(null);
     const [sel, setSel] = useState(null);
     const [month, setMonth] = useState(5);
+    const [list, setList] = useState(null);
     const now = Date.now();
 
     useEffect(() => subscribeAdmissions('ALL', (d) => setAdmissions(d || [])), []);
+    // The "To verify" queue spans every session: a token taken before 1 Dec
+    // (last session) still needs Accounts to check it.
+    const [everyAdm, setEveryAdm] = useState(null);
+    useEffect(() => subscribeAdmissions('ALL', (d) => setEveryAdm(d || []), { allSessions: true }), []);
+    const [intakes, setIntakes] = useState([]);
+    useEffect(() => subscribePendingIntakes(setIntakes), []);
+    const admById = useMemo(() => new Map((everyAdm || admissions || []).map(a => [a.id, a])), [admissions, everyAdm]);
+    const desk = intakes.filter(i => centre === 'ALL' || inCentre({ centerId: i.centerId }, centre));
 
     const v = useMemo(() => {
         const all = (admissions || []).filter(a => inCentre(a, centre));
         const live = all.filter(isLive);
         const range = rangeFor(period, now);
-        const queue = all.filter(a => QUEUE.includes(a.status)).sort((x, y) => (createdMs(x) || 0) - (createdMs(y) || 0));
+        const queue = (everyAdm || admissions || []).filter(a => inCentre(a, centre) && QUEUE.includes(a.status)).sort((x, y) => (createdMs(x) || 0) - (createdMs(y) || 0));
         const cheques = live.flatMap(a => paymentsOf(a).filter(p => modeOf(p.mode).key === 'CHEQUE' && p.ms > now - 45 * DAY).map(p => ({ a, p })))
             .sort((x, y) => y.p.ms - x.p.ms);
         const refunds = all.filter(a => a.status === 'REFUNDED' || Number(a.refundAmount) > 0);
@@ -183,11 +285,11 @@ const AccountsHome = ({ onFullTools }) => {
         });
 
         return {
-            queue, cheques, refunds, collected, outstanding, dueInRange, promised, coun, accts, months, payCount: pays.length,
+            pays, live, range, queue, cheques, refunds, collected, outstanding, dueInRange, promised, coun, accts, months, payCount: pays.length,
             spark: buckets.map(b => collectedIn(live, b)),
             todayIn: collectedIn(live, rangeFor('TODAY', now)),
         };
-    }, [admissions, centre, period, now]);
+    }, [admissions, everyAdm, centre, period, now]);
 
     const loading = admissions === null;
     const pctIn = v.collected + v.dueInRange > 0 ? Math.round((v.collected / (v.collected + v.dueInRange)) * 100) : 100;
@@ -196,6 +298,14 @@ const AccountsHome = ({ onFullTools }) => {
     const rows = tab === 'VERIFY' ? v.queue : tab === 'CHEQUES' ? v.cheques : v.refunds;
     const periodWord = { TODAY: 'today', MONTH: 'this month', SESSION: 'this session' }[period];
     const TICKS = 40;
+    const byMs = (x, y) => (y.p?.ms || 0) - (x.p?.ms || 0);
+    const openPays = (title, keep) => setList({ title, rows: v.pays.filter(keep).map(p => ({ a: p.a, p })).sort(byMs) });
+    const openToday = () => { const r = rangeFor('TODAY', now); setList({ title: 'Money in today', rows: v.live.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, r)).map(p => ({ a, p }))).sort(byMs) }); };
+    const openDue = (title, keep) => setList({ title, rows: v.live.filter(a => balanceOf(a) > 0 && keep(a)).sort((x, y) => balanceOf(y) - balanceOf(x)).map(a => ({ a })) });
+    const openMonth = (i) => {
+        const d = new Date(now); const r = [new Date(d.getFullYear(), d.getMonth() - 5 + i, 1).getTime(), new Date(d.getFullYear(), d.getMonth() - 4 + i, 1).getTime()];
+        setList({ title: `Money in ${v.months[i].l}`, rows: v.live.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, r)).map(p => ({ a, p }))).sort(byMs) });
+    };
 
     return (
         <div className="flex flex-col gap-5">
@@ -215,16 +325,16 @@ const AccountsHome = ({ onFullTools }) => {
                 <div className="flex flex-col gap-4" aria-busy="true"><div className="jb-grid4"><div className="jb-sk h-36" /><div className="jb-sk h-36" /><div className="jb-sk h-36" /><div className="jb-sk h-36" /></div><div className="jb-sk h-96" /></div>
             ) : (<>
                 <div className="jb-grid4">
-                    <Tile tone="sage" title="Collected" emoji="💰" spark={v.spark} value={<Count value={v.collected} format={inr} />} sub={`${v.payCount} payments ${periodWord}`} />
-                    <Tile tone="blue" title="Money in today" emoji="📥" delay={60} value={<Count value={v.todayIn} format={inr} />} sub="All modes, all desks" />
-                    <Tile tone="coral" title="Still to collect" emoji="⏰" delay={120} value={<Count value={v.outstanding} format={lakh} />} sub="Balance across live admissions" />
+                    <Tile tone="sage" title="Collected" emoji="💰" onClick={() => openPays(`Collected ${periodWord}`, () => true)} spark={v.spark} value={<Count value={v.collected} format={inr} />} sub={`${v.payCount} payments ${periodWord}`} />
+                    <Tile tone="blue" title="Money in today" emoji="📥" delay={60} onClick={() => openToday()} value={<Count value={v.todayIn} format={inr} />} sub="All modes, all desks" />
+                    <Tile tone="coral" title="Still to collect" emoji="⏰" delay={120} onClick={() => openDue('Still to collect', () => true)} value={<Count value={v.outstanding} format={lakh} />} sub="Balance across live admissions" />
                     <div className="jb-rise flex flex-col rounded-[24px] p-5" style={{ background: 'var(--pine)', color: '#FFFFFF', animationDelay: '180ms', minHeight: 150 }}>
                         <div className="flex justify-between items-center"><span className="text-[13px] font-bold" style={{ color: '#C9D8BC' }}>Waiting for you</span><span aria-hidden="true" className="text-[20px]">✅</span></div>
-                        <p className="text-[40px] font-extrabold leading-none mt-2"><Count value={v.queue.length} /></p>
-                        <p className="text-[12.5px] mt-0.5 mb-3" style={{ color: '#DCE8D2' }}>payments to check before admission</p>
+                        <p className="text-[40px] font-extrabold leading-none mt-2"><Count value={v.queue.length + desk.length} /></p>
+                        <p className="text-[12.5px] mt-0.5 mb-3" style={{ color: '#DCE8D2' }}>{desk.length ? `${v.queue.length} admissions · ${desk.length} from the desk` : 'payments to check before admission'}</p>
                         <button type="button" className="jb-act mt-auto self-start" style={{ background: '#FFFFFF', color: '#1D2A22' }}
-                            disabled={!v.queue.length} onClick={() => { setTab('VERIFY'); setSel(v.queue[0]); }}>
-                            {v.queue.length ? 'Start checking →' : 'All clear 🎉'}
+                            disabled={!v.queue.length && !desk.length} onClick={() => { if (v.queue.length) { setTab('VERIFY'); setSel(v.queue[0]); } else setTab('DESK'); }}>
+                            {v.queue.length || desk.length ? 'Start checking →' : 'All clear 🎉'}
                         </button>
                     </div>
                 </div>
@@ -232,10 +342,12 @@ const AccountsHome = ({ onFullTools }) => {
                 <div className="jb-grid21">
                     <Card title="Check and clear" sub="Roll number is given only after you verify the payment" delay={120}
                         right={<Seg size="sm" label="Queues" value={tab} onChange={setTab} pillBg="var(--panel)" className="!shadow-none !bg-[var(--cream2)]"
-                            options={[{ value: 'VERIFY', label: `To verify ${v.queue.length}` }, { value: 'CHEQUES', label: `Cheques ${v.cheques.length}` }, { value: 'REFUNDS', label: `Refunds ${v.refunds.length}` }]} />}>
+                            options={[{ value: 'VERIFY', label: `To verify ${v.queue.length}` }, { value: 'DESK', label: `From desk ${desk.length}` }, { value: 'CHEQUES', label: `Cheques ${v.cheques.length}` }, { value: 'REFUNDS', label: `Refunds ${v.refunds.length}` }]} />}>
                         <ul className="flex flex-col gap-1 min-h-[300px]" key={tab}>
-                            {rows.length === 0 && <Empty>All clear here. Nice work.</Empty>}
-                            {rows.slice(0, 12).map((r, i) => {
+                            {tab === 'DESK' && desk.length === 0 && <Empty>Nothing from the front desk right now.</Empty>}
+                            {tab === 'DESK' && desk.map((i, n) => <DeskRow key={i.id} i={i} admission={admById.get(i.admissionId)} userProfile={userProfile} now={now} delay={n * 40} />)}
+                            {tab !== 'DESK' && rows.length === 0 && <Empty>All clear here. Nice work.</Empty>}
+                            {tab !== 'DESK' && rows.slice(0, 12).map((r, i) => {
                                 const a = r.a || r;
                                 const p = r.p || paymentsOf(a).slice(-1)[0];
                                 const m = modeOf(p?.mode);
@@ -278,21 +390,21 @@ const AccountsHome = ({ onFullTools }) => {
                                 </div>
                             </div>
                             <div className="grid grid-cols-3 gap-2 mt-1">
-                                <div className="rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-sage)' }}><p className="text-[11.5px] font-bold">Collected</p><b className="text-[14px]">{lakh(v.collected)}</b></div>
-                                <div className="rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-coral)' }}><p className="text-[11.5px] font-bold">Still due</p><b className="text-[14px]">{lakh(v.dueInRange)}</b></div>
-                                <div className="rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-butter)' }}><p className="text-[11.5px] font-bold">Promised</p><b className="text-[14px]">{lakh(v.promised)}</b></div>
+                                <button type="button" onClick={() => openPays(`Collected ${periodWord}`, () => true)} className="jb-lift text-left rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-sage)' }}><p className="text-[11.5px] font-bold">Collected</p><b className="text-[14px]">{lakh(v.collected)}</b></button>
+                                <button type="button" onClick={() => openDue(`Due ${periodWord}`, (a) => { const d = parseDay(a.nextPaymentDate); return d != null && d < v.range[1]; })} className="jb-lift text-left rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-coral)' }}><p className="text-[11.5px] font-bold">Still due</p><b className="text-[14px]">{lakh(v.dueInRange)}</b></button>
+                                <button type="button" onClick={() => openDue('Promised to pay', (a) => { const d = parseDay(a.promisedDate); return d != null && d >= dayStart(now); })} className="jb-lift text-left rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-butter)' }}><p className="text-[11.5px] font-bold">Promised</p><b className="text-[14px]">{lakh(v.promised)}</b></button>
                             </div>
                         </Card>
                         <Card title="Collected by" right={<span className="text-[12px]" style={{ color: 'var(--muted)' }}>counsellor or desk</span>} delay={240}>
                             {v.coun.length === 0 && <Empty emoji="🌿">No payments {periodWord} yet.</Empty>}
                             <div className="flex flex-col gap-3">
                                 {v.coun.map((c, i) => (
-                                    <div key={c.n}>
+                                    <button type="button" key={c.n} onClick={() => openPays(`Collected by ${c.n}`, (p) => (p.a.counsellorName || p.a.bookedBy || 'Front desk') === c.n)} className="block w-full text-left jb-lift rounded-xl">
                                         <div className="flex justify-between text-[13px] mb-1"><span>{c.n} <span style={{ color: 'var(--muted)' }}>· {c.c}</span></span><b>{lakh(c.v)}</b></div>
                                         <div className="h-2 rounded-md overflow-hidden" style={{ background: 'var(--cream2)' }}>
                                             <span className="jb-growx block h-full rounded-md" style={{ width: `${(c.v / maxCoun) * 100}%`, background: i ? 'var(--sage2)' : 'var(--ok)', animationDelay: `${i * 70}ms` }} />
                                         </div>
-                                    </div>
+                                    </button>
                                 ))}
                             </div>
                         </Card>
@@ -307,7 +419,7 @@ const AccountsHome = ({ onFullTools }) => {
                         </div>}>
                         <div className="grid grid-cols-6 gap-3.5 items-end h-[200px]">
                             {v.months.map((m, i) => (
-                                <button key={m.l} type="button" onClick={() => setMonth(i)} aria-pressed={month === i}
+                                <button key={m.l} type="button" onClick={() => { setMonth(i); openMonth(i); }} aria-pressed={month === i}
                                     aria-label={`${m.l}: booked ${lakh(m.booked)}, collected ${lakh(m.got)}`}
                                     className="relative h-full flex items-end justify-center gap-1 rounded-xl" style={{ background: month === i ? 'var(--cream)' : 'transparent' }}>
                                     {month === i && <span className="absolute -top-1 left-1/2 -translate-x-1/2 jb-tag jb-tag-soft jb-pop whitespace-nowrap" style={{ background: 'var(--ink)', color: 'var(--on-ink)' }}>{lakh(m.got)}</span>}
@@ -323,19 +435,59 @@ const AccountsHome = ({ onFullTools }) => {
                     <Card title="Where money landed" sub={`By payment mode, ${periodWord}`} delay={340}>
                         {v.accts.length === 0 && <Empty emoji="🌿">No payments {periodWord} yet.</Empty>}
                         {v.accts.map(a => (
-                            <div key={a.key} className="jb-lift flex items-center gap-3 px-3 py-2.5 rounded-2xl mb-2" style={{ background: 'var(--cream)' }}>
+                            <button type="button" key={a.key} onClick={() => openPays(`${a.n} · ${periodWord}`, (p) => modeOf(p.mode).key === a.key)} className="jb-lift w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-2xl mb-2" style={{ background: 'var(--cream)' }}>
                                 <span aria-hidden="true" className="w-9 h-9 rounded-xl flex items-center justify-center text-[17px]" style={{ background: a.bg }}>{a.e}</span>
                                 <div className="flex-1 min-w-0"><p className="text-[13.5px] font-bold">{a.n}</p><p className="text-[11.5px]" style={{ color: 'var(--muted)' }}>{a.cnt} payment{a.cnt === 1 ? '' : 's'}</p></div>
                                 <Spark points={a.spark} color={a.c} w={64} h={24} />
                                 <b className="text-[14px] min-w-[62px] text-right">{lakh(a.v)}</b>
-                            </div>
+                            </button>
                         ))}
                     </Card>
                 </div>
+                <HostelMoney list={(everyAdm || admissions || []).filter(a => inCentre(a, centre))} />
             </>)}
 
             {sel && <Drawer a={sel} onClose={() => setSel(null)} />}
+            {list && <ListSheet list={list} onClose={() => setList(null)} />}
         </div>
+    );
+};
+
+// Hostel money on its own (Aditya, 4 Dec): never part of the course numbers above.
+const HostelMoney = ({ list }) => {
+    const v = useMemo(() => {
+        const hs = list.filter(a => a.hosteller);
+        const m0 = new Date(); m0.setDate(1); m0.setHours(0, 0, 0, 0);
+        let month = 0, all = 0;
+        hs.forEach(a => (a.hostelPayments || []).forEach(p => {
+            const ms = p.date?.toMillis ? p.date.toMillis() : p.date?.seconds ? p.date.seconds * 1000 : 0;
+            all += Number(p.amount) || 0; if (ms >= m0.getTime()) month += Number(p.amount) || 0;
+        }));
+        const due = hs.reduce((s, a) => s + (hostelBalance(a) || 0), 0);
+        return { hs: hs.sort((a, b) => (hostelBalance(b) || 0) - (hostelBalance(a) || 0)), month, all, due };
+    }, [list]);
+    return (
+        <Card title="🏠 Hostel fees" sub="Separate from the course fee · hostel receipts have their own numbers (H-roll-01)" delay={380}>
+            <div className="grid grid-cols-3 gap-2.5 mb-3">
+                {[['This month', inr(v.month), 'var(--t-sage)'], ['Hostel still to collect', inr(v.due), 'var(--t-coral)'], ['Hostellers', String(v.hs.length), 'var(--t-lilac)']].map(([k, x, bg]) => (
+                    <div key={k} className="rounded-2xl p-3" style={{ background: bg }}><p className="text-[12px] font-bold" style={{ color: 'var(--sub)' }}>{k}</p><p className="text-[18px] font-extrabold tabular-nums">{x}</p></div>
+                ))}
+            </div>
+            {v.hs.length === 0 ? <Empty emoji="🏫">No hostellers here yet.</Empty> : (
+                <div className="flex flex-col gap-2">
+                    {v.hs.slice(0, 40).map(a => {
+                        const bal = hostelBalance(a);
+                        return (
+                            <Link key={a.id} to={`/staff/student/${a.id}?tab=hostel`} className="jb-lift flex items-center gap-3 px-3 py-2.5 rounded-2xl" style={{ background: 'var(--cream)' }}>
+                                <Avatar name={a.studentName} size={34} />
+                                <div className="flex-1 min-w-0"><b className="text-[14px] block truncate">{a.studentName}{a.rollNumber ? ` · ${a.rollNumber}` : ''}</b><p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>{hostelLabel(a)} · paid {inr(hostelPaidOf(a))}</p></div>
+                                <b className="text-[13.5px] tabular-nums" style={{ color: bal > 0 ? 'var(--late)' : 'var(--ok)' }}>{bal == null ? 'Monthly' : bal > 0 ? inr(bal) : 'Paid'}</b>
+                            </Link>
+                        );
+                    })}
+                </div>
+            )}
+        </Card>
     );
 };
 

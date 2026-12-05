@@ -10,7 +10,9 @@ export const PAY_MODES = ['KAP Online (RTGS/NEFT)', 'Cash', 'Cheque', 'KAP QR (A
 export const canRecordPayment = (role) => ['DIRECTOR', 'ACCOUNTANT', 'ADMIN'].includes(String(role || '').toUpperCase());
 
 // Throws with a plain message when something is wrong.
-export const recordPayment = async ({ student, refund = false, amount, mode = 'Cash', remarks = '', proofFile = null, userProfile }) => {
+// From the front desk queue (paymentIntake.js): pass `intake`; its proof is
+// already uploaded and the intake is marked VERIFIED in the same transaction.
+export const recordPayment = async ({ student, refund = false, amount, mode = 'Cash', remarks = '', proofFile = null, userProfile, intake = null }) => {
     const amountVal = Number(amount);
     if (!(amountVal > 0)) throw new Error('Enter an amount greater than zero.');
     const fileProblem = checkProofFile(proofFile);
@@ -18,11 +20,13 @@ export const recordPayment = async ({ student, refund = false, amount, mode = 'C
 
     const studentRef = doc(db, 'admissions', student.id);
     // Every payment gets an id so its proof can live at proofs/{admissionId}/{paymentId}.
-    const paymentId = newPaymentId();
-    const proofPath = proofFile ? await uploadProof(student.id, paymentId, proofFile) : null;
+    const paymentId = intake?.proofId || newPaymentId();
+    const proofPath = proofFile ? await uploadProof(student.id, paymentId, proofFile) : (intake?.proofPath || null);
+    const proofType = proofFile ? proofFile.type : intake?.proofType;
     const newPayment = {
         id: paymentId,
-        ...(proofPath && { proofPath, proofType: proofFile.type }),
+        ...(proofPath && { proofPath, proofType: proofType || null }),
+        ...(intake && { takenBy: intake.takenByName || 'Front desk', intakeId: intake.id, ...(intake.note && { remarks: intake.note }) }),
         amount: refund ? -amountVal : amountVal,
         date: Timestamp.now(),
         mode,
@@ -35,6 +39,11 @@ export const recordPayment = async ({ student, refund = false, amount, mode = 'C
     await runTransaction(db, async (tx) => {
         const snap = await tx.get(studentRef);
         if (!snap.exists()) throw new Error('Admission record not found.');
+        const intakeRef = intake ? doc(db, 'payment_intakes', intake.id) : null;
+        if (intakeRef) {
+            const i = await tx.get(intakeRef);
+            if (!i.exists() || i.data().status !== 'PENDING') throw new Error('Someone has already settled this payment.');
+        }
         const fresh = snap.data();
         const freshPaid = Number(fresh.totalPaid) || 0;
         const update = { payments: [...(fresh.payments || []), newPayment] };
@@ -46,6 +55,7 @@ export const recordPayment = async ({ student, refund = false, amount, mode = 'C
             update.totalPaid = freshPaid + amountVal;
         }
         tx.update(studentRef, update);
+        if (intakeRef) tx.update(intakeRef, { status: 'VERIFIED', paymentId, settledById: userProfile?.uid || '', settledByName: userProfile?.name || 'Accounts', settledAt: serverTimestamp() });
     });
     clearAdmissionsCache();
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { setScopeUser } from './services/scope';
 import { HashRouter, Routes, Route, Link, Navigate } from 'react-router-dom';
 import { normaliseRole } from './utils/navItems';
 import { getAuth, onAuthStateChanged, signOut } from 'firebase/auth';
@@ -8,6 +9,8 @@ import { monitorSession } from './services/sessionService'; // Import Session Mo
 // Pages
 import PublicHome from './pages/PublicHome';
 const CounsellorDashboard = lazy(() => import('./pages/CounsellorDashboard'));
+const Leaderboard = lazy(() => import('./modules/perf/Leaderboard'));
+const TeamChat = lazy(() => import('./modules/chat/TeamChat'));
 const FrontDeskDashboard = lazy(() => import('./pages/FrontDeskDashboard'));
 const MainCalculator = lazy(() => import('./pages/MainCalculator'));
 const DirectorDashboard = lazy(() => import('./pages/DirectorDashboard'));
@@ -122,6 +125,7 @@ function App() {
 
 
           // CRITICAL FIX: Inject the UID into the profile object so it can be used for queries
+          setScopeUser(profile);
           setUserProfile({ ...profile, uid: currentUser.uid, id: currentUser.uid });
 
           // Set current center based on user's assigned center, or default
@@ -359,6 +363,12 @@ function App() {
           </StaffLayout>
         } />
 
+        <Route path="/staff/chat" element={
+          <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
+            <TeamChat userProfile={userProfile} />
+          </StaffLayout>
+        } />
+
         <Route path="/staff/my-day" element={
           <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
             <MyDayPage userProfile={userProfile} />
@@ -377,9 +387,21 @@ function App() {
           </StaffLayout>
         } />
 
+        <Route path="/staff/hostel-receipt/:id/:n" element={
+          <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
+            <ReceiptPage hostel />
+          </StaffLayout>
+        } />
+
         <Route path="/staff/tele/queue" element={
           <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
             {['TELECALLER', 'COUNSELLOR', 'MANAGER', 'DIRECTOR'].includes(normaliseRole(userProfile?.role)) ? <TeleQueue userProfile={userProfile} /> : <NoAccess />}
+          </StaffLayout>
+        } />
+
+        <Route path="/staff/leaderboard" element={
+          <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
+            {['TELECALLER', 'COUNSELLOR', 'MANAGER', 'DIRECTOR'].includes(normaliseRole(userProfile?.role)) ? <Leaderboard userProfile={userProfile} currentCenter={currentCenter} /> : <NoAccess />}
           </StaffLayout>
         } />
 

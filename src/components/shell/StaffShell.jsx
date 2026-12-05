@@ -10,6 +10,10 @@ import KapLogo from '../KapLogo';
 import GlobalSearch from './GlobalSearch';
 import { readRecent, RECENT_EVENT } from '../../utils/recent';
 import { startPlanReminders } from '../../services/planReminders';
+import { setCallUser } from '../../services/callTracker';
+import AlertsBell from '../../modules/perf/AlertsBell';
+import SharedRecording from '../j/SharedRecording';
+import AllFilesPrompt from '../j/AllFilesPrompt';
 
 const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'U';
 
@@ -130,7 +134,7 @@ const TABS = {
     ACCOUNTANT: [['/staff/dashboard', '🏠', 'Home'], ['/staff/accounts', '🧾', 'Accounts'], ['/staff/recovery', '⏰', 'Dues'], ['/staff/take-admission', '➕', 'Admit']],
     COUNSELLOR: [['/staff/dashboard', '🏠', 'Home'], ['/staff/leads', '🎓', 'Leads'], ['/staff/calculator', '🧮', 'Quote'], ['/staff/my-admissions', '📁', 'Mine']],
     RECOVERY: [['/staff/dashboard', '📞', 'Calls']],
-    TELECALLER: [['/staff/tele/queue', '🎧', 'Queue'], ['/staff/my-day', '📅', 'My day']],
+    TELECALLER: [['/staff/tele/queue', '🎧', 'Queue'], ['/staff/leaderboard', '🏆', 'Ranks'], ['/staff/my-day', '📅', 'My day']],
     BDE: [['/staff/leads', '🎓', 'Leads'], ['/staff/calculator', '🧮', 'Quote']],
     FRONT_DESK: [['/staff/front-desk', '🛎️', 'Desk'], ['/staff/calculator', '🧮', 'Quote']],
 };
@@ -156,6 +160,8 @@ const TabBar = ({ role }) => {
         </nav>
     );
 };
+
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 
 const FOLD_KEY = 'kap-side-fold';
 const readFold = () => { try { return localStorage.getItem(FOLD_KEY) === '1'; } catch { return false; } };
@@ -184,9 +190,13 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
     useEffect(() => { setDrawer(false); }, [pathname]);
     // Android app: ring the phone at each Plan my day task's time.
     useEffect(() => startPlanReminders(userProfile?.uid), [userProfile?.uid]);
+    // Android app: count a counsellor's calls from any Call button toward the talk-time target.
+    useEffect(() => { setCallUser(userProfile); }, [userProfile]);
 
     return (
         <div className={`kap min-h-screen ${fold ? 'lg:pl-[104px]' : 'lg:pl-64'} pb-24 lg:pb-0`} data-theme={theme} style={{ transition: 'padding-left .45s cubic-bezier(.65,0,.35,1), background-color .5s ease' }}>
+            <SharedRecording userProfile={userProfile} />
+            <AllFilesPrompt userProfile={userProfile} />
             <div className="kap-wash" aria-hidden="true" />
             {/* Desktop sidebar: folds into an icon rail with the ‹ button or the [ key */}
             <aside className="jb-side hidden lg:block fixed top-3 bottom-3 left-3 kap-bar rounded-[28px] overflow-hidden z-40" style={{ width: fold ? 84 : 236 }}>
@@ -204,7 +214,59 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                 </div>
             )}
 
-            <header className="sticky top-0 z-30" style={{ background: 'color-mix(in srgb, var(--cream) 82%, transparent)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' }}>
+            {/* Phone and app: green header (app-look.css) in place of the top bar. */}
+            <div className="app-hero lg:hidden">
+                <div className="app-hero-in flex items-center gap-2.5">
+                    <button type="button" className="app-hero-btn" onClick={() => setDrawer(true)} aria-label="Open menu"><Menu className="w-5 h-5" /></button>
+                    <Link to="/staff/profile" className="app-hero-avatar" aria-label="Account settings">{initials(userProfile?.name)}</Link>
+                    <div className="flex-1 min-w-0 leading-tight">
+                        <p className="text-[16px] font-extrabold truncate">{greeting()}, {String(userProfile?.name || 'there').split(' ')[0]} 👋</p>
+                        {isDirector ? (
+                            <label className="inline-flex items-center gap-1 text-[12.5px] font-semibold mt-0.5" style={{ color: '#E6F4DC' }}>
+                                <span aria-hidden="true">📍</span><span className="sr-only">Centre</span>
+                                <select value={currentCenter.id} onChange={(e) => setCurrentCenter(CENTERS[e.target.value])} className="!bg-transparent pr-1 outline-none font-semibold" style={{ color: '#fff' }}>
+                                    <option value="UN_COLLEGE">College Road</option>
+                                    <option value="UN_NASHIK_RD">Nashik Road</option>
+                                    
+                                </select>
+                            </label>
+                        ) : (
+                            <p className="text-[12.5px] font-semibold truncate mt-0.5" style={{ color: '#E6F4DC' }}>📍 {currentCenter?.brand === 'PRAYAS' ? 'Prayaas' : (currentCenter?.id === 'UN_NASHIK_RD' ? 'Nashik Road' : 'College Road')} · {ROLE_LABEL[role] || role}</p>
+                        )}
+                    </div>
+                    <AlertsBell userProfile={userProfile} hero />
+                    <button type="button" onClick={handleLogout} className="app-hero-btn" aria-label="Log out"><LogOut className="w-[18px] h-[18px]" /></button>
+                </div>
+                <div className="app-hero-in app-search mt-3.5" style={{ animationDelay: '80ms' }}>
+                    <GlobalSearch role={role} centerId={userProfile?.centerId} className="w-full" />
+                </div>
+                <div className="app-hero-in flex items-center gap-2 mt-2.5" style={{ animationDelay: '140ms' }}>
+                    <p className="flex-1 min-w-0 text-[13px] font-bold truncate">{titleFor(pathname)}</p>
+                    <AcademicYearPicker />
+                    <ThemeSwitch />
+                </div>
+            </div>
+
+            {/* Phone: every place for this role as round chips (the reel's "Categories" row). */}
+            <nav aria-label="Go to" className="app-cats lg:hidden">
+                <div className="flex items-center justify-between px-4 mb-2">
+                    <p className="app-cats-title">Go to</p>
+                    <button type="button" onClick={() => setDrawer(true)} className="text-[13px] font-bold" style={{ color: 'var(--leaf, var(--ok))' }}>See all</button>
+                </div>
+                <div className="app-cats-row">
+                    {groups.flatMap(g => g.items).map((it, i) => {
+                        const on = pathname === it.to || pathname.startsWith(it.to + '/');
+                        return (
+                            <NavLink key={it.to} to={it.to} aria-current={on ? 'page' : undefined} className="app-cat" style={{ animationDelay: `${i * 35}ms` }}>
+                                <span aria-hidden="true" className="app-cat-ring">{it.emoji}</span>
+                                <span className="app-cat-label">{it.label}</span>
+                            </NavLink>
+                        );
+                    })}
+                </div>
+            </nav>
+
+            <header className="app-top-desk sticky top-0 z-30" style={{ background: 'color-mix(in srgb, var(--cream) 82%, transparent)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' }}>
                 <div className="min-h-[68px] px-4 sm:px-6 py-3 flex items-center gap-2.5 max-w-[1320px] mx-auto">
                     <button type="button" className="lg:hidden w-10 h-10 rounded-full flex items-center justify-center" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }} onClick={() => setDrawer(true)} aria-label="Open menu">
                         <Menu className="w-5 h-5" />
@@ -223,7 +285,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                             <select value={currentCenter.id} onChange={(e) => setCurrentCenter(CENTERS[e.target.value])} className="bg-transparent outline-none cursor-pointer">
                                 <option value="UN_COLLEGE">College Road</option>
                                 <option value="UN_NASHIK_RD">Nashik Road</option>
-                                <option value="PRAYAS">Prayaas</option>
+                                
                             </select>
                         </label>
                     ) : (
@@ -233,6 +295,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                     )}
                     <AcademicYearPicker className="hidden md:flex" />
                     <ThemeSwitch className="hidden sm:inline-flex" />
+                    <AlertsBell userProfile={userProfile} />
                     <Link to="/staff/my-day" aria-current={pathname.startsWith('/staff/my-day') ? 'page' : undefined} className="inline-flex items-center gap-2 px-3.5 h-[42px] rounded-full text-[13.5px] font-semibold" style={{ background: pathname.startsWith('/staff/my-day') ? 'var(--ink)' : 'var(--panel)', color: pathname.startsWith('/staff/my-day') ? 'var(--on-ink)' : 'var(--ink)', boxShadow: '0 0 0 1px var(--line)' }}>
                         <span aria-hidden="true">🗓️</span> <span className="hidden sm:inline">My day</span>
                     </Link>
@@ -250,7 +313,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                         <select aria-label="Centre" value={currentCenter.id} onChange={(e) => setCurrentCenter(CENTERS[e.target.value])} className="md:hidden flex-1 min-w-0 px-3 h-[42px] rounded-full text-[13px] font-semibold" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)', color: 'var(--ink)' }}>
                             <option value="UN_COLLEGE">College Road</option>
                             <option value="UN_NASHIK_RD">Nashik Road</option>
-                            <option value="PRAYAS">Prayaas</option>
+                            
                         </select>
                     )}
                     <AcademicYearPicker className="md:hidden" />

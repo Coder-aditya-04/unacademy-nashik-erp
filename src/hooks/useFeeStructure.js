@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { fetchFeeStructures, seedInitialFeeData } from '../services/feeService';
+import { PROGRAMS } from '../utils/feeData';
 
 export const useFeeStructure = () => {
     const [feeStructures, setFeeStructures] = useState(null);
@@ -13,9 +14,12 @@ export const useFeeStructure = () => {
             let data = await fetchFeeStructures();
 
             // 2. If empty, seed automatically (Self-healing)
+            // Only Director or Accounts may write the defaults; anyone else
+            // uses the built-in list so the calculator never shows 0 courses.
             if (Object.keys(data).length === 0) {
-                await seedInitialFeeData();
-                data = await fetchFeeStructures();
+                try { await seedInitialFeeData(); data = await fetchFeeStructures(); }
+                catch { data = {}; }
+                if (Object.keys(data).length === 0) data = { ...PROGRAMS };
             }
 
             setFeeStructures(data);

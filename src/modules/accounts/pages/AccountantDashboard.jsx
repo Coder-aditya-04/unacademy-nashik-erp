@@ -15,6 +15,21 @@ import StudentManager from '../../../components/StudentManager';
 import StudentAcademicProfile from '../../../components/StudentAcademicProfile';
 import { CENTERS } from '../../../utils/centers';
 
+// One place that sorts a payment mode into the ledger's buckets, used by the
+// totals and by the lists (so clicking a mode card lists the same payments).
+const payCat = (mode) => {
+    const m = String(mode || '').toUpperCase();
+    if (m.includes('CASH')) return 'CASH';
+    if (m.includes('CHEQUE')) return 'CHEQUE';
+    if (m.includes('RTGS') || m.includes('NEFT') || (m.includes('KAP') && m.includes('ONLINE'))) return 'KAPONLINE';
+    if (m.includes('KAP') || m.includes('AXIS')) return 'KAPQR';
+    if (m.includes('UJJIVAN') || m.includes('UJAN')) return 'UJJIVANQR';
+    if (m.includes('POS') || m.includes('SWIPE')) return 'PosSHS';
+    if (m.includes('CARD') || m.includes('SHS') || m.includes('NETBANKING')) return 'SHSONLINE';
+    if (m.includes('UPI') || m.includes('ONLINE') || m.includes('QR') || m.includes('GPAY') || m.includes('PAYTM') || m.includes('PHONEPE')) return 'KAPONLINE';
+    return 'OTHER';
+};
+
 const AccountantDashboard = ({ userProfile }) => {
     const [allData, setAllData] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -274,26 +289,7 @@ const AccountantDashboard = ({ userProfile }) => {
                         const mode = pay.mode ? String(pay.mode).toUpperCase() : 'OTHER';
 
                         // Determine Category
-                        const mUp = mode.toUpperCase();
-                        if (mUp.includes('CASH')) payCategory = 'CASH';
-                        else if (mUp.includes('CHEQUE')) payCategory = 'CHEQUE';
-                        // Fix: Check for RTGS/NEFT/KAP ONLINE before generic KAP/AXIS to avoid misclassification as QR
-                        else if (mUp.includes('RTGS') || mUp.includes('NEFT') || (mUp.includes('KAP') && mUp.includes('ONLINE'))) {
-                            payCategory = 'KAPONLINE';
-                        }
-                        else if (mUp.includes('KAP') || mUp.includes('AXIS')) payCategory = 'KAPQR';
-                        else if (mUp.includes('UJJIVAN') || mUp.includes('UJAN')) payCategory = 'UJJIVANQR';
-                        else if (mUp.includes('POS') || mUp.includes('SWIPE')) payCategory = 'PosSHS';
-                        else if (mUp.includes('CARD') || mUp.includes('SHS') || mUp.includes('NETBANKING')) {
-                            payCategory = 'SHSONLINE';
-                        }
-                        else if (mUp.includes('UPI') || mUp.includes('ONLINE') || mUp.includes('QR') || mUp.includes('GPAY') || mUp.includes('PAYTM') || mUp.includes('PHONEPE')) {
-                            // Catch-all for other Online/UPI
-                            payCategory = 'KAPONLINE';
-                        }
-                        else {
-                            payCategory = 'OTHER';
-                        }
+                        payCategory = payCat(mode);
 
                         // Mode Filter Match (Expanded)
                         const matchesMode = mFilter === 'ALL' ||
@@ -391,17 +387,7 @@ const AccountantDashboard = ({ userProfile }) => {
     const filterStudentByMode = (student) => {
         if (modeFilter === 'ALL') return true;
         const payments = Array.isArray(student.payments) ? student.payments : [];
-        return payments.some(p => {
-            const m = String(p.mode || '').toUpperCase();
-            if (modeFilter === 'CASH') return m.includes('CASH');
-            if (modeFilter === 'KAPONLINE') return m.includes('UPI') || m.includes('ONLINE') || m.includes('GPAY');
-            if (modeFilter === 'SHSONLINE') return m.includes('CARD') || (m.includes('SHS') && !m.includes('POS')) || m.includes('NETBANKING');
-            if (modeFilter === 'CHEQUE') return m.includes('CHEQUE');
-            if (modeFilter === 'KAPQR') return m.includes('KAP') || m.includes('AXIS');
-            if (modeFilter === 'UJJIVANQR') return m.includes('UJJIVAN') || m.includes('UJAN');
-            if (modeFilter === 'PosSHS') return m.includes('POS') || m.includes('SWIPE');
-            return false;
-        });
+        return payments.some(p => payCat(p.mode) === modeFilter);
     };
 
     // Helper: Safe Date Parser
@@ -683,7 +669,7 @@ const AccountantDashboard = ({ userProfile }) => {
 
 
     // Board L2: the new Accounts overview first; the older ledger tools stay one click away.
-    if (!fullTools) return <AccountsHome onFullTools={() => setFullTools(true)} />;
+    if (!fullTools) return <AccountsHome userProfile={userProfile} onFullTools={() => setFullTools(true)} />;
     const accSel = 'jb-input !w-auto !py-2 !rounded-full text-[13px] font-semibold';
     const mismatches = allData.filter(student => (centerFilter === 'ALL' || student.centerId === centerFilter)).map(s => {
         const sumPayments = (Array.isArray(s.payments) ? s.payments : []).reduce((sum, p) => sum + Number(p.amount || 0), 0);
@@ -691,8 +677,8 @@ const AccountantDashboard = ({ userProfile }) => {
         return { ...s, sumPayments, aggPaid, diff: sumPayments - aggPaid };
     }).filter(r => Math.abs(r.diff) > 1);
     const MODES = [
-        ['KAP Online', stats.modes.KAPONLINE, 'blue'], ['Cash', stats.modes.Cash, 'sage'], ['Cheque', stats.modes.Cheque, 'lilac'], ['KAP QR (Axis)', stats.modes.KapQR, 'blue'],
-        ['Ujjivan QR', stats.modes.UjjivanQR, 'coral'], ['POS SHS', stats.modes.PosSHS, 'butter'], ['SHS Online', stats.modes.SHSONLINE, 'sage'], ['Other', stats.modes.Other, 'cream'],
+        ['KAP Online', stats.modes.KAPONLINE, 'blue', 'KAPONLINE'], ['Cash', stats.modes.Cash, 'sage', 'CASH'], ['Cheque', stats.modes.Cheque, 'lilac', 'CHEQUE'], ['KAP QR (Axis)', stats.modes.KapQR, 'blue', 'KAPQR'],
+        ['Ujjivan QR', stats.modes.UjjivanQR, 'coral', 'UJJIVANQR'], ['POS SHS', stats.modes.PosSHS, 'butter', 'PosSHS'], ['SHS Online', stats.modes.SHSONLINE, 'sage', 'SHSONLINE'], ['Other', stats.modes.Other, 'cream', 'OTHER'],
     ];
     return (
         <div className="flex flex-col gap-4">
@@ -719,11 +705,11 @@ const AccountantDashboard = ({ userProfile }) => {
                         </>
                     )}
                     <select aria-label="Centre" value={centerFilter} onChange={(e) => setCenterFilter(e.target.value)} className={accSel}>
-                        <option value="ALL">All centres</option>{Object.values(CENTERS).map(c => <option key={c.id} value={c.id}>{c.brand}</option>)}
+                        <option value="ALL">All centres</option>{Object.values(CENTERS).filter(c => c.id !== 'PRAYAS').map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
                     <select aria-label="Payment mode" value={modeFilter} onChange={(e) => setModeFilter(e.target.value)} className={accSel}>
                         <option value="ALL">All modes</option><option value="KAPONLINE">KAP Online (RTGS/NEFT)</option><option value="CASH">Cash</option><option value="CHEQUE">Cheque</option>
-                        <option value="KAPQR">KAP QR (Axis)</option><option value="UJJIVANQR">Ujjivan QR</option><option value="PosSHS">POS SHS</option><option value="SHSONLINE">SHS Online (RTGS/NEFT)</option>
+                        <option value="KAPQR">KAP QR (Axis)</option><option value="UJJIVANQR">Ujjivan QR</option><option value="PosSHS">POS SHS</option><option value="SHSONLINE">SHS Online (RTGS/NEFT)</option><option value="OTHER">Other</option>
                     </select>
                     <button type="button" onClick={() => fetchData(true)} disabled={loading} className="jb-act jb-act-soft disabled:opacity-50" aria-label="Refresh">{loading ? '…' : '↻'} Refresh</button>
                 </div>
@@ -736,11 +722,14 @@ const AccountantDashboard = ({ userProfile }) => {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2">
-                {MODES.map(([label, val, tone]) => (
-                    <div key={label} className="jb-rise rounded-2xl px-3 py-3" style={{ background: tone === 'cream' ? 'var(--cream)' : `var(--t-${tone})` }}>
+                {MODES.map(([label, val, tone, key]) => (
+                    <button type="button" key={label} aria-pressed={modeFilter === key} title={`Show ${label} payments`}
+                        onClick={() => { setModeFilter(f => (f === key ? 'ALL' : key)); setActiveTab('COLLECT'); setTimeout(() => document.getElementById('ledger-lists')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }}
+                        className="jb-rise jb-lift text-left rounded-2xl px-3 py-3" style={{ background: tone === 'cream' ? 'var(--cream)' : `var(--t-${tone})`, boxShadow: modeFilter === key ? '0 0 0 2px var(--ink)' : 'none' }}>
                         <p className="text-[11.5px] font-bold truncate" style={{ color: 'var(--sub)' }}>{label}</p>
                         <b className="text-[15px]">₹{(val || 0).toLocaleString('en-IN')}</b>
-                    </div>
+                        <span className="block text-[11px] font-semibold mt-0.5" style={{ color: 'var(--muted)' }}>{modeFilter === key ? '✓ Showing · tap to clear' : 'Tap to see students ›'}</span>
+                    </button>
                 ))}
             </div>
 
@@ -758,7 +747,7 @@ const AccountantDashboard = ({ userProfile }) => {
                 </details>
             )}
 
-            <div className="sticky top-0 z-20 py-1" style={{ background: 'var(--bg)' }}>
+            <div id="ledger-lists" className="sticky top-0 z-20 py-1" style={{ background: 'var(--bg)', scrollMarginTop: 80 }}>
                 <div className="max-w-full overflow-x-auto jb-scroll">
                     <Seg label="Ledger section" value={activeTab} onChange={setActiveTab} options={[
                         { value: 'VERIFY', label: `Verify${stats.pendingCount ? ` · ${stats.pendingCount}` : ''}` },

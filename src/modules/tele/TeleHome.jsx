@@ -3,6 +3,8 @@
 // already uses (import with history, allocation, call report).
 import React, { useEffect, useMemo, useState } from 'react';
 import { Seg, Card, Empty, Tile, Count, Avatar } from '../../components/j';
+import { RecordingPlayer } from '../../components/j/CallRecording';
+import { workTime } from './workTime.js';
 import { useToast } from '../../components/j/context';
 import { CENTRES, CENTRE_NAME, dateLabel, timeLabel, ago } from '../j/data';
 import { toMs, dayStart } from '../../components/j/util';
@@ -13,6 +15,8 @@ import {
 } from '../../services/teleService';
 import { FIELDS, guessMapping, parseCsv, buildLeads, splitLeads } from './sheet';
 import { STAGE, STAGES, RESULT } from './constants';
+import { TeleLeads, Campaigns } from './TeleCrm';
+import { subscribeCampaigns } from '../../services/teleService';
 
 const SAMPLE = 'data:text/csv;charset=utf-8,' + encodeURIComponent('Student name,Phone,Parent phone,Class,Course,School,Board,UNSAT score,Rank,Area,Lead source,Collected by\nRiya Patil,9876543210,9876500000,11,NEET 2 year,KN Kela School,State,142,15,College Road,School camp,Vivek Patil\n');
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
@@ -251,45 +255,59 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
 };
 
 /* ---------------- Calls today ---------------- */
+const DAYS = [{ value: 'TODAY', label: 'Today' }, { value: 'YESTERDAY', label: 'Yesterday' }, { value: 'WEEK', label: 'Last 7 days' }];
+const TEAMS = [{ value: 'TELE', label: '🎧 Telecallers' }, { value: 'COUNSELLOR', label: '🧑‍🏫 Counsellors' }, { value: 'STAFF', label: '⏰ Recovery & others' }, { value: 'ALL', label: 'Everyone' }];
+const TEAM_SUB = { TELE: 'All telecallers', COUNSELLOR: 'All counsellors', STAFF: 'Recovery, front desk, BDE, managers', ALL: 'Everyone' };
+const teamOf = (c) => (c.kind === 'COUNSELLOR' ? 'COUNSELLOR' : c.kind === 'STAFF' ? 'STAFF' : 'TELE');
 const CallsToday = ({ centre, people }) => {
     const [calls, setCalls] = useState(null);
-    const [since] = useState(() => dayStart(Date.now()));
-    useEffect(() => subscribeCalls(centre, since, setCalls), [centre, since]);
+    const [range, setRange] = useState('TODAY');
+    const [who, setWho] = useState('');
+    const [recOnly, setRecOnly] = useState(false);
+    const [team, setTeam] = useState('TELE');
+    const since = useMemo(() => dayStart(Date.now()) - ({ TODAY: 0, YESTERDAY: 1, WEEK: 6 }[range]) * 864e5, [range]);
+    const until = range === 'YESTERDAY' ? dayStart(Date.now()) : Infinity;
+    useEffect(() => { setCalls(null); return subscribeCalls(centre, since, setCalls); }, [centre, since]);
     const v = useMemo(() => {
-        const list = (calls || []).slice().sort((a, b) => (toMs(b.startedAt) || 0) - (toMs(a.startedAt) || 0));
+        const inTeam = (c) => team === 'ALL' || teamOf(c) === team;
+        const list = (calls || []).filter(c => inTeam(c) && (toMs(c.startedAt) || 0) < until).slice().sort((a, b) => (toMs(b.startedAt) || 0) - (toMs(a.startedAt) || 0));
         const by = {};
-        people.forEach(p => { by[p.uid] = { name: p.name, n: 0, conn: 0, talk: 0, warm: 0, first: null, last: null }; });
+        if (team !== 'COUNSELLOR') people.forEach(p => { by[p.uid] = { name: p.name, n: 0, conn: 0, talk: 0, warm: 0, first: null, last: null }; });
         list.forEach(c => {
             const r = by[c.byUid] || (by[c.byUid] = { name: c.by, n: 0, conn: 0, talk: 0, warm: 0, first: null, last: null });
             const ms = toMs(c.startedAt);
-            r.n += 1; if (c.result === 'CONNECTED') r.conn += 1; r.talk += c.talkSeconds || 0; if (STAGE[c.stage]?.promote) r.warm += 1;
+            r.n += 1; if (c.result === 'CONNECTED') r.conn += 1; r.talk += c.talkSeconds || 0; if (STAGE[c.stage]?.hot) r.warm += 1;
             r.first = r.first == null ? ms : Math.min(r.first, ms); r.last = r.last == null ? ms : Math.max(r.last, ms);
         });
         const hours = Array.from({ length: 13 }, (_, i) => ({ h: 8 + i, n: list.filter(c => new Date(toMs(c.startedAt)).getHours() === 8 + i).length }));
-        return { list, rows: Object.entries(by).sort((a, b) => b[1].n - a[1].n), hours, n: list.length, conn: list.filter(c => c.result === 'CONNECTED').length, talk: list.reduce((s, c) => s + (c.talkSeconds || 0), 0), warm: list.filter(c => STAGE[c.stage]?.promote).length };
-    }, [calls, people]);
+        const shown = list.filter(c => (!who || c.byUid === who) && (!recOnly || c.recordingPath));
+        return { list, shown, recs: list.filter(c => c.recordingPath).length, rows: Object.entries(by).sort((a, b) => b[1].n - a[1].n), hours, n: list.length, conn: list.filter(c => c.result === 'CONNECTED').length, talk: list.reduce((s, c) => s + (c.talkSeconds || 0), 0), warm: list.filter(c => STAGE[c.stage]?.hot).length };
+    }, [calls, people, until, who, recOnly, team]);
     if (calls === null) return <div className="jb-sk h-[360px] rounded-3xl" />;
     const peak = Math.max(1, ...v.hours.map(h => h.n));
     return (
         <div className="space-y-5">
+            <Seg label="Team" value={team} onChange={(t) => { setTeam(t); setWho(''); }} options={TEAMS} />
             <div className="jb-grid4">
-                <Tile tone="blue" emoji="📞" title="Calls today" value={<Count value={v.n} />} sub="All telecallers" />
+                <Tile tone="blue" emoji="📞" title="Calls today" value={<Count value={v.n} />} sub={TEAM_SUB[team]} />
                 <Tile tone="sage" emoji="✅" title="Connected" value={<Count value={v.conn} />} sub={v.n ? `${Math.round((v.conn / v.n) * 100)}% of calls` : 'No calls yet'} delay={60} />
-                <Tile tone="butter" emoji="⏱️" title="Talk time" value={mins(v.talk)} sub="Estimated until the app reads the call log" delay={120} />
-                <Tile tone="coral" emoji="🔥" title="Sent to Admissions" value={<Count value={v.warm} />} sub="Interested or visit booked" delay={180} />
+                <Tile tone="butter" emoji="⏱️" title="Talk time" value={mins(v.talk)} sub={`🎙️ ${v.recs} call${v.recs === 1 ? '' : 's'} recorded`} delay={120} />
+                <Tile tone="coral" emoji="🔥" title="Interested" value={<Count value={v.warm} />} sub="Interested or visit booked or done" delay={180} />
             </div>
             <div className="jb-grid21">
-                <Card title="Leaderboard" sub="Today, by calls">
-                    {v.rows.length === 0 ? <Empty emoji="🎧">No telecallers yet.</Empty> : (
-                        <table className="w-full text-[13px]">
-                            <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['#', 'Telecaller', 'Calls', 'Connected', 'Talk', 'To Admissions', 'First – last call'].map(h => <th key={h} className="font-semibold py-1.5">{h}</th>)}</tr></thead>
+                <Card title="Leaderboard" sub="By calls · working time counts gaps under 15 min between calls">
+                    {v.rows.length === 0 ? <Empty emoji="🎧">No calls yet.</Empty> : (
+                        <div className="overflow-x-auto -mx-1 px-1">
+                        <table className="w-full text-[13px]" style={{ minWidth: 680 }}>
+                            <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['#', team === 'TELE' ? 'Telecaller' : 'Caller', 'Calls', 'Connected', 'Talk', 'Working', 'Breaks', 'Interested', 'First – last call'].map(h => <th key={h} className="font-semibold py-1.5">{h}</th>)}</tr></thead>
                             <tbody>{v.rows.map(([uid, r], i) => (
                                 <tr key={uid} style={{ borderTop: '1px solid var(--line)' }}>
                                     <td className="py-2">{i === 0 && r.n ? '🏆' : i + 1}</td><td className="font-bold">{r.name}</td>
-                                    <td className="tabular-nums font-bold">{r.n}</td><td className="tabular-nums">{r.conn}</td><td className="tabular-nums">{mins(r.talk)}</td><td className="tabular-nums">{r.warm}</td>
+                                    <td className="tabular-nums font-bold">{r.n}</td><td className="tabular-nums">{r.conn}</td><td className="tabular-nums">{mins(r.talk)}</td>{(() => { const w = workTime(v.list.filter(c => c.byUid === uid)); return <><td className="tabular-nums">{mins(w.active)}</td><td className="tabular-nums" style={{ color: w.breaks > 3600 ? 'var(--late)' : 'inherit' }}>{mins(w.breaks)}</td></>; })()}<td className="tabular-nums">{r.warm}</td>
                                     <td style={{ color: 'var(--muted)' }}>{r.first ? `${timeLabel(r.first)} – ${timeLabel(r.last)}` : 'Not started'}</td>
                                 </tr>))}</tbody>
                         </table>
+                        </div>
                     )}
                 </Card>
                 <Card title="Calls by hour" sub="8 AM to 8 PM">
@@ -304,17 +322,26 @@ const CallsToday = ({ centre, people }) => {
                     </div>
                 </Card>
             </div>
-            <Card title="Latest calls">
-                {v.list.length === 0 ? <Empty emoji="☕">No calls yet today.</Empty> : (
+            <Card title="Calls and recordings" sub="Press ▶ to listen to any recorded call"
+                right={<div className="flex flex-wrap items-center gap-2">
+                    <Seg size="sm" label="Days" value={range} onChange={setRange} options={DAYS} />
+                    <select value={who} onChange={e => setWho(e.target.value)} className="jb-act jb-act-line" aria-label="Caller">
+                        <option value="">{TEAM_SUB[team]}</option>
+                        {v.rows.map(([uid, r]) => <option key={uid} value={uid}>{r.name}</option>)}
+                    </select>
+                    <button type="button" aria-pressed={recOnly} onClick={() => setRecOnly(x => !x)} className={`jb-act ${recOnly ? 'jb-act-ink' : 'jb-act-line'}`}>🎙️ Recorded only</button>
+                </div>}>
+                {v.shown.length === 0 ? <Empty emoji="☕">{recOnly ? 'No recorded calls here yet.' : 'No calls for this choice.'}</Empty> : (
                     <div className="space-y-1.5">
-                        {v.list.slice(0, 40).map(c => (
+                        {v.shown.slice(0, 80).map(c => (
                             <div key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2" style={{ background: 'var(--cream)' }}>
-                                <span className="text-[12px] tabular-nums w-16" style={{ color: 'var(--muted)' }}>{timeLabel(toMs(c.startedAt))}</span>
+                                <span className="text-[12px] tabular-nums min-w-16" style={{ color: 'var(--muted)' }}>{range === 'TODAY' ? '' : `${dateLabel(toMs(c.startedAt))} `}{timeLabel(toMs(c.startedAt))}</span>
                                 <b className="text-[13px]">{c.studentName}</b>
                                 <span className="text-[12px]">{RESULT[c.result]?.e} {RESULT[c.result]?.label}</span>
                                 <span className="jb-tag jb-tag-soft">{STAGE[c.stage]?.label}</span>
                                 {c.note && <span className="text-[12px] truncate max-w-[340px]" style={{ color: 'var(--sub)' }}>“{c.note}”</span>}
                                 <span className="ml-auto text-[12px]" style={{ color: 'var(--muted)' }}>{c.by} · {c.talkSeconds ? mins(c.talkSeconds) : '0m'}</span>
+                                {c.recordingPath ? <RecordingPlayer path={c.recordingPath} compact /> : c.result === 'CONNECTED' ? <span className="text-[11.5px] px-2 py-0.5 rounded-full" style={{ background: 'var(--cream2)', color: 'var(--muted)' }}>🎙️ no recording</span> : null}
                             </div>
                         ))}
                     </div>
@@ -328,12 +355,14 @@ const CallsToday = ({ centre, people }) => {
 const TeleHome = ({ userProfile }) => {
     const role = normaliseRole(userProfile?.role);
     const isDir = role === 'DIRECTOR';
-    const [tab, setTab] = useState('UPLOAD');
+    const [tab, setTab] = useState('LEADS');
     const [centre, setCentre] = useState(isDir ? 'UN_COLLEGE' : (userProfile?.centerId || 'UN_COLLEGE'));
     const [uploads, setUploads] = useState([]);
     const [uploadId, setUploadId] = useState(null);
     const [people, setPeople] = useState([]);
     useEffect(() => subscribeUploads(centre, setUploads), [centre]);
+    const [campaigns, setCampaigns] = useState([]);
+    useEffect(() => subscribeCampaigns(centre, setCampaigns), [centre]);
     useEffect(() => { fetchTelecallers(centre).then(setPeople).catch(() => setPeople([])); }, [centre]);
 
     return (
@@ -341,21 +370,23 @@ const TeleHome = ({ userProfile }) => {
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="jb-h text-[26px]">Telecalling</h1>
-                    <p className="jb-sub text-[14px]">Upload leads, share them out to telecallers, and see today's calls.</p>
+                    <p className="jb-sub text-[14px]">Every calling lead, campaigns and their teams, uploads and today's calls. Leads move to Admissions once the parents visit.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {isDir && <Seg size="sm" label="Centre" options={CENTRES.filter(c => c.value !== 'ALL')} value={centre} onChange={setCentre} />}
                     <Seg size="sm" label="View" value={tab} onChange={setTab} pillBg="var(--ink)" onInk="var(--on-ink)"
-                        options={[{ value: 'UPLOAD', label: '📥 Upload' }, { value: 'ALLOCATE', label: '🎧 Allocate' }, { value: 'CALLS', label: '📞 Calls today' }]} />
+                        options={[{ value: 'LEADS', label: '📋 Leads' }, { value: 'CAMPAIGNS', label: '📣 Campaigns' }, { value: 'UPLOAD', label: '📥 Upload' }, { value: 'ALLOCATE', label: '🎧 Allocate' }, { value: 'CALLS', label: '📞 Calls & recordings' }]} />
                 </div>
             </div>
 
+            {tab === 'LEADS' && <TeleLeads centre={centre} user={userProfile} people={people} campaigns={campaigns} />}
+            {tab === 'CAMPAIGNS' && <Campaigns centre={centre} user={userProfile} people={people} uploads={uploads} />}
             {tab === 'UPLOAD' && (
                 <>
                     <Upload centre={centre} user={userProfile} onDone={(id) => { setUploadId(id); setTab('ALLOCATE'); }} />
                     <Card title="Upload history" sub={`${uploads.length} files for ${CENTRE_NAME[centre]}`}>
                         {uploads.length === 0 ? <Empty emoji="🗂️">No uploads yet.</Empty> : (
-                            <table className="w-full text-[13px]">
+                            <table className="w-full text-[13px] block sm:table overflow-x-auto">
                                 <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['Upload', 'Leads', 'Skipped', 'By', 'When', ''].map(h => <th key={h} className="font-semibold py-1.5">{h}</th>)}</tr></thead>
                                 <tbody>{uploads.map(u => (
                                     <tr key={u.id} style={{ borderTop: '1px solid var(--line)' }}>

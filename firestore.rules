@@ -147,14 +147,23 @@ service cloud.firestore {
                     && (isSalesStaff() || (isValidPublicLead() && (!isSignedIn() || !isRecovery())));
       
       // Read: RESTRICTED (Staff Only) - Fixes Data Leak
-      allow read: if isVerified();
+      // A centre Manager sees only their own centre's leads (Aditya, 5 Dec 2026).
+      // A small lookup (limit 5 or less, e.g. by phone for the duplicate
+      // check) may still reach another centre; full lists may not.
+      allow get: if isVerified()
+                  && (!isManager() || canAccessCenter(resource.data.get('centerId', ''))
+                      || resource.data.get('assignedTo', '') == request.auth.uid);
+      allow list: if isVerified()
+                  && (!isManager() || canAccessCenter(resource.data.get('centerId', ''))
+                      || resource.data.get('assignedTo', '') == request.auth.uid
+                      || request.query.limit <= 5);
       
       // Update: If belongs to my center OR IS ASSIGNED TO ME OR IS ACCOUNTANT
       allow update: if !isRecovery()
                     && ((isVerified() && resource.data.get('assignedTo', '') == request.auth.uid) || canAccessCenter(resource.data.get('centerId', '')) || isAccountant());
       
       // Delete: STRICT (Director, Manager, or Accountant)
-      allow delete: if isDirector() || isManager() || isAccountant();
+      allow delete: if isDirector() || isAccountant() || (isManager() && canAccessCenter(resource.data.get('centerId', '')));
     }
 
     // B2. TELECALLING (tele_leads, lead_uploads, calls)
@@ -181,6 +190,13 @@ service cloud.firestore {
                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(teleCallFields()));
     }
 
+    // Telecalling campaigns: a named set of leads and a team, per centre.
+    match /tele_campaigns/{id} {
+      allow read, update: if isLeadBoss(resource.data.get('centerId', ''));
+      allow create: if isLeadBoss(request.resource.data.get('centerId', ''));
+      allow delete: if isDirector();
+    }
+
     match /lead_uploads/{id} {
       allow read, update: if isLeadBoss(resource.data.get('centerId', ''));
       allow create: if isLeadBoss(request.resource.data.get('centerId', ''));
@@ -189,7 +205,8 @@ service cloud.firestore {
 
     match /calls/{id} {
       allow read: if isLeadBoss(resource.data.get('centerId', '')) || (isVerified() && resource.data.get('byUid', '') == request.auth.uid);
-      allow create: if isSalesStaff() && request.resource.data.get('byUid', '') == request.auth.uid;
+      // Every verified person's app calls are saved (Recovery included), only as themselves.
+      allow create: if isVerified() && request.resource.data.get('byUid', '') == request.auth.uid;
       // The phone app attaches the recording once it is uploaded; nothing else changes.
       allow update: if isVerified() && resource.data.get('byUid', '') == request.auth.uid
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['recordingPath', 'talkSeconds', 'talkSource']);
@@ -251,12 +268,16 @@ service cloud.firestore {
     // C. ADMISSIONS Collection (Financials - Strict)
     match /admissions/{admissionId} {
       // Read: Staff of that center + Accountants + Director + Manager (Client-side filtered)
-      allow read: if isDirector() || isManager() || isAccountant() || canAccessCenter(resource.data.get('centerId', ''));
+      // A centre Manager only their own centre (canAccessCenter), 5 Dec 2026.
+      allow get: if isDirector() || isAccountant() || canAccessCenter(resource.data.get('centerId', ''));
+      allow list: if isDirector() || isAccountant() || canAccessCenter(resource.data.get('centerId', ''))
+                  || (isManager() && request.query.limit <= 5);
       
       // Create: Director/Manager/Accountant freely. Other staff only a new
       // booking (TOKEN_PAID or PENDING_APPROVAL), booked in their own name,
       // for a centre they belong to.
-      allow create: if isDirector() || isManager() || isAccountant()
+      allow create: if isDirector() || isAccountant()
+                    || (isManager() && canAccessCenter(request.resource.data.get('centerId', '')))
                     || (isSalesStaff()
                         && request.resource.data.get('status', '') in ['TOKEN_PAID', 'PENDING_APPROVAL']
                         && request.resource.data.get('bookedById', '') == request.auth.uid
@@ -268,7 +289,7 @@ service cloud.firestore {
       // A new or changed roll number must be reserved for this admission in
       // roll_numbers in the same write (see rollNumberService.js), so no two
       // students can hold the same roll / KAP Connect enrollment number.
-      allow update: if ((isDirector() || isAccountant() || isManager()) && rollChangeIsReserved(admissionId))
+      allow update: if ((isDirector() || isAccountant() || (isManager() && canAccessCenter(resource.data.get('centerId', '')))) && rollChangeIsReserved(admissionId))
                     || (isRecovery()
                         && canAccessCenter(resource.data.get('centerId', ''))
                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(recoveryAdmissionFields()))
@@ -341,6 +362,79 @@ service cloud.firestore {
                     && request.resource.data.admissionId == resource.data.admissionId;
       allow delete: if isAdminStaff()
                     && getAfter(/databases/$(database)/documents/admissions/$(resource.data.admissionId)).data.get('rollNumber', null) != roll;
+    }
+
+    // G2. PAYMENT INTAKES: money a front desk (or counsellor) took at the
+    // counter. It is only a note for Accounts: the admission's totalPaid
+    // changes when Accounts verifies it (recordPayment.js). Staff file it
+    // PENDING in their own name; Director or Accountant settle it.
+    // Daily talk time, calls and sessions per person (targets + leaderboard).
+    // Each person adds to their own day only; counters only go up, by at
+    // most 4 hours of talk per write. The team reads them for the leaderboard.
+    // The Manager adds a note after the review meeting.
+    // Team chat: one room for everyone ('ALL') and one per centre. People
+    // write only as themselves; nobody edits; only the Director removes.
+    function chatRoomOk(room) {
+      return room == 'ALL' || canAccessCenter(room);
+    }
+    match /chat_rooms/{room}/messages/{id} {
+      allow read: if isVerified() && chatRoomOk(room);
+      allow create: if isVerified() && chatRoomOk(room)
+                    && request.resource.data.keys().hasOnly(['text', 'by', 'byUid', 'role', 'createdAt'])
+                    && request.resource.data.byUid == request.auth.uid
+                    && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+                    && shortString(request.resource.data.get('by', ''), 80) && shortString(request.resource.data.get('role', ''), 30)
+                    && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isDirector();
+    }
+
+    match /perf_days/{id} {
+      allow read: if isVerified();
+      allow create: if isSalesStaff() && perfOwnDoc(id) && perfCounters(null);
+      allow update: if (isSalesStaff() && perfOwnDoc(id) && perfCounters(resource.data)
+                        && request.resource.data.get('managerNote', '') == resource.data.get('managerNote', ''))
+                    || (isLeadBoss(resource.data.get('centerId', ''))
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['managerNote', 'managerBy'])
+                        && shortString(request.resource.data.managerNote, 300));
+      allow delete: if isDirector();
+    }
+    function perfOwnDoc(id) {
+      let d = request.resource.data;
+      return d.uid == request.auth.uid && d.day is string && id == d.day + '_' + request.auth.uid
+        && d.keys().hasOnly(['uid', 'day', 'name', 'role', 'centerId', 'talkSeconds', 'calls', 'connected', 'warm', 'sessionsManual',
+                             'reason', 'reasonAt', 'managerNote', 'managerBy', 'updatedAt'])
+        && shortString(d.get('reason', ''), 300);
+    }
+    function perfCounters(old) {
+      let d = request.resource.data;
+      return perfStep(d.get('talkSeconds', 0), old == null ? 0 : old.get('talkSeconds', 0), 14400)
+        && perfStep(d.get('calls', 0), old == null ? 0 : old.get('calls', 0), 1)
+        && perfStep(d.get('connected', 0), old == null ? 0 : old.get('connected', 0), 1)
+        && perfStep(d.get('warm', 0), old == null ? 0 : old.get('warm', 0), 1)
+        && d.get('sessionsManual', 0) is int && d.get('sessionsManual', 0) >= 0 && d.get('sessionsManual', 0) <= 40;
+    }
+    function perfStep(v, was, most) {
+      return v is int && v >= was && v <= was + most;
+    }
+
+    match /payment_intakes/{id} {
+      allow read: if isDirector() || isAccountant()
+                  || (isManager() && canAccessCenter(resource.data.get('centerId', '')))
+                  || (isVerified() && resource.data.get('takenById', '') == request.auth.uid);
+      allow create: if isSalesStaff()
+                    && request.resource.data.get('status', '') == 'PENDING'
+                    && request.resource.data.get('takenById', '') == request.auth.uid
+                    && request.resource.data.get('amount', 0) is number
+                    && request.resource.data.amount > 0
+                    && request.resource.data.get('admissionId', '') is string
+                    && exists(/databases/$(database)/documents/admissions/$(request.resource.data.admissionId))
+                    && canAccessCenter(get(/databases/$(database)/documents/admissions/$(request.resource.data.admissionId)).data.get('centerId', ''));
+      allow update: if (isDirector() || isAccountant())
+                    && resource.data.get('status', '') == 'PENDING'
+                    && request.resource.data.get('status', '') in ['VERIFIED', 'REJECTED']
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'settledById', 'settledByName', 'settledAt', 'paymentId', 'reason']);
+      allow delete: if false;
     }
 
     // H. AUDIT LOGS

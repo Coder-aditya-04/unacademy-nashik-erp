@@ -282,7 +282,7 @@ const FinalizeAdmission = ({ userProfile }) => {
                         <label className="block md:col-span-2"><span className="fa-lab">Full name</span>
                             <input name="studentName" value={formData.studentName} onChange={handleChange} className="jb-input" required /></label>
                         <label className="block"><span className="fa-lab">Date of birth</span>
-                            <input type="date" name="dob" value={formData.dob} onChange={handleChange} className="jb-input" required /></label>
+                            <input type="date" name="dob" value={formData.dob} onChange={handleChange} className="jb-input" /></label>
                         <label className="block"><span className="fa-lab">Gender</span>
                             <select name="gender" value={formData.gender} onChange={handleChange} className="jb-input"><option>Male</option><option>Female</option><option>Other</option></select></label>
                         <label className="block"><span className="fa-lab">Category</span>
@@ -298,7 +298,7 @@ const FinalizeAdmission = ({ userProfile }) => {
                         <label className="block"><span className="fa-lab">Father's name</span>
                             <input name="fatherName" value={formData.fatherName} onChange={handleChange} className="jb-input" required /></label>
                         <label className="block"><span className="fa-lab">Father's phone</span>
-                            <input name="fatherPhone" value={formData.fatherPhone} onChange={handleChange} className="jb-input" inputMode="tel" required /></label>
+                            <input name="fatherPhone" value={formData.fatherPhone} onChange={handleChange} className="jb-input" inputMode="tel" /></label>
                         <label className="block"><span className="fa-lab">Mother's name</span>
                             <input name="motherName" value={formData.motherName} onChange={handleChange} className="jb-input" /></label>
                         <label className="block"><span className="fa-lab">City</span>

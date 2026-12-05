@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatINR } from '../../../utils/money';
 import { Layer } from '../../../components/j';
+import { noteCall } from '../../../services/callTracker';
 
 const fmt = (ymd) => {
     const d = new Date(`${ymd}T00:00:00`);
@@ -45,7 +46,7 @@ const DailyBriefing = ({ briefing, name, onClose }) => {
             <span className="font-bold truncate">{i.studentName}</span>
             <span className="text-[11.5px] shrink-0 flex items-center gap-2" style={{ color: 'var(--muted)' }}>
                 {label(i)} · <span className="font-bold" style={{ color: 'var(--late)' }}>{formatINR(i.balance)}</span>
-                {(i.parentPhone || i.phone) && <a href={`tel:${i.parentPhone || i.phone}`} className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: 'var(--t-sage)' }} aria-label={`Call about ${i.studentName}`}>📞</a>}
+                {(i.parentPhone || i.phone) && <a href={`tel:${i.parentPhone || i.phone}`} onClick={() => noteCall({ phone: i.parentPhone || i.phone, name: i.studentName })} className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: 'var(--t-sage)' }} aria-label={`Call about ${i.studentName}`}>📞</a>}
             </span>
         </li>
     );

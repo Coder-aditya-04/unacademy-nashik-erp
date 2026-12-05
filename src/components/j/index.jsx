@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { ThemeCtx, ToastCtx, THEME_KEY, readTheme, useTheme } from './context';
 import { cleanPhone, waLink, initials } from './util';
 import { useCountUp } from '../../hooks/useCountUp';
+import { noteCall } from '../../services/callTracker';
 
 /* ---------------- Theme (light / dark) ---------------- */
 
@@ -156,8 +157,8 @@ export const Tile = ({ tone = 'sage', title, emoji, value, sub, spark, delay = 0
 export const Card = ({ title, sub, right, children, className = '', delay = 0, pad = 20, as: Tag = 'section' }) => (
     <Tag className={`jb-card jb-rise ${className}`} style={{ padding: pad, animationDelay: `${delay}ms` }}>
         {(title || right) && (
-            <div className="flex items-start justify-between gap-3 mb-4">
-                <div className="min-w-0">
+            <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+                <div className="min-w-0 flex-1 basis-[200px]">
                     {title && <h2 className="jb-h text-[18px] leading-tight">{title}</h2>}
                     {sub && <p className="jb-sub text-[13px] mt-0.5">{sub}</p>}
                 </div>
@@ -196,7 +197,7 @@ export const Contact = ({ name, phone, message = '', size = '', who = 'parent', 
         return (
             <span className="inline-flex items-center gap-2 shrink-0">
                 <a href={`tel:+91${p}`} className="jb-act" style={{ background: 'var(--panel)', boxShadow: 'inset 0 0 0 1.5px var(--line)', color: 'var(--ink)' }}
-                    aria-label={`Call ${name ? name + "'s " : ''}${who}, ${p}`} onClick={(e) => { e.stopPropagation(); setOn(true); setTimeout(() => setOn(false), 2400); }}>
+                    aria-label={`Call ${name ? name + "'s " : ''}${who}, ${p}`} onClick={(e) => { e.stopPropagation(); noteCall({ phone: p, name }); setOn(true); setTimeout(() => setOn(false), 2400); }}>
                     <PhoneIcon /> {on ? 'Calling…' : `Call ${who}`}
                 </a>
                 <a href={waLink(p, message)} target="_blank" rel="noopener noreferrer" className="jb-act" style={{ background: 'var(--wa-bg, #E3F5EA)', color: 'var(--wa, #128C4A)' }}
@@ -211,7 +212,7 @@ export const Contact = ({ name, phone, message = '', size = '', who = 'parent', 
         <span className="inline-flex items-center gap-1.5 shrink-0">
             <a href={`tel:+91${p}`} className={`jb-call${cls}${on ? ' on' : ''}`} title={`Call ${who}`}
                 aria-label={`Call ${name ? name + "'s " : ''}${who}, ${p}`}
-                onClick={(e) => { e.stopPropagation(); setOn(true); setTimeout(() => setOn(false), 2400); }}>
+                onClick={(e) => { e.stopPropagation(); noteCall({ phone: p, name }); setOn(true); setTimeout(() => setOn(false), 2400); }}>
                 <PhoneIcon />
             </a>
             <a href={waLink(p, message)} target="_blank" rel="noopener noreferrer" className={`jb-wa${cls}`} title="WhatsApp"

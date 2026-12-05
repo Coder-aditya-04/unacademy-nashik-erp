@@ -116,6 +116,24 @@ const MainCalculator = ({ center, userProfile }) => {
         if (o) { setGroup(o.group); setCourse(o.value); }
     }, [options]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // A quote belongs to an enquiry (no quotes for families not in the ERP):
+    // typing the parent's number finds the enquiry and picks it.
+    const [noLead, setNoLead] = useState(false);
+    useEffect(() => {
+        const p = String(phone || '').replace(/\D/g, '').slice(-10);
+        if (p.length !== 10) { setNoLead(false); return undefined; }
+        const lp = String(lead?.parentPhone || '').replace(/\D/g, '').slice(-10), ls = String(lead?.phone || '').replace(/\D/g, '').slice(-10);
+        if (leadId && (p === lp || p === ls)) { setNoLead(false); return undefined; }
+        let live = true;
+        Promise.all([getDocs(query(collection(db, 'leads'), where('phone', '==', p), limit(1))), getDocs(query(collection(db, 'leads'), where('parentPhone', '==', p), limit(1)))])
+            .then(([a, b]) => {
+                if (!live) return;
+                const d = a.docs[0] || b.docs[0];
+                if (d) { pickEnquiry({ id: d.id, ...d.data() }); setNoLead(false); } else { setLeadId(null); setLead(null); setNoLead(true); }
+            }).catch(() => live && setNoLead(false));
+        return () => { live = false; };
+    }, [phone]); // eslint-disable-line react-hooks/exhaustive-deps
+
     // Today's enquiries for this counsellor, to fill the student in one tap.
     useEffect(() => {
         const uid = userProfile?.uid;
@@ -155,7 +173,7 @@ const MainCalculator = ({ center, userProfile }) => {
     const saved = result ? Math.max(0, result.originalTotal - result.landingFee) : 0;
     const needsApproval = discPct > MAX_DISCOUNT_LIMIT && approval !== 'APPROVED';
     const needsNote = discPct > 0 && !note.trim();
-    const canQuote = !!result && !needsApproval && !needsNote && name.trim();
+    const canQuote = !!result && !needsApproval && !needsNote && name.trim() && !!leadId;
     const parts = Number(data?.installments) || 0;
 
     const code = batchCodeFor(opt?.standard, key);
@@ -187,6 +205,7 @@ const MainCalculator = ({ center, userProfile }) => {
         else { setApproval('IDLE'); toast('⚠️', 'Could not send: ' + res.error); }
     };
     const pdf = async () => {
+        saveQuote(true);
         const { generateAdmissionPDF } = await import('../utils/pdfGenerator');
         generateAdmissionPDF({ name: name.trim() }, { ...result, paymentPlan: plan }, plan === 'FULL' ? [] : schedule, center, refunds);
     };
@@ -197,14 +216,21 @@ const MainCalculator = ({ center, userProfile }) => {
         `Quote ${quoteNo.current} · ${userProfile?.name || 'KAP Edutech'}, Unacademy ${CENTRE_NAME[center?.id] || center?.name || 'Nashik'}`,
     ].join('\n');
     const whatsapp = () => {
+        saveQuote(true);
         const p = String(phone).replace(/\D/g, '').slice(-10);
         window.open(`https://wa.me/${p.length === 10 ? '91' + p : ''}?text=${encodeURIComponent(waText())}`, '_blank', 'noopener');
     };
-    const saveQuote = async () => {
+    const savedKey = useRef('');
+    const saveQuote = async (quiet = false) => {
+        if (!leadId) return false;
+        const k = `${leadId}|${result?.landingFee}|${plan}`;
+        if (quiet === true && savedKey.current === k) return true;
         setSaving(true);
         const r = await saveQuoteToHistory(leadId, quoteData(), userProfile);
-        toast(r.success ? '💾' : '⚠️', r.success ? 'Quote saved to the enquiry history' : 'Could not save the quote');
+        if (r.success) savedKey.current = k;
+        toast(r.success ? '💾' : '⚠️', r.success ? (r.counselled ? 'Quote saved · counselling marked done' : 'Quote saved to the enquiry history') : (r.error || 'Could not save the quote'));
         setSaving(false);
+        return r.success;
     };
     const startAdmission = () => navigate('/staff/take-admission', {
         state: { lead: { ...(lead || {}), id: leadId || undefined, studentName: name.trim(), parentPhone: phone, currentGrade: cls }, quote: quoteData() },
@@ -248,6 +274,9 @@ const MainCalculator = ({ center, userProfile }) => {
                                 {enquiries.map(l => <Chip key={l.id} on={leadId === l.id} tone="var(--t-sage)" onClick={() => pickEnquiry(l)}>{leadId === l.id ? '✓ ' : ''}{l.studentName || 'No name'}</Chip>)}
                             </div>
                         )}
+                        {leadId ? <p className="text-[12.5px] mt-2 font-bold" style={{ color: 'var(--ok)' }}>✓ Enquiry: {lead?.studentName || name}</p>
+                            : noLead ? <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--t-butter)' }}>No enquiry with this number. <a href="#/staff/leads" className="font-bold underline">Add the enquiry first</a>, then come back to quote.</p>
+                            : <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>Type the parent's number or pick an enquiry. Quotes are saved only to an enquiry.</p>}
                         <div className="flex flex-wrap items-center gap-2 mt-3">
                             <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>Studying in:</span>
                             {CLASSES.map(c => <Chip key={c} on={cls === c} onClick={() => setCls(cls === c ? '' : c)}>{c}</Chip>)}
@@ -413,10 +442,10 @@ const MainCalculator = ({ center, userProfile }) => {
                         <button type="button" disabled={!result} onClick={() => setView('parent')} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50">👨‍👩‍👧 Show parent view</button>
                         <button type="button" disabled={!canQuote} onClick={whatsapp} className="jb-act justify-center !py-3 disabled:opacity-50" style={{ background: '#63B868', color: '#FFFFFF' }}>Send on WhatsApp</button>
                         <button type="button" disabled={!canQuote} onClick={pdf} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50">⬇️ Quote PDF</button>
-                        <button type="button" disabled={!canQuote || !leadId || saving} onClick={saveQuote} title={leadId ? '' : 'Pick an enquiry to save the quote to it'} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50">{saving ? 'Saving…' : '💾 Save to enquiry'}</button>
+                        <button type="button" disabled={!canQuote || !leadId || saving} onClick={() => saveQuote()} title={leadId ? '' : 'Pick an enquiry to save the quote to it'} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50">{saving ? 'Saving…' : '💾 Save to enquiry'}</button>
                         <button type="button" disabled={!canQuote} onClick={startAdmission} className="col-span-2 jb-act jb-act-ink justify-center !py-3.5 disabled:opacity-50">Start admission with this quote →</button>
                     </div>
-                    {!canQuote && result && <p className="text-[12.5px] -mt-2" style={{ color: 'var(--muted)' }}>{!name.trim() ? 'Type the student name to send or start the admission.' : needsNote ? 'Write the reason for the discount to unlock the quote.' : needsApproval ? 'Waiting for the Director to approve the discount.' : ''}</p>}
+                    {!canQuote && result && <p className="text-[12.5px] -mt-2" style={{ color: 'var(--muted)' }}>{!leadId ? 'Pick the enquiry first. A quote is saved to an enquiry, and that marks counselling done.' : !name.trim() ? 'Type the student name to send or start the admission.' : needsNote ? 'Write the reason for the discount to unlock the quote.' : needsApproval ? 'Waiting for the Director to approve the discount.' : ''}</p>}
                 </aside>
             </div>
         </div>

@@ -15,7 +15,7 @@
 
 import { db } from '../firebase';
 import { sessionFor } from '../utils/academicYear';
-import { doc, getDoc, collection, query, where, getDocs, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, collection, query, where, getDocs, runTransaction, serverTimestamp, limit } from 'firebase/firestore';
 
 export const ROLL_PATTERN = /^(110|111|112)\d{6}$/;
 
@@ -28,7 +28,7 @@ const yearSuffix = (date = new Date()) => sessionFor(date).yy;
 // Is this roll already used by an admission other than `admissionId`?
 // Returns that admission's data, or null.
 export const findRollOwner = async (roll, admissionId = null) => {
-    const snap = await getDocs(query(collection(db, 'admissions'), where('rollNumber', '==', roll)));
+    const snap = await getDocs(query(collection(db, 'admissions'), where('rollNumber', '==', roll), limit(5)));
     const other = snap.docs.find(d => d.id !== admissionId);
     return other ? { id: other.id, ...other.data() } : null;
 };

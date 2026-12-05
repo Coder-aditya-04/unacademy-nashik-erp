@@ -39,7 +39,7 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
 
     // COMPARISON STATE
     const [compC1, setCompC1] = useState('UN_COLLEGE');
-    const [compC2, setCompC2] = useState('PRAYAS');
+    const [compC2, setCompC2] = useState('UN_NASHIK_RD');
     const [compStats, setCompStats] = useState({ c1: null, c2: null });
 
 
@@ -519,7 +519,6 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
                             { value: 'ALL', label: 'All centres' },
                             { value: 'UN_COLLEGE', label: 'College Rd' },
                             { value: 'UN_NASHIK_RD', label: 'Nashik Rd' },
-                            { value: 'PRAYAS', label: 'Prayaas' },
                         ]}
                     />
                 )}
@@ -796,7 +795,6 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
                                     >
                                         <option value="UN_COLLEGE">College Road</option>
                                         <option value="UN_NASHIK_RD">Nashik Road</option>
-                                        <option value="PRAYAS">Prayaas Center</option>
                                     </select>
                                 </div>
                                 <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Password</label><input required minLength="6" className="w-full p-3 border rounded-lg" value={newUser.password} onChange={e => setNewUser({ ...newUser, password: e.target.value })} /></div>

@@ -5,7 +5,8 @@ import { FullTimeline, RatingPicker, RatingTag } from '../../../components/j/Lea
 import { buildTimeline } from '../../../utils/timeline';
 import { rememberRecent } from '../../../utils/recent';
 import { db } from '../../../firebase';
-import { doc, getDoc } from 'firebase/firestore'; // Import Firestore functions
+import { doc, getDoc } from 'firebase/firestore';
+import { isCounsellor, ymdLocal } from '../../../utils/targets';
 import { Card, Empty, Contact, Layer } from '../../../components/j';
 import { CENTRE_NAME, centreOf, programLabel } from '../../j/data';
 import AddLead from './AddLead'; // Import logic-rich form
@@ -25,6 +26,9 @@ const LeadDetails = ({ userProfile }) => {
     const [nextDate, setNextDate] = useState(''); // New State for Date
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [ratingBusy, setRatingBusy] = useState(false);
+    // Counselling is marked done when a fee quote is saved (Manager, 5 Dec 2026).
+    const todayYmd = ymdLocal();
+    const counselledToday = lead && (lead.counselledOn === todayYmd || (lead.walkInDay === todayYmd && lead.walkIn?.status === 'DONE'));
 
     // Load Lead Data
     useEffect(() => {
@@ -210,6 +214,7 @@ const LeadDetails = ({ userProfile }) => {
                     <div className="flex flex-wrap items-center gap-2">
                         <Contact name={lead.studentName} phone={lead.parentPhone || lead.phone} labelled who={lead.parentPhone ? 'parent' : 'student'} message={message} />
                         {lead.parentPhone && lead.phone && lead.parentPhone !== lead.phone && <Contact name={lead.studentName} phone={lead.phone} who="student" message={message} />}
+                        {isCounsellor(userProfile?.role) && counselledToday && <span className="jb-tag jb-tag-ok" title="Marked when the fee quote was saved">✅ Counselled today</span>}
                         {canEdit && <button type="button" className="jb-act jb-act-line" onClick={() => setEditingLead(lead)}>✏️ Edit</button>}
                     </div>
                 </div>
@@ -234,7 +239,7 @@ const LeadDetails = ({ userProfile }) => {
 
             <div className="jb-grid21">
                 <Card title="🧭 Journey with us" sub="Every call, change, rating and payment, from telecaller to Director" delay={120}>
-                    <FullTimeline events={buildTimeline({ lead: { ...lead, timeline: timelineEvents }, admission: lead.admissionDetails })} />
+                    <FullTimeline events={buildTimeline({ lead: { ...lead, timeline: timelineEvents }, admission: lead.admissionDetails })} user={userProfile} phones={[lead.phone, lead.parentPhone, lead.fatherPhone, lead.motherPhone, lead.studentPhone, lead.alternatePhone]} />
                 </Card>
 
                 <div className="flex flex-col gap-4">

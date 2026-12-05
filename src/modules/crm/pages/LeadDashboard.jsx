@@ -1,3 +1,4 @@
+import { centreIds, managerCentre } from '../../../services/scope';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { assignLead, deleteLead, subscribeToLeads } from '../../../services/leadService';
@@ -119,7 +120,7 @@ const LeadDashboard = ({ userProfile }) => {
         
         const fixBrokenLeads = async () => {
             try {
-                const { doc, updateDoc, collection, getDocs, query } = await import('firebase/firestore');
+                const { doc, updateDoc, collection, getDocs, query, where } = await import('firebase/firestore');
                 const { db } = await import('../../../firebase.js');
 
                 // 1. Fix broken assigned statuses (Whitelist REFUNDED)
@@ -136,7 +137,7 @@ const LeadDashboard = ({ userProfile }) => {
                 }
 
                 // 2. Restore Refunded Leads (In case they were accidentally overwritten to CONVERTED)
-                const admissionsSnap = await getDocs(query(collection(db, "admissions")));
+                const admissionsSnap = await getDocs(managerCentre() ? query(collection(db, "admissions"), where("centerId", "in", centreIds(managerCentre()))) : query(collection(db, "admissions")));
                 const allAdmissions = admissionsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
                 const refundedAdmissions = allAdmissions.filter(a => a.status === 'REFUNDED');
                 
@@ -510,7 +511,7 @@ const LeadDashboard = ({ userProfile }) => {
 
             {isDirector && (
                 <div className="max-w-full overflow-x-auto jb-scroll self-start"><Seg label="Centre" value={viewCenter} onChange={setViewCenter} size="sm"
-                    options={[{ value: 'ALL', label: 'All centres' }, { value: 'UN_COLLEGE', label: 'College Road' }, { value: 'UN_NASHIK_RD', label: 'Nashik Road' }, { value: 'PRAYAS', label: 'Prayaas' }]} /></div>
+                    options={[{ value: 'ALL', label: 'All centres' }, { value: 'UN_COLLEGE', label: 'College Road' }, { value: 'UN_NASHIK_RD', label: 'Nashik Road' }]} /></div>
             )}
 
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">

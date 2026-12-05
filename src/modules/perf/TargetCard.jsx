@@ -4,7 +4,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useBoard } from './useBoard';
-import { addSession, saveReason } from '../../services/perfService';
+import { saveReason } from '../../services/perfService';
 import { dur, expectedShare, isCounsellor, ranked } from '../../utils/targets';
 import { useToast } from '../../components/j/context';
 import { Ico, ic } from '../../components/Ico';
@@ -40,12 +40,6 @@ const TargetCard = ({ userProfile, compact = false }) => {
     const now = new Date();
     const behind = me.todayTarget > 0 && me.todayTalk < me.todayTarget * expectedShare(now) * 0.8 && now.getHours() >= 13;
 
-    const session = async (d) => {
-        setBusy(true);
-        try { await addSession(userProfile, d); toast?.('🧑‍🏫', d > 0 ? `Counted. Target now ${dur(Math.max(0, me.todayTarget - targets.sessionMin * 60))}` : 'Removed one'); }
-        catch (e) { console.error(e); toast?.('⚠️', 'Could not save the session'); }
-        setBusy(false);
-    };
     const sendReason = async () => {
         if (!reason.trim()) return;
         setBusy(true);
@@ -79,12 +73,7 @@ const TargetCard = ({ userProfile, compact = false }) => {
                     {rank && team.length > 1 && (
                         <Link to="/staff/leaderboard" className="jb-act" style={{ background: 'var(--t-blue)', color: 'var(--ink)' }}><Ico e="🏆" /> #{ic(rank)} of {ic(team.length)}</Link>
                     )}
-                    {counsellor && (
-                        <span className="inline-flex gap-1.5">
-                            <button type="button" disabled={busy} onClick={() => session(1)} className="jb-act jb-act-line flex-1 justify-center">+ Parents counselled</button>
-                            {me.todaySessions > 0 && <button type="button" disabled={busy} onClick={() => session(-1)} className="jb-act jb-act-line" aria-label="Remove a session">−</button>}
-                        </span>
-                    )}
+                    {counsellor && <span className="text-[12px] text-center" style={{ color: 'var(--muted)' }}>Counted when you save a fee quote</span>}
                 </div>
             </div>
             {(behind || me.reason) && reason === null && (

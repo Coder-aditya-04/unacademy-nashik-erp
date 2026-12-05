@@ -91,7 +91,7 @@ export const PROGRAMS = {
 // saves to settings/hostel_fees. Kept separate from the course fee.
 export const HOSTEL = {
     deposit: 15000, // fixed security deposit, paid once
-    includes: '3 meals a day, Wi-Fi and all hostel facilities',
+    includes: '3 meals a day, furnished rooms, washing machine and CCTV security (Wi-Fi not included)',
     plans: [
         { id: 'GIRLS', name: 'Girls hostel', yearly: 160000, monthly: 14500 },
         { id: 'BOYS', name: 'Boys hostel', yearly: 145000, monthly: 13000 },

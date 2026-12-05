@@ -39,6 +39,7 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
         board: '',
         currentStandard: '',
         address: '',
+        city: 'Nashik',
         remarks: '',
         bdeId: '', // NEW
         bdeName: '' // NEW
@@ -113,6 +114,7 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                 board: initialData.board || '',
                 currentStandard: initialData.currentStandard || '',
                 address: initialData.address || '',
+                city: initialData.city || '',
                 remarks: initialData.remarks || '',
                 bdeId: initialData.bdeId || '',
                 bdeName: initialData.bdeName || ''
@@ -294,7 +296,7 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                 studentName: '', aadhar: '', phone: '', parentPhone: '', course: '',
                 source: userProfile?.role === 'BDE' ? 'BDE' : 'WALK_IN',
                 location: '', school: '', // Reset
-                assignedTo: '', board: '', currentStandard: '', address: '', remarks: ''
+                assignedTo: '', board: '', currentStandard: '', address: '', city: 'Nashik', remarks: ''
             });
             if (onSuccess) onSuccess();
         } else {
@@ -387,7 +389,11 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                         </div>
                     </div>
 
-                    <label className="block">{lbl('Area they live in')}<input className="jb-input" placeholder="e.g. College Road, Nashik" value={formData.address} onChange={(e) => set('address', e.target.value)} /></label>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                        <label className="block">{lbl('City')}<input className="jb-input" placeholder="e.g. Nashik" list="kap-cities" value={formData.city} onChange={(e) => set('city', e.target.value)} />
+                            <datalist id="kap-cities">{['Nashik', 'Sinnar', 'Igatpuri', 'Niphad', 'Dindori', 'Malegaon', 'Ozar', 'Pimpalgaon', 'Trimbak', 'Yeola', 'Satana', 'Manmad', 'Chandwad', 'Lasalgaon'].map(c => <option key={c} value={c} />)}</datalist></label>
+                        <label className="block">{lbl('Area they live in')}<input className="jb-input" placeholder="e.g. College Road" value={formData.address} onChange={(e) => set('address', e.target.value)} /></label>
+                    </div>
                     <label className="block">{lbl('Notes')}<textarea rows={2} className="jb-input resize-none" placeholder="Anything the counsellor should know" value={formData.remarks} onChange={(e) => set('remarks', e.target.value)} /></label>
 
                     {canAssign && (

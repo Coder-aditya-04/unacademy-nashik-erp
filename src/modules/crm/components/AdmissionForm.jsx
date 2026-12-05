@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { db } from '../../../firebase';
 import { doc, setDoc, updateDoc, Timestamp, arrayUnion, collection, query, where, getDocs } from 'firebase/firestore';
@@ -18,6 +18,7 @@ const batchStart = (b, current) => {
     return /^\d{4}-\d{2}-\d{2}$/.test(v) && !enrolDateProblem(v) ? v : current;
 };
 import { HOSTEL_BILLING, hostelAmount } from '../../../utils/feeData';
+import { calculateInstallments } from '../../../utils/calculations';
 import { useHostelFees } from '../../../services/hostelService';
 import { HostelFeesSheet } from '../../../components/j/HostelFees';
 
@@ -51,7 +52,23 @@ const Row = ({ label, icon, text }) => (
 );
 
 // Direct admissions (no enquiry opened first) must still say where the family came from.
+const CASTES = ['General (Open)', 'OBC', 'SC', 'ST', 'VJ / DT (NT-A)', 'NT-B', 'NT-C', 'NT-D', 'SBC', 'SEBC', 'EWS', 'Other'];
 const LEAD_SOURCES = [['WALK_IN', 'Walk-in'], ['PHONE_CALL', 'Phone call'], ['WEBSITE', 'Website'], ['EVENT', 'School talk'], ['REFERRAL', 'Friend'], ['SOCIAL_MEDIA', 'Instagram'], ['OTHER', 'Other']];
+
+const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th'];
+// The instalment plan (1st, 2nd …) with dates; the token counts toward the 1st.
+const InstalList = ({ plan, token }) => (
+    <div className="rounded-2xl p-3.5" style={{ background: 'var(--cream)' }}>
+        <p className="text-[12.5px] font-bold mb-2">🗓️ Instalments</p>
+        {plan.map((x, i) => (
+            <div key={i} className="flex items-center justify-between gap-3 py-1.5 text-[13.5px]" style={{ borderTop: i ? '1px solid var(--line)' : 0 }}>
+                <span><b>{ORD[i] || `${i + 1}th`} instalment</b> <span style={{ color: 'var(--muted)' }}>· {x.dueDate}</span></span>
+                <b className="tabular-nums">₹{Math.round(x.amount).toLocaleString('en-IN')}</b>
+            </div>
+        ))}
+        {token > 0 && <p className="text-[12px] mt-1.5" style={{ color: 'var(--muted)' }}>The ₹{token.toLocaleString('en-IN')} token paid now counts toward the 1st instalment.</p>}
+    </div>
+);
 
 const AdmissionForm = ({ userProfile, currentCenter }) => {
     const location = useLocation();
@@ -101,8 +118,8 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         parentPhone: leadData.parentPhone || '',
         fatherName: leadData.fatherName || '', // New Field
         motherName: leadData.motherName || '', // New Field
-        address: leadData.city || '',
-        city: 'Nashik',
+        address: leadData.address || '',
+        city: leadData.city || 'Nashik',
         pincode: '',
 
         // Academic
@@ -128,6 +145,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         paymentMode: 'Cash',
         enrollmentDate: '', // NEW: Custom Start Date
         leadSource: '', // direct admission: where the family heard of us
+        caste: leadData.caste || '',
         remarks: '',
         proofImage: null,
 
@@ -374,6 +392,8 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                 batchAssigned: formData.batchName || null, // FIX: Direct Enrollment (Matches BatchDetails Query)
 
                 enrollmentDate: formData.enrollmentDate || null, // SAVE DATE
+                // Instalment plan shown on the form (1st, 2nd …) so Accounts, Recovery and the parent app see the same dates.
+                ...(instalPlan.length ? { installments: instalPlan.map(x => ({ n: x.id, amount: x.amount, dueDate: x.dueDate })) } : {}),
 
                 // Financials
                 amount: Number(formData.totalFee), // Total Agreed Fee
@@ -453,6 +473,9 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
     const done = problems.map(p => !p);
     const ROLL_PREFIX = { UN_NASHIK_RD: '110', UN_COLLEGE: '111', PRAYAS: '112' };
     const rollPreview = `${ROLL_PREFIX[centerId] || '1··'} ${String(new Date().getFullYear() + (new Date().getMonth() === 11 ? 1 : 0)).slice(-2)} ····`;
+    const instalPlan = useMemo(() => (formData.paymentPlan !== 'LOAN' && Number(formData.totalFee) > 0 && feeStructures?.[formData.program] && formData.enrollmentDate
+        ? calculateInstallments(Number(formData.totalFee), formData.program, 'INSTALLMENT', feeStructures, formData.enrollmentDate).filter(x => Number(x.amount) > 0)
+        : []), [formData.paymentPlan, formData.totalFee, formData.program, formData.enrollmentDate, feeStructures]);
     const courseName = formData.standard || feeStructures?.[formData.program]?.name || '';
     const next = () => {
         const p = problems[step];
@@ -572,6 +595,9 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                                 <Field label="Class 10 marks" icon="📈" hint="Used for the merit discount">{input('marks10', { placeholder: 'e.g. 92%' })}</Field>
                                 <Chips label="Studying in" value={formData.currentGrade} onPick={(v) => set('currentGrade', v)} list={['8th', '9th', '10th', '11th', '12th', 'Repeater'].map(x => [x, x])} />
                                 <Field label="Email" icon="✉️">{input('email', { type: 'email', placeholder: 'student@example.com' })}</Field>
+                                <label className="block"><span className="block text-[12.5px] font-bold mb-1.5">Caste category</span>
+                                    <select name="caste" value={formData.caste} onChange={handleChange} className="jb-input" aria-label="Caste category">
+                                        <option value="">Pick one</option>{CASTES.map(c => <option key={c}>{c}</option>)}</select></label>
                                 {!leadData?.id && <Chips label="How did they hear of us? (no enquiry was opened)" value={formData.leadSource} onPick={(v) => set('leadSource', v)} list={LEAD_SOURCES} />}
                             </div>
                         )}
@@ -673,6 +699,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                                 </div>
                                 <div className="sm:col-span-2"><Field label="Enrolment date (first instalment from here)" req icon="📆" ok={!!formData.enrollmentDate && !enrolDateProblem(formData.enrollmentDate)} hint={enrolLimits().note}>
                                     {input('enrollmentDate', { type: 'date', min: enrolLimits().min, max: enrolLimits().max })}</Field></div>
+                                {instalPlan.length > 0 && <div className="sm:col-span-2"><InstalList plan={instalPlan} token={Number(formData.tokenAmount) || 0} /></div>}
                             </div>
                         )}
 
@@ -682,6 +709,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                                 <Row label="Parents" icon="👨‍👩‍👧" text={[formData.fatherName, formData.motherName, formData.parentPhone && `+91 ${formData.parentPhone}`].filter(Boolean).join(' · ')} />
                                 <Row label="Course" icon="📚" text={[courseName, formData.batchName || 'batch later', CENTERS[selectedCenterId]?.name, formData.admissionMode === 'ONLINE' ? 'Online' : 'Classroom', formData.hosteller ? 'Hosteller' : ''].filter(Boolean).join(' · ')} />
                                 <Row label="Fee" icon="🧾" text={`${inr(formData.totalFee)} · ${formData.paymentPlan === 'LOAN' ? 'education loan' : 'instalments'} · from ${formData.enrollmentDate || '—'}`} />
+ {instalPlan.length > 0 && <div className="sm:col-span-2"><InstalList plan={instalPlan} token={Number(formData.tokenAmount) || 0} /></div>}
                                 <div className="sm:col-span-2"><Row label="Token" icon="💳" text={`${inr(formData.tokenAmount)} into ${formData.paymentMode}${formData.proofImage ? ' · proof attached' : ''}`} /></div>
                             </div>
                         )}

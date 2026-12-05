@@ -31,6 +31,7 @@ export const createLead = async (leadData, createdBy) => {
             board: leadData.board || "",
             currentStandard: leadData.currentStandard || "",
             address: leadData.address || "",
+            city: (leadData.city || "").trim(),
             remarks: leadData.remarks || "",
 
             // System Data
@@ -432,6 +433,7 @@ export const updateLead = async (leadId, updates, userProfile) => {
             board: updates.board,
             currentStandard: updates.currentStandard,
             address: updates.address,
+            ...(updates.city !== undefined && { city: String(updates.city || '').trim() }),
             remarks: updates.remarks,
 
             // Source Update Logic (Only if provided)

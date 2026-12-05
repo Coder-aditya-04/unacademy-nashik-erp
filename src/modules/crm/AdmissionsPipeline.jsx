@@ -32,6 +32,7 @@ const stageOf = (l, adm) => {
     return 'ENQ';
 };
 // Every staff name on a lead: counsellor (new and old field names) and telecaller.
+const cityOf = (l) => String(l.city || '').trim().replace(/\b\w/g, c => c.toUpperCase());
 const namesOf = (l) => [l.assignedByName, l.assignedToName, l.counsellorName, l.telecaller].filter(Boolean);
 const isHot = (l) => {
     if (l.temperature) return l.temperature === 'HOT'; // a person's rating wins over the guess
@@ -98,6 +99,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
     const [q, setQ] = useState('');
     const [person, setPerson] = useState('ALL'); // counsellor or telecaller name (Director / Manager)
     const bossView = ['DIRECTOR', 'MANAGER'].includes(role);
+    const [city, setCity] = useState('ALL');
 
     useEffect(() => subscribeToLeads(userProfile, (d) => setLeads(Array.isArray(d) ? d : [])), [userProfile]);
     useEffect(() => {
@@ -108,7 +110,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
     const v = useMemo(() => {
         const admBy = {};
         admissions.forEach(a => { if (a.leadId) admBy[a.leadId] = a; });
-        const all = (leads || []).filter(l => inCentre(l, centre) && (mine === 'ALL' || l.assignedTo === userProfile?.uid) && (person === 'ALL' || namesOf(l).includes(person)));
+        const all = (leads || []).filter(l => inCentre(l, centre) && (mine === 'ALL' || l.assignedTo === userProfile?.uid) && (person === 'ALL' || namesOf(l).includes(person)) && (city === 'ALL' || cityOf(l) === city));
         const open = all.filter(l => !CLOSED.includes(l.status));
         const month = rangeFor('MONTH');
         const stageFull = (l) => stageOf(l, admBy[l.id] || (l.admissionId ? { status: l.status === 'CONVERTED' ? 'ACTIVE' : 'TOKEN_PAID' } : null));
@@ -146,7 +148,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
             spark: buckets.map(b => all.filter(l => inRange(createdMs(l), b)).length),
             sparkJ: buckets.map(b => all.filter(l => joined(l) && inRange(toMs(l.lastUpdated) || createdMs(l), b)).length),
         };
-    }, [leads, admissions, centre, mine, person, moved, userProfile?.uid]);
+    }, [leads, admissions, centre, mine, person, city, moved, userProfile?.uid]);
 
     const move = async (lead, to) => {
         setDrag(null); setOver(null);
@@ -186,6 +188,10 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                     {seesAll && <Seg label="Centre" options={CENTRES} value={centre} onChange={setCentre} />}
                     <Seg label="Whose" value={mine} onChange={setMine} pillBg="var(--ink)" onInk="var(--on-ink)"
                         options={[{ value: 'MINE', label: 'Mine' }, { value: 'ALL', label: role === 'COUNSELLOR' ? 'Team' : 'Everyone' }]} />
+                    <select value={city} onChange={e => setCity(e.target.value)} aria-label="City" className="jb-input !w-auto !rounded-full max-w-[170px]">
+                        <option value="ALL">📍 All cities</option>
+                        {[...new Set((leads || []).map(cityOf).filter(Boolean))].sort().map(c => <option key={c}>{c}</option>)}
+                    </select>
                     {bossView && (
                         <select value={person} onChange={e => setPerson(e.target.value)} aria-label="Counsellor or telecaller" className="jb-input !w-auto !rounded-full max-w-[220px]">
                             <option value="ALL">👥 All counsellors and telecallers</option>

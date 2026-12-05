@@ -129,17 +129,21 @@
 /* KPI tiles: a neutral glass surface with the tile's colour as a soft glow in
    one corner and on its icon, so nothing reads as a brown block. */
 .kap[data-theme="dark"] { --g-sage: 126, 214, 167; --g-coral: 255, 138, 150; --g-butter: 245, 210, 100; --g-blue: 140, 165, 255; --g-lilac: 190, 160, 255; }
-.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile)[style*="--t-sage"], .kap[data-theme="dark"] .j-tile-emerald { --g: var(--g-sage); }
-.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile)[style*="--t-coral"], .kap[data-theme="dark"] .j-tile-rose { --g: var(--g-coral); }
-.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile)[style*="--t-butter"], .kap[data-theme="dark"] .j-tile-amber { --g: var(--g-butter); }
-.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile)[style*="--t-blue"], .kap[data-theme="dark"] .j-tile-blue { --g: var(--g-blue); }
-.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile)[style*="--t-lilac"], .kap[data-theme="dark"] .j-tile-violet { --g: var(--g-lilac); }
-.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile)[style*="--t-"]:not([style*="--pine"]),
+.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-sage"], .kap[data-theme="dark"] .j-tile-emerald { --g: var(--g-sage); }
+.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-coral"], .kap[data-theme="dark"] .j-tile-rose { --g: var(--g-coral); }
+.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-butter"], .kap[data-theme="dark"] .j-tile-amber { --g: var(--g-butter); }
+.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-blue"], .kap[data-theme="dark"] .j-tile-blue { --g: var(--g-blue); }
+.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-lilac"], .kap[data-theme="dark"] .j-tile-violet { --g: var(--g-lilac); }
+.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-"]:not([style*="--pine"]),
 .kap[data-theme="dark"] :is(.j-tile-emerald, .j-tile-rose, .j-tile-amber, .j-tile-blue, .j-tile-violet) {
   background: radial-gradient(130% 90% at 0% 0%, rgba(var(--g), .16), rgba(var(--g), 0) 58%), linear-gradient(180deg, rgba(255,255,255,.025), rgba(255,255,255,0) 40%), var(--panel) !important;
   box-shadow: inset 0 0 0 1px rgba(var(--g), .14), inset 0 1px 0 rgba(255,255,255,.05), 0 18px 40px -18px rgba(0,0,0,.7);
 }
-.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile)[style*="--t-"] :is(.kap-ico, svg),
+.kap[data-theme="dark"] :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-"] :is(.kap-ico, svg),
 .kap[data-theme="dark"] :is(.j-tile-emerald, .j-tile-rose, .j-tile-amber, .j-tile-blue, .j-tile-violet) :is(.kap-ico, svg) { color: rgb(var(--g)); }
 /* Chips keep a tint but lean cooler so they never turn brown. */
 .kap[data-theme="dark"] { --t-butter: rgba(245, 210, 100, .085); --t-coral: rgba(255, 138, 150, .10); }
+/* Anything painted with the ink colour turns light in dark mode; its text
+   follows (covers inline styles like background: var(--ink); color: #fff). */
+.kap[data-theme="dark"] :is([style*="background: var(--ink)"], [style*="background-color: var(--ink)"]) { color: var(--on-ink) !important; }
+.kap[data-theme="dark"] :is([style*="background: var(--ink)"], [style*="background-color: var(--ink)"]) :is(span, b, p, svg):not([style*="color"]) { color: inherit; }

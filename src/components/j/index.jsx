@@ -98,6 +98,8 @@ export const Seg = ({ options, value, onChange, pillBg = 'var(--sage2)', onInk =
     const tr = !pill || pill.dir === 0 ? 'none'
         : pill.dir > 0 ? 'right var(--fast), left var(--slow)' : 'left var(--fast), right var(--slow)';
     const pad = size === 'sm' ? '6px 12px' : '8px 14px';
+    // An ink pill flips to light in the dark theme, so its text must flip too.
+    const fg = /var\(--ink\)/.test(pillBg) && /^(#fff(fff)?|white)$/i.test(onInk) ? 'var(--on-ink)' : onInk;
     return (
         <div ref={box} className={`jb-seg ${className}`} role="radiogroup" aria-label={label}>
             <span aria-hidden="true" className="jb-seg-pill" style={{ left: pill?.left ?? 4, right: pill?.right ?? 4, background: pillBg, transition: tr, opacity: pill ? 1 : 0 }} />
@@ -105,7 +107,7 @@ export const Seg = ({ options, value, onChange, pillBg = 'var(--sage2)', onInk =
                 const on = o.value === value;
                 return (
                     <button key={o.value} type="button" role="radio" aria-checked={on} className="jb-seg-btn"
-                        style={{ color: on ? onInk : 'var(--ink)', padding: pad, fontSize: size === 'sm' ? 12.5 : 13.5 }}
+                        style={{ color: on ? fg : 'var(--ink)', padding: pad, fontSize: size === 'sm' ? 12.5 : 13.5 }}
                         onClick={() => onChange(o.value)}>
                         {ic(o.label)}
                     </button>
@@ -153,7 +155,7 @@ export const Tile = ({ tone = 'sage', title, emoji, value, sub, spark, delay = 0
     const Tag = onClick ? 'button' : 'div';
     return (
         <Tag type={onClick ? 'button' : undefined} onClick={onClick}
-            className="jb-rise jb-lift text-left"
+            className="jb-tile jb-rise jb-lift text-left"
             style={{ background: `var(--t-${tone})`, borderRadius: 24, padding: 20, border: 0, display: 'flex', flexDirection: 'column', gap: 10, minHeight: 150, animationDelay: `${delay}ms`, cursor: onClick ? 'pointer' : 'default', color: 'var(--ink)' }}>
             <div className="flex items-center justify-between gap-2">
                 <span className="text-[14px] font-bold">{ic(title)}</span>

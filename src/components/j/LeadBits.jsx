@@ -5,7 +5,7 @@ import { TEMPS, TEMP } from '../../utils/timeline';
 import { doc, getDoc } from 'firebase/firestore';
 import { usePhoneCalls, withCalls } from '../../utils/phoneCalls';
 import { db } from '../../firebase';
-import { RecordingPlayer } from './CallRecording';
+import { RecordingPlayer, CallRecording } from './CallRecording';
 
 // Recording of a telecaller call on the timeline: looks up the call first.
 const TimelineRecording = ({ callId }) => {
@@ -56,6 +56,7 @@ export const FullTimeline = ({ events: base = [], max = 60, phones, user }) => {
                         </div>
                         {e.detail && <p className="text-[13px] mt-0.5" style={{ color: 'var(--ink)' }}>{e.detail}</p>}
                         {e.recordingPath ? <div className="mt-1.5"><RecordingPlayer path={e.recordingPath} compact /></div>
+                            : e.call ? <div className="mt-1.5"><CallRecording call={e.call} user={user} compact /></div>
                             : e.callId ? <TimelineRecording callId={e.callId} /> : null}
                         <p className="text-[11.5px] mt-0.5" style={{ color: 'var(--muted)' }}>{when(e.ms)}</p>
                     </li>

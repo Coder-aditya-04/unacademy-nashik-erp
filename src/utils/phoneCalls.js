@@ -33,7 +33,7 @@ export const withCalls = (events, calls) => {
     const extra = calls.filter(c => !have.has(c.id)).map(c => ({
         ms: msOf(c.startedAt) || msOf(c.createdAt), kind: 'call', emoji: '📞',
         title: c.talkSeconds > 0 ? `Call · ${talk(c.talkSeconds)}` : 'Call · not answered',
-        detail: c.note || '', by: c.by || '', role: c.role || '', recordingPath: c.recordingPath || null, callId: null,
+        detail: c.note || '', by: c.by || '', role: c.role || '', recordingPath: c.recordingPath || null, callId: null, call: c,
     }));
     return extra.length ? [...events, ...extra].sort((a, b) => b.ms - a.ms) : events;
 };

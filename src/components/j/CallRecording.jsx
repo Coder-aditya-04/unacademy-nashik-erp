@@ -2,7 +2,7 @@
 // could not find the phone recorder's file. Used on the calling queue,
 // Telecalling › Calls and the lead timeline.
 import React, { useRef, useState } from 'react';
-import { recordingUrl, attachRecordingFile } from '../../services/phone';
+import { recordingUrl, attachRecordingFile, inApp } from '../../services/phone';
 import { useToast } from './context';
 
 export const RecordingPlayer = ({ path, compact = false }) => {
@@ -32,7 +32,7 @@ export const CallRecording = ({ call, user, compact = false }) => {
     const current = call?.recordingPath || path;
     if (current) return <RecordingPlayer path={current} compact={compact} />;
     const mine = user?.uid && call?.byUid === user.uid;
-    if (!mine) return <span className="text-[11.5px] font-bold px-2 py-1 rounded-full" style={{ background: 'var(--cream2)', color: 'var(--muted)' }}>🎙️ No recording</span>;
+    if (!mine) return <span className="text-[11.5px] font-bold px-2 py-1 rounded-full" style={{ background: 'var(--cream2)', color: 'var(--muted)' }}>🎙️ No recording yet{call?.by ? ` · ${call.by} can add it` : ''}</span>;
     const pick = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -43,9 +43,13 @@ export const CallRecording = ({ call, user, compact = false }) => {
         if (fileRef.current) fileRef.current.value = '';
     };
     return (
-        <label className="jb-act jb-act-line !py-1.5 !px-3 text-[12.5px] cursor-pointer">
-            {busy ? 'Uploading…' : '🎙️ Attach recording'}
-            <input ref={fileRef} type="file" accept="audio/*,.m4a,.mp3,.amr,.aac,.wav,.ogg,.opus,.3gp,.awb" className="sr-only" onChange={pick} disabled={busy} />
-        </label>
+        <div className="flex flex-col gap-1">
+            <span className="text-[11.5px] font-bold" style={{ color: 'var(--late)' }}>🎙️ No recording yet</span>
+            {inApp() && <span className="text-[11.5px]" style={{ color: 'var(--muted)' }}>Phone app › Recents › this call › Share the recording › KAP ERP</span>}
+            <label className="jb-act jb-act-line !py-1.5 !px-3 text-[12.5px] cursor-pointer self-start">
+                {busy ? 'Uploading…' : '📎 Attach recording file'}
+                <input ref={fileRef} type="file" accept="audio/*,.m4a,.mp3,.amr,.aac,.wav,.ogg,.opus,.3gp,.awb" className="sr-only" onChange={pick} disabled={busy} />
+            </label>
+        </div>
     );
 };

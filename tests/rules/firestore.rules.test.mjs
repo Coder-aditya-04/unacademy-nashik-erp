@@ -246,6 +246,9 @@ await t('manager cannot create an admission for another centre', setDoc(doc(mgr,
 await t('manager cannot delete another centre lead', deleteDoc(doc(mgr, 'leads', 'ln')), false);
 await t('manager finds a number in another centre (duplicate check)', getDocs(query(collection(mgr, 'leads'), where('phone', '==', '9876500001'), limit(5))), true);
 await t('manager cannot pull a big list of another centre', getDocs(query(collection(mgr, 'admissions'), where('centerId', '==', 'UN_NASHIK_RD'), limit(500))), false);
+await t('manager starts a campaign for own centre', setDoc(doc(mgr, 'tele_campaigns', 'c1'), { name: 'Dec', centerId: 'UN_COLLEGE', team: [] }), true);
+await t('manager cannot start a campaign for another centre', setDoc(doc(mgr, 'tele_campaigns', 'c2'), { name: 'Dec', centerId: 'UN_NASHIK_RD', team: [] }), false);
+await t('telecaller cannot read campaigns', getDoc(doc(tc1, 'tele_campaigns', 'c1')), false);
 await t('director still reads every admission', getDocs(collection(dir, 'admissions')), true);
 await t('counsellor still reads leads', getDoc(doc(staff, 'leads', 'ln')), true);
 

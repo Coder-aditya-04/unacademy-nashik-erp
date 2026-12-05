@@ -190,6 +190,13 @@ service cloud.firestore {
                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(teleCallFields()));
     }
 
+    // Telecalling campaigns: a named set of leads and a team, per centre.
+    match /tele_campaigns/{id} {
+      allow read, update: if isLeadBoss(resource.data.get('centerId', ''));
+      allow create: if isLeadBoss(request.resource.data.get('centerId', ''));
+      allow delete: if isDirector();
+    }
+
     match /lead_uploads/{id} {
       allow read, update: if isLeadBoss(resource.data.get('centerId', ''));
       allow create: if isLeadBoss(request.resource.data.get('centerId', ''));

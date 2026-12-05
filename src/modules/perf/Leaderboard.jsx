@@ -14,7 +14,7 @@ const inr = (n) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
 const PERIODS = [{ value: 'TODAY', label: 'Today' }, { value: 'WEEK', label: 'Last 7 days' }, { value: 'MONTH', label: 'This month' }];
 const SORTS = {
     COUNSELLOR: [['pct', 'Target %'], ['talk', 'Talk time'], ['collected', 'Collected'], ['admissions', 'Admissions'], ['sessions', 'Counselled'], ['calls', 'Calls']],
-    TELECALLER: [['pct', 'Target %'], ['talk', 'Talk time'], ['calls', 'Calls'], ['connected', 'Connected'], ['warm', 'To Admissions']],
+    TELECALLER: [['pct', 'Target %'], ['talk', 'Talk time'], ['calls', 'Calls'], ['connected', 'Connected'], ['warm', 'Interested']],
 };
 const MEDAL = ['🥇', '🥈', '🥉'];
 
@@ -28,7 +28,7 @@ const Bar = ({ value, max, tone = 'var(--leaf, var(--ok))' }) => (
 const Compare = ({ me, team, counsellor }) => {
     const items = counsellor
         ? [['talk', '⏱️ Talk time', dur], ['sessions', '🧑‍🏫 Parents counselled', (v) => Math.round(v * 10) / 10], ['admissions', '🎓 Admissions', (v) => Math.round(v * 10) / 10], ['collected', '💰 Collected', inr]]
-        : [['talk', '⏱️ Talk time', dur], ['calls', '📞 Calls', (v) => Math.round(v)], ['connected', '✅ Connected', (v) => Math.round(v)], ['warm', '🔥 To Admissions', (v) => Math.round(v)]];
+        : [['talk', '⏱️ Talk time', dur], ['calls', '📞 Calls', (v) => Math.round(v)], ['connected', '✅ Connected', (v) => Math.round(v)], ['warm', '🔥 Interested', (v) => Math.round(v)]];
     return (
         <Card title="You and the team" sub="Your number, the team average and the best">
             <div className="grid sm:grid-cols-2 gap-x-6 gap-y-4">
@@ -145,14 +145,14 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
     const me = list.find(r => r.uid === userProfile?.uid);
     const behind = boss ? (rows || []).filter(r => r.todayTarget > 0 && r.todayPct < 100).sort((a, b) => a.todayPct - b.todayPct) : [];
     const counsellor = who === 'COUNSELLOR';
-    const cols = counsellor ? ['Talk time', 'Counselled', 'Admissions', 'Collected'] : ['Talk time', 'Calls', 'Connected', 'To Admissions'];
+    const cols = counsellor ? ['Talk time', 'Counselled', 'Admissions', 'Collected'] : ['Talk time', 'Calls', 'Connected', 'Interested'];
 
     return (
         <div className="space-y-5 max-w-[1180px]">
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="jb-h text-[28px]">{boss ? '🏆 Leaderboard' : '🏆 Where I stand'}</h1>
-                    <p className="jb-sub text-[14px]">Talk time against the daily target{counsellor ? ', parents counselled, admissions and money collected' : ', calls and leads sent to Admissions'}.</p>
+                    <p className="jb-sub text-[14px]">Talk time against the daily target{counsellor ? ', parents counselled, admissions and money collected' : ', calls and interested leads'}.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {boss && <Seg size="sm" label="Team" value={who} onChange={(v) => { setWho(v); setSort('pct'); }} options={[{ value: 'COUNSELLOR', label: '🎓 Counsellors' }, { value: 'TELECALLER', label: '🎧 Telecallers' }]} />}

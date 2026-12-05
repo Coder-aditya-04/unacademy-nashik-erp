@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 // Line icons instead of emoji (Aditya, 5 Dec 2026: "not more emoji typed
 // look"). Old labels and data still carry an emoji as a short code; Ico and
 // ic() turn each one into a matching lucide line icon that takes the text

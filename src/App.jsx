@@ -224,6 +224,7 @@ function App() {
         {/* The Android app is only the staff ERP: no public website in it. */}
         <Route path="/" element={Capacitor.isNativePlatform() ? <AppStart user={user} /> : <PublicHome />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/welcome" element={<AppStart user={user} preview />} />
         <Route path="/register-details" element={<RegisterDetails />} />
         <Route path="/pending-approval" element={<PendingApproval />} />
 

@@ -1,6 +1,8 @@
 import { db } from '../firebase';
 import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, arrayUnion, Timestamp, getDoc, deleteDoc, limit } from 'firebase/firestore';
 import { diffChanges } from '../utils/timeline';
+import { isCounsellor, ymdLocal } from '../utils/targets';
+import { addSession } from './perfService';
 
 
 const LEADS_COLLECTION = "leads";
@@ -856,27 +858,35 @@ export const fetchCounsellorStats = async (userProfile) => {
 };
 
 // 7. SAVE QUOTE TO TIMELINE
+// Saving a quote is how counselling is marked done (Manager, 5 Dec 2026): the
+// first quote of the day on an enquiry also adds "Parents counselled" and
+// counts one session for a counsellor. A quote needs an existing enquiry.
 export const saveQuoteToHistory = async (leadId, quoteData, userProfile) => {
     try {
+        if (!leadId) return { success: false, error: 'Add the enquiry first.' };
         const leadRef = doc(db, "leads", leadId);
-
-        // Create a special timeline entry for the quote
-        const newEntry = {
+        const snap = await getDoc(leadRef);
+        if (!snap.exists()) return { success: false, error: 'Enquiry not found.' };
+        const today = ymdLocal();
+        const already = snap.data().counselledOn === today;
+        const entries = [{
             type: "QUOTE",
-            result: `Quoted ₹${quoteData.finalFee.toLocaleString()}`,
+            result: `Quoted ₹${Number(quoteData.finalFee || 0).toLocaleString('en-IN')}`,
             note: `Discount: ${quoteData.discount}%, Plan: ${quoteData.plan}`,
-            amount: quoteData.finalFee, // Store raw number for reports later
+            amount: quoteData.finalFee,
             date: Timestamp.now(),
             by: userProfile?.name || "Team"
-        };
-
+        }];
+        if (!already) entries.push({ type: 'VISIT', result: 'Parents counselled (fee quote given)', note: '', date: Timestamp.now(), by: userProfile?.name || 'Counsellor', byId: userProfile?.uid || 'unknown', role: 'Counsellor' });
         await updateDoc(leadRef, {
-            timeline: arrayUnion(newEntry),
-            budgetQuoted: quoteData.finalFee, // Update main field for filtering
+            timeline: arrayUnion(...entries),
+            budgetQuoted: quoteData.finalFee,
+            counselledOn: today,
+            ...(['NEW', 'ASSIGNED', 'CONTACTED', 'INTERESTED', ''].includes(String(snap.data().status || '').toUpperCase()) ? { status: 'COUNSELLING_DONE' } : {}),
             lastUpdated: serverTimestamp()
         });
-
-        return { success: true };
+        if (!already && isCounsellor(userProfile?.role)) await addSession(userProfile, 1).catch(e => console.warn('session', e));
+        return { success: true, counselled: !already };
     } catch (error) {
         console.error("Error saving quote:", error);
         return { success: false, error: error.message };

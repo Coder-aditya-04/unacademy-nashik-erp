@@ -5,6 +5,8 @@ import { fetchUpcomingInstallments } from '../services/paymentService';
 import { Calculator, Users, CheckCircle, PhoneCall, AlertCircle, Trophy, IndianRupee, ArrowRight, UserPlus, X, CalendarX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import AddLead from '../modules/crm/pages/AddLead';
+import { Layer } from '../components/j';
+import { useToast } from '../components/j/context';
 import DailyBriefing from '../modules/crm/components/DailyBriefing';
 import TargetCard from '../modules/perf/TargetCard';
 import { Card, CardHeader, StatCard, QuickLink } from '../components/ui';
@@ -21,6 +23,7 @@ const CounsellorDashboard = ({ userProfile, center }) => {
     const [stats, setStats] = useState({ totalAdmissions: 0 });
     const [, setLoading] = useState(true);
     const [showAddLead, setShowAddLead] = useState(false);
+    const toast = useToast();
     const navigate = useNavigate();
     // "My day" links here with ?plan=1 to open today's plan.
     const forcePlan = new URLSearchParams(useLocation().search).get('plan') === '1';
@@ -253,11 +256,13 @@ const CounsellorDashboard = ({ userProfile, center }) => {
             )}
 
             {showAddLead && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(17,25,21,.4)' }}>
-                    <div className="max-w-2xl w-full">
-                        <AddLead userProfile={userProfile} onClose={() => setShowAddLead(false)} onSuccess={() => { setShowAddLead(false); loadData(); }} />
+                <Layer>
+                    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 shell-fade" style={{ background: 'rgba(17,25,21,.4)' }}>
+                        <div className="max-w-2xl w-full">
+                            <AddLead userProfile={userProfile} initialData={null} onClose={() => setShowAddLead(false)} onSuccess={() => { setShowAddLead(false); toast('📥', 'Enquiry added'); loadData(); }} />
+                        </div>
                     </div>
-                </div>
+                </Layer>
             )}
         </div>
     );

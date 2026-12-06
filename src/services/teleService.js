@@ -95,8 +95,11 @@ export const enders = (activity = [], me) => {
     // Count only marks after the last "Bring back", so a restored lead starts fresh.
     const list = activity || [];
     const from = list.map(a => !!a.restored).lastIndexOf(true) + 1;
-    const who = new Set(list.slice(from).filter(a => ['CALL', 'STAGE', 'VISIT'].includes(a.type) && isEnding(a.stage)).map(a => a.byUid || a.by).filter(Boolean));
-    if (me) who.add(me);
+    // Count people by name: old TeleCRM history has only a name, newer
+    // entries have both, so keying by uid would count one person twice.
+    const key = (a) => String(a.by || a.byUid || '').trim().toLowerCase();
+    const who = new Set(list.slice(from).filter(a => ['CALL', 'STAGE', 'VISIT'].includes(a.type) && isEnding(a.stage)).map(key).filter(Boolean));
+    if (me) who.add(String(me).trim().toLowerCase());
     return who;
 };
 export const restoreTeleLead = (id, user) => updateDoc(doc(db, TELE, id), {
@@ -198,7 +201,7 @@ export const logCall = async (lead, c0, user) => {
     const leadEntry = { type: visit ? 'VISIT' : 'CALL', ...(ref.id ? { callId: ref.id } : {}), result: `${STAGE[c.stage]?.label || c.stage}${c.lostReason ? ` (${c.lostReason})` : ''}`, note: call.note, date: startedAt, by: call.by, byId: call.byUid || 'unknown', role: visit ? 'Manager' : 'Telecaller', ...(call.talkSeconds ? { talkSeconds: call.talkSeconds } : {}) };
     // 3 different people put the lead in an ending stage: archive it so the
     // lists stay clean. Not deleted: Director/Manager can see and restore it.
-    if (isEnding(c.stage) && !lead.archived && enders(lead.activity, call.byUid || call.by).size >= ARCHIVE_AFTER) {
+    if (isEnding(c.stage) && !lead.archived && enders(lead.activity, call.by || call.byUid).size >= ARCHIVE_AFTER) {
         update.archived = true; update.archivedAt = startedAt;
         update.archivedWhy = `${STAGE[c.stage]?.label || c.stage} by ${ARCHIVE_AFTER} different people`;
     }

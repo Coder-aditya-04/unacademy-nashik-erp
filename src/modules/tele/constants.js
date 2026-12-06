@@ -1,6 +1,7 @@
 // hot: a good lead (counts as "Interested" for the telecaller). promote: the
-// parent has visited, so the lead moves to the Admissions board (Aditya,
-// 5 Dec 2026: telecalling leads stay in telecalling until they visit).
+// visit is booked (the telecaller picks the counsellor) or done, so the lead
+// moves to the Admissions board (Aditya, 6 Dec 2026). Until then it stays in
+// telecalling. Its stage keeps following the Admissions board (syncTeleStage).
 // Telecalling vocabulary, copied from the team's TeleCRM setup (21 Nov 2026)
 // so telecallers see the same stages and call results they already know.
 
@@ -11,8 +12,8 @@ export const STAGES = [
     { id: 'COLD', label: 'Cold', tone: '#C9A646', open: true },
     { id: 'WARM', label: 'Warm', tone: '#E2BE4E', open: true },
     { id: 'INTERESTED', label: 'Interested', tone: '#8FAE7B', open: true, hot: true },
-    { id: 'VISIT_SCHEDULED', label: 'Centre visit scheduled', tone: '#6F9E86', open: true, hot: true },
-    { id: 'VISIT_RESCHEDULED', label: 'Centre visit rescheduled', tone: '#6F9E86', open: true, hot: true },
+    { id: 'VISIT_SCHEDULED', label: 'Centre visit scheduled', tone: '#6F9E86', open: true, hot: true, promote: true },
+    { id: 'VISIT_RESCHEDULED', label: 'Centre visit rescheduled', tone: '#6F9E86', open: true, hot: true, promote: true },
     { id: 'VISIT_AGREED', label: 'Visit done: agree to pay', tone: '#4E8A6A', open: true, hot: true, promote: true },
     { id: 'VISIT_PENDING', label: 'Visit done: decision pending', tone: '#9C8FD0', open: true, hot: true, promote: true },
     { id: 'NOT_INTERESTED', label: 'Not interested', tone: '#B7A99A', open: false },
@@ -20,7 +21,7 @@ export const STAGES = [
     { id: 'ENROLLED', label: 'Enrolled', tone: '#2F7A55', open: false, hot: true, promote: true },
     { id: 'LOST', label: 'Lost', tone: '#B7A99A', open: false },
 ];
-export const VISITED = ['VISIT_AGREED', 'VISIT_PENDING', 'ENROLLED'];
+export const VISITED = ['VISIT_AGREED', 'VISIT_PENDING', 'ENROLLED']; // visit done
 export const STAGE = Object.fromEntries(STAGES.map(s => [s.id, s]));
 
 // Call results. CONNECTED is filled in automatically when talk time > 0 s.

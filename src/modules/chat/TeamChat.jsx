@@ -1,9 +1,9 @@
-// Team chat: the whole team, plus one room per centre. Everyone signed in can
-// read and write in their rooms; only the Director can remove a message.
+// Team chat: the whole team, one room per centre, and one-to-one chats with
+// any colleague (Aditya, 6 Dec 2026). Only the Director can remove a message.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Seg, Avatar, Empty } from '../../components/j';
+import { Avatar, Empty } from '../../components/j';
 import { useToast } from '../../components/j/context';
-import { chatRooms, markChatSeen, sendChat, subscribeRoom } from '../../services/chatService';
+import { chatRooms, chatSeenAt, dmOther, dmRoom, fetchPeople, isDm, markChatSeen, sendChat, sendDm, subscribeMyChats, subscribeRoom } from '../../services/chatService';
 import { Ico, ic } from '../../components/Ico';
 
 const ROLE = { DIRECTOR: 'Director', MANAGER: 'Manager', ACCOUNTANT: 'Accounts', COUNSELLOR: 'Counsellor', COUNSELOR: 'Counsellor', STAFF: 'Counsellor', TELECALLER: 'Telecaller', FRONT_DESK: 'Front desk', BDE: 'BDE', RECOVERY: 'Recovery' };
@@ -26,6 +26,17 @@ const TeamChat = ({ userProfile }) => {
     const [busy, setBusy] = useState(false);
     const end = useRef(null);
     const uid = userProfile?.uid;
+    const [dms, setDms] = useState([]);
+    const [people, setPeople] = useState(null);
+    const [picking, setPicking] = useState(false);
+    const [find, setFind] = useState('');
+    const [open, setOpen] = useState(false); // phone: the list or one chat
+    useEffect(() => (uid ? subscribeMyChats(uid, setDms) : undefined), [uid]);
+    useEffect(() => { if (picking && people === null) fetchPeople(uid).then(setPeople).catch(() => setPeople([])); }, [picking, people, uid]);
+    const other = isDm(room) ? (() => { const id = dmOther(room, uid); const t = dms.find(d => d.id === room); return { uid: id, name: t?.names?.[id] || (people || []).find(p => p.uid === id)?.name || 'Colleague' }; })() : null;
+    const title = other ? other.name : rooms.find(r => r.id === room)?.label || 'Team';
+    const go = (r) => { setRoom(r); setOpen(true); setPicking(false); };
+    const shown = (people || []).filter(p => !find.trim() || p.name.toLowerCase().includes(find.trim().toLowerCase()));
 
     useEffect(() => { setList(null); return subscribeRoom(room, setList); }, [room]);
     useEffect(() => {
@@ -38,25 +49,62 @@ const TeamChat = ({ userProfile }) => {
         e?.preventDefault();
         if (!text.trim() || busy) return;
         setBusy(true);
-        try { await sendChat(room, userProfile, text); setText(''); }
+        try { if (other) await sendDm(room, userProfile, other, text); else await sendChat(room, userProfile, text); setText(''); }
         catch (err) { console.error(err); toast?.('⚠️', 'Could not send. Check the internet and try again.'); }
         setBusy(false);
     };
 
     let lastDay = '';
     return (
-        <div className="max-w-[900px] flex flex-col gap-4" style={{ height: 'calc(100dvh - 150px)', minHeight: 460 }}>
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <h1 className="jb-h text-[28px]"><Ico e="💬" /> Team chat</h1>
-                    <p className="jb-sub text-[14px]">Talk to the whole team or your centre. Everyone in the room sees each message.</p>
-                </div>
-                {rooms.length > 1 && <Seg size="sm" label="Room" value={room} onChange={setRoom} options={rooms.map(r => ({ value: r.id, label: r.label }))} />}
+        <div className="max-w-[1100px] flex flex-col gap-4" style={{ height: 'calc(100dvh - 150px)', minHeight: 460 }}>
+            <div>
+                <h1 className="jb-h text-[28px]"><Ico e="💬" /> Team chat</h1>
+                <p className="jb-sub text-[14px]">Talk to the whole team, your centre, or one person.</p>
             </div>
-            <section className="jb-card flex-1 min-h-0 flex flex-col" style={{ padding: 0 }} aria-label="Messages">
+            <div className="flex-1 min-h-0 grid md:grid-cols-[280px_1fr] gap-4">
+            <aside className={`jb-card min-h-0 flex-col ${open ? 'hidden md:flex' : 'flex'}`} style={{ padding: 12 }} aria-label="Chats">
+                <button type="button" className="jb-act jb-act-ink justify-center" onClick={() => setPicking(p => !p)}>{ic(picking ? 'Close' : '+ New chat with a person')}</button>
+                {picking && (
+                    <div className="mt-2 flex flex-col min-h-0" style={{ maxHeight: '50%' }}>
+                        <input value={find} onChange={e => setFind(e.target.value)} placeholder="Search a name" aria-label="Search a name" className="jb-input" autoFocus />
+                        <div className="overflow-y-auto mt-1.5 space-y-1">
+                            {people === null ? <div className="jb-sk h-[80px] rounded-xl" /> : shown.map(p => (
+                                <button key={p.uid} type="button" onClick={() => go(dmRoom(uid, p.uid))} className="w-full flex items-center gap-2 rounded-xl px-2 py-1.5 text-left jb-lift" style={{ background: 'var(--cream)' }}>
+                                    <Avatar name={p.name} size={28} /><span className="min-w-0"><b className="block text-[13px] truncate">{ic(p.name)}</b><span className="text-[11.5px]" style={{ color: 'var(--muted)' }}>{ic(ROLE[p.role] || p.role)}</span></span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+                <div className="overflow-y-auto mt-3 space-y-1 flex-1 min-h-0">
+                    <p className="text-[11.5px] font-bold px-1" style={{ color: 'var(--muted)' }}>GROUPS</p>
+                    {rooms.map(r => (
+                        <button key={r.id} type="button" aria-current={room === r.id} onClick={() => go(r.id)} className="w-full text-left rounded-xl px-3 py-2 text-[13.5px] font-semibold" style={{ background: room === r.id ? 'var(--t-sage)' : 'transparent' }}>{ic(r.label)}</button>
+                    ))}
+                    <p className="text-[11.5px] font-bold px-1 pt-2" style={{ color: 'var(--muted)' }}>ONE-TO-ONE</p>
+                    {dms.length === 0 && <p className="text-[12.5px] px-1" style={{ color: 'var(--muted)' }}>No chats yet. Press New chat to message a person.</p>}
+                    {dms.map(d => {
+                        const id = dmOther(d.id, uid); const unread = d.lastBy !== uid && (d.lastAt?.toMillis?.() || 0) > chatSeenAt(uid, d.id);
+                        return (
+                            <button key={d.id} type="button" aria-current={room === d.id} onClick={() => go(d.id)} className="w-full flex items-center gap-2 rounded-xl px-2 py-1.5 text-left" style={{ background: room === d.id ? 'var(--t-sage)' : 'transparent' }}>
+                                <Avatar name={d.names?.[id] || '?'} size={30} />
+                                <span className="min-w-0 flex-1"><b className="block text-[13.5px] truncate">{ic(d.names?.[id] || 'Colleague')}</b><span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{ic(d.lastBy === uid ? 'You: ' : '')}{ic(d.lastText)}</span></span>
+                                {unread && <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: 'var(--ok)' }} aria-label="New message" />}
+                            </button>
+                        );
+                    })}
+                </div>
+            </aside>
+            <section className={`jb-card min-h-0 flex-col ${open ? 'flex' : 'hidden md:flex'}`} style={{ padding: 0 }} aria-label="Messages">
+                <div className="flex items-center gap-2 px-4 py-3" style={{ borderBottom: '1px solid var(--line)' }}>
+                    <button type="button" className="md:hidden jb-act jb-act-line !py-1 !px-2.5" onClick={() => setOpen(false)} aria-label="Back to chats">‹</button>
+                    {other && <Avatar name={other.name} size={30} />}
+                    <b className="text-[15px] truncate">{ic(title)}</b>
+                    {other && <span className="text-[12px]" style={{ color: 'var(--muted)' }}>only you two see this</span>}
+                </div>
                 <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-2.5" aria-live="polite">
                     {list === null ? <div className="jb-sk h-[240px] rounded-2xl" />
-                        : list.length === 0 ? <Empty emoji="💬">No messages yet. Say hello to the team.</Empty>
+                        : list.length === 0 ? <Empty emoji="💬">{ic(other ? `Say hello to ${other.name}.` : 'No messages yet. Say hello to the team.')}</Empty>
                         : list.map(m => {
                             const ms = msOf(m.createdAt), mine = m.byUid === uid, day = dayOf(ms);
                             const head = day !== lastDay; lastDay = day;
@@ -83,6 +131,7 @@ const TeamChat = ({ userProfile }) => {
                     <button type="submit" disabled={busy || !text.trim()} className="jb-act jb-act-ink">Send</button>
                 </form>
             </section>
+            </div>
         </div>
     );
 };

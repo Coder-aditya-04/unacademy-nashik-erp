@@ -359,6 +359,33 @@ public class KapPhonePlugin extends Plugin {
         call.resolve(r);
     }
 
+    /** Incoming and missed calls since `since` (ms), newest first, at most 100: so calls parents make to the phone reach the ERP too. */
+    @PluginMethod
+    public void recentCalls(PluginCall call) {
+        if (getPermissionState("callLog") != PermissionState.GRANTED) { call.reject("Call log permission not granted"); return; }
+        long since = call.getLong("since", System.currentTimeMillis() - 86400000L);
+        String[] cols = { CallLog.Calls.NUMBER, CallLog.Calls.DURATION, CallLog.Calls.DATE, CallLog.Calls.TYPE };
+        JSArray list = new JSArray();
+        try (Cursor c = getContext().getContentResolver().query(CallLog.Calls.CONTENT_URI, cols,
+                CallLog.Calls.DATE + " > ? AND " + CallLog.Calls.TYPE + " IN (?, ?, ?)",
+                new String[] { String.valueOf(since), String.valueOf(CallLog.Calls.INCOMING_TYPE), String.valueOf(CallLog.Calls.MISSED_TYPE), String.valueOf(CallLog.Calls.REJECTED_TYPE) },
+                CallLog.Calls.DATE + " DESC")) {
+            while (c != null && c.moveToNext() && list.length() < 100) {
+                String num = last10(c.getString(0));
+                if (num.length() != 10) continue;
+                JSObject o = new JSObject();
+                o.put("number", num);
+                o.put("talkSeconds", c.getLong(1));
+                o.put("at", c.getLong(2));
+                o.put("type", c.getInt(3) == CallLog.Calls.INCOMING_TYPE ? "INCOMING" : "MISSED");
+                list.put(o);
+            }
+        } catch (SecurityException e) { call.reject("Call log blocked: " + e.getMessage()); return; }
+        JSObject r = new JSObject();
+        r.put("calls", list);
+        call.resolve(r);
+    }
+
     /**
      * Recording check: what this app can see on this phone, so we can tell
      * where the phone's call recorder saves its files.

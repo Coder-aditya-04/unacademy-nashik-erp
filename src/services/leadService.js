@@ -1,4 +1,5 @@
 import { centreIds } from './scope';
+import { syncTeleStage } from './teleService';
 import { db } from '../firebase';
 import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, arrayUnion, Timestamp, getDoc, deleteDoc, limit } from 'firebase/firestore';
 import { diffChanges } from '../utils/timeline';
@@ -459,6 +460,7 @@ export const updateLead = async (leadId, updates, userProfile) => {
         }
 
         await updateDoc(leadRef, cleanUpdates);
+        if (cleanUpdates.status && leadData?.teleLeadId && cleanUpdates.status !== leadData.status) syncTeleStage(leadData, cleanUpdates.status, userProfile);
 
         // SYNC ADMISSION IF PRESENT
         if (leadData && leadData.admissionId) {
@@ -887,6 +889,7 @@ export const saveQuoteToHistory = async (leadId, quoteData, userProfile) => {
             lastUpdated: serverTimestamp()
         });
         if (!already && isCounsellor(userProfile?.role)) await addSession(userProfile, 1).catch(e => console.warn('session', e));
+        if (snap.data().teleLeadId) syncTeleStage(snap.data(), 'COUNSELLING_DONE', userProfile);
         return { success: true, counselled: !already };
     } catch (error) {
         console.error("Error saving quote:", error);

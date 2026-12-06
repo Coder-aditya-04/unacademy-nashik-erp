@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { syncTeleStage } from '../../../services/teleService';
 import { useParams, useNavigate } from 'react-router-dom';
 import { db } from '../../../firebase';
 import { doc, getDoc, updateDoc, serverTimestamp, increment, arrayUnion } from 'firebase/firestore';
@@ -158,6 +159,7 @@ const FinalizeAdmission = ({ userProfile }) => {
             if (fullData.leadId) {
                 try {
                     const leadRef = doc(db, "leads", fullData.leadId);
+                    getDoc(leadRef).then(s => s.exists() && syncTeleStage(s.data(), 'CONVERTED', userProfile)).catch(() => {});
                     await updateDoc(leadRef, {
                         status: 'CONVERTED',
                         timeline: arrayUnion({

@@ -249,6 +249,16 @@ await t('manager cannot pull a big list of another centre', getDocs(query(collec
 await t('manager starts a campaign for own centre', setDoc(doc(mgr, 'tele_campaigns', 'c1'), { name: 'Dec', centerId: 'UN_COLLEGE', team: [] }), true);
 await t('manager cannot start a campaign for another centre', setDoc(doc(mgr, 'tele_campaigns', 'c2'), { name: 'Dec', centerId: 'UN_NASHIK_RD', team: [] }), false);
 await t('telecaller cannot read campaigns', getDoc(doc(tc1, 'tele_campaigns', 'c1')), false);
+await t('counsellor moves the stage of a promoted tele lead', (async () => { await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'tele_leads', 'tp1'), { phone: '9000000099', centerId: 'UN_COLLEGE', assignedTo: 'tc1', promotedLeadId: 'l1', stage: 'VISIT_SCHEDULED' })); return updateDoc(doc(staff, 'tele_leads', 'tp1'), { stage: 'VISIT_PENDING' }); })(), true);
+await t('counsellor cannot reassign a promoted tele lead', updateDoc(doc(staff, 'tele_leads', 'tp1'), { assignedTo: 'staff1' }), false);
+await t('counsellor cannot touch a tele lead not on Admissions', updateDoc(doc(staff, 'tele_leads', 't3'), { stage: 'WARM' }), false);
+await t('one-to-one: member sends', addDoc(collection(staff, 'chat_rooms', 'dm__mgr1__staff1', 'messages'), cm('staff1', 'Hi')), true);
+await t('one-to-one: member reads', getDocs(collection(mgr, 'chat_rooms', 'dm__mgr1__staff1', 'messages')), true);
+await t('one-to-one: others cannot read', getDocs(collection(staff2, 'chat_rooms', 'dm__mgr1__staff1', 'messages')), false);
+await t('one-to-one: others cannot write', addDoc(collection(staff2, 'chat_rooms', 'dm__mgr1__staff1', 'messages'), cm('staff2', 'x')), false);
+await t('one-to-one: thread saved by member', setDoc(doc(staff, 'chat_threads', 'dm__mgr1__staff1'), { members: ['mgr1', 'staff1'], names: {}, lastText: 'Hi', lastBy: 'staff1', lastAt: serverTimestamp() }), true);
+await t('one-to-one: thread cannot add a stranger', setDoc(doc(staff, 'chat_threads', 'dm__mgr1__staff1'), { members: ['mgr1', 'staff2'], names: {}, lastText: 'Hi', lastBy: 'staff1', lastAt: serverTimestamp() }), false);
+await t('one-to-one: list my threads', getDocs(query(collection(mgr, 'chat_threads'), where('members', 'array-contains', 'mgr1'))), true);
 await t('director still reads every admission', getDocs(collection(dir, 'admissions')), true);
 await t('counsellor still reads leads', getDoc(doc(staff, 'leads', 'ln')), true);
 

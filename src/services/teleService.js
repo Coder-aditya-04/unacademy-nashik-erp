@@ -5,10 +5,10 @@
 import { db } from '../firebase';
 import { bumpPerf } from './perfService';
 import {
-    collection, doc, getDocs, query, where, writeBatch, addDoc, updateDoc, onSnapshot,
+    collection, doc, getDoc, getDocs, query, where, writeBatch, addDoc, updateDoc, onSnapshot,
     serverTimestamp, Timestamp, increment, arrayUnion, limit, getCountFromServer,
 } from 'firebase/firestore';
-import { STAGE } from '../modules/tele/constants';
+import { STAGE, VISITED } from '../modules/tele/constants';
 import { fromTeleActivity } from '../utils/timeline';
 
 export const TELE = 'tele_leads';
@@ -200,6 +200,34 @@ export const setTeleRating = async (lead, rating, user) => {
     }
 };
 
+// The Admissions board moves on (visited, admitted, not interested): the
+// telecalling lead's stage follows, so the telecalling page stays true
+// (Aditya, 6 Dec 2026). lead: the Admissions lead (needs teleLeadId).
+const STAGE_FOR_STATUS = {
+    VISITED: 'VISIT_PENDING', COUNSELLING_DONE: 'VISIT_PENDING', QUOTE_SENT: 'VISIT_PENDING', FOLLOW_UP: 'VISIT_PENDING',
+    UNDER_VERIFICATION: 'VISIT_AGREED', TOKEN_PAID: 'VISIT_AGREED', PENDING_APPROVAL: 'VISIT_AGREED',
+    CONVERTED: 'ENROLLED', ADMISSION_TAKEN: 'ENROLLED',
+    NOT_INTERESTED: 'NOT_INTERESTED', LOST: 'LOST', REJECTED: 'NOT_INTERESTED',
+};
+const ORDER = ['NEW', 'NATC', 'DNP', 'COLD', 'WARM', 'INTERESTED', 'VISIT_SCHEDULED', 'VISIT_RESCHEDULED', 'VISIT_PENDING', 'VISIT_AGREED', 'ENROLLED'];
+export const syncTeleStage = async (lead, status, user) => {
+    const teleId = lead?.teleLeadId;
+    const stage = STAGE_FOR_STATUS[String(status || '').toUpperCase()];
+    if (!teleId || !stage) return;
+    try {
+        const ref = doc(db, TELE, teleId);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) return;
+        const was = snap.data().stage || 'NEW';
+        // Never move a lead backwards (e.g. Enrolled back to Visit pending).
+        if (was === stage || (ORDER.indexOf(was) > ORDER.indexOf(stage) && ORDER.indexOf(stage) >= 0)) return;
+        await updateDoc(ref, {
+            stage,
+            activity: arrayUnion({ type: 'STAGE', stage, note: `Admissions: ${STAGE[stage]?.label || stage}`, at: Timestamp.now(), by: user?.name || 'Team', role: user?.role || 'Counsellor' }),
+        });
+    } catch (e) { console.warn('tele stage sync', e); }
+};
+
 // ---------------- Campaigns (Aditya, 5 Dec 2026) ----------------
 // A campaign is a named set of telecalling leads given to a team of callers,
 // for one centre. Its numbers come from its leads' call history.
@@ -299,7 +327,7 @@ export const campaignStats = (leads) => {
         const st = STAGE[l.stage || 'NEW'] || {};
         if (l.callCount > 0) tot.called += 1;
         if (st.hot) tot.hot += 1;
-        if (st.promote || l.promotedLeadId) tot.visited += 1;
+        if (VISITED.includes(l.stage)) tot.visited += 1;
         if (l.stage === 'ENROLLED' || l.admitted) tot.admitted += 1;
         if (st.open === false && l.stage !== 'ENROLLED') tot.closed += 1;
         if (l.assignedToName) person(l.assignedToName).leads += 1;
@@ -311,7 +339,7 @@ export const campaignStats = (leads) => {
         });
         const last = [...(l.activity || [])].reverse().find(a => a.type === 'CALL');
         if (last && st.hot) person(last.by || 'Team').hot += 1;
-        if (last && (st.promote || l.promotedLeadId)) person(last.by || 'Team').visited += 1;
+        if (last && VISITED.includes(l.stage)) person(last.by || 'Team').visited += 1;
     });
     return { tot, people: Object.values(by).sort((a, b) => b.calls - a.calls) };
 };

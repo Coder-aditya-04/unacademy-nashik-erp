@@ -125,3 +125,9 @@ export const FOLDER_TIPS = [
     ['Samsung', 'Recordings › Call'],
     ['Motorola, Pixel (Google Phone app)', 'No folder: open the call in Phone › Recents, press Share on the recording, pick KAP ERP'],
 ];
+
+// Incoming and missed calls from the phone's call log since `since` (ms).
+export const recentIncoming = async (since) => {
+    if (!inApp()) return [];
+    try { return (await KapPhone.recentCalls({ since })).calls || []; } catch (e) { console.warn('incoming', e); return []; }
+};

@@ -84,13 +84,33 @@ export const fetchUnassigned = async (centerId, uploadId) => {
     const parts = [where('assignedTo', '==', null)];
     if (centerId && centerId !== 'ALL') parts.push(where('centerId', '==', centerId));
     if (uploadId) parts.push(where('uploadId', '==', uploadId));
-    return rows(await getDocs(query(collection(db, TELE), ...parts, limit(20000))));
+    return rows(await getDocs(query(collection(db, TELE), ...parts, limit(20000)))).filter(l => !l.archived);
 };
 
+// Ending stages (Lost, Not interested, Duplicate…), not Enrolled.
+export const ARCHIVE_AFTER = 3;
+export const isEnding = (s) => !!s && s !== 'ENROLLED' && STAGE[s]?.open === false;
+// Distinct people who put the lead in an ending stage (old TeleCRM history too), plus `me`.
+export const enders = (activity = [], me) => {
+    // Count only marks after the last "Bring back", so a restored lead starts fresh.
+    const list = activity || [];
+    const from = list.map(a => !!a.restored).lastIndexOf(true) + 1;
+    const who = new Set(list.slice(from).filter(a => ['CALL', 'STAGE', 'VISIT'].includes(a.type) && isEnding(a.stage)).map(a => a.byUid || a.by).filter(Boolean));
+    if (me) who.add(me);
+    return who;
+};
+export const restoreTeleLead = (id, user) => updateDoc(doc(db, TELE, id), {
+    archived: false, archivedWhy: '', activity: arrayUnion({ type: 'NOTE', restored: true, note: 'Brought back from Archived', at: Timestamp.now(), by: user?.name || 'Manager' }),
+});
+
+// Callers for campaigns and allocation: telecallers, and counsellors too
+// (Aditya, 6 Dec 2026: counsellors also call UNSAT leads). Telecallers first.
 export const fetchTelecallers = async (centerId) => {
-    const all = rows(await getDocs(query(collection(db, 'users'), where('role', 'in', ['TELECALLER', 'Telecaller', 'telecaller']))));
+    const all = rows(await getDocs(query(collection(db, 'users'), where('role', 'in', ['TELECALLER', 'Telecaller', 'telecaller', 'COUNSELLOR', 'Counsellor', 'counsellor', 'COUNSELOR']))));
+    const isC = (u) => String(u.role || '').toUpperCase().startsWith('COUNSEL');
     return all.filter(u => u.verified !== false && u.isActive !== false && (!centerId || centerId === 'ALL' || u.centerId === centerId))
-        .map(u => ({ uid: u.uid || u.id, name: u.name || u.email || 'Telecaller', centerId: u.centerId }));
+        .map(u => ({ uid: u.uid || u.id, name: u.name || u.email || 'Telecaller', centerId: u.centerId, role: isC(u) ? 'COUNSELLOR' : 'TELECALLER' }))
+        .sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === 'TELECALLER' ? -1 : 1));
 };
 
 export const countAssigned = async (uid) => (await getCountFromServer(query(collection(db, TELE), where('assignedTo', '==', uid)))).data().count;
@@ -113,7 +133,7 @@ export const allocate = async (plan, names, user) => {
 
 export const subscribeMyQueue = (uid, cb) => onSnapshot(
     query(collection(db, TELE), where('assignedTo', '==', uid)),
-    (s) => cb(rows(s)), (e) => { console.error(e); cb([]); });
+    (s) => cb(rows(s).filter(l => !l.archived)), (e) => { console.error(e); cb([]); });
 
 // Calls made from `since` (ms) on, for one centre or all.
 export const subscribeCalls = (centerId, since, cb, byUid = null) => {
@@ -173,9 +193,15 @@ export const logCall = async (lead, c0, user) => {
         stage: c.stage, lastResult: c.result, lastCallAt: startedAt, callCount: increment(visit ? 0 : 1),
         nextFollowUp: c.nextFollowUp || null, lastNote: call.note,
         ...(c.lostReason ? { lostReason: c.lostReason } : {}),
-        activity: arrayUnion({ type: visit ? 'VISIT' : 'CALL', role: visit ? 'Manager' : 'Telecaller', callId: ref.id, result: c.result, stage: c.stage, note: call.note, ...(c.lostReason ? { lostReason: c.lostReason } : {}), ...(c.nextFollowUp ? { nextFollowUp: c.nextFollowUp } : {}), talkSeconds: call.talkSeconds, at: startedAt, by: call.by }),
+        activity: arrayUnion({ type: visit ? 'VISIT' : 'CALL', role: visit ? 'Manager' : 'Telecaller', callId: ref.id, ...(call.byUid ? { byUid: call.byUid } : {}), result: c.result, stage: c.stage, note: call.note, ...(c.lostReason ? { lostReason: c.lostReason } : {}), ...(c.nextFollowUp ? { nextFollowUp: c.nextFollowUp } : {}), talkSeconds: call.talkSeconds, at: startedAt, by: call.by }),
     };
     const leadEntry = { type: visit ? 'VISIT' : 'CALL', ...(ref.id ? { callId: ref.id } : {}), result: `${STAGE[c.stage]?.label || c.stage}${c.lostReason ? ` (${c.lostReason})` : ''}`, note: call.note, date: startedAt, by: call.by, byId: call.byUid || 'unknown', role: visit ? 'Manager' : 'Telecaller', ...(call.talkSeconds ? { talkSeconds: call.talkSeconds } : {}) };
+    // 3 different people put the lead in an ending stage: archive it so the
+    // lists stay clean. Not deleted: Director/Manager can see and restore it.
+    if (isEnding(c.stage) && !lead.archived && enders(lead.activity, call.byUid || call.by).size >= ARCHIVE_AFTER) {
+        update.archived = true; update.archivedAt = startedAt;
+        update.archivedWhy = `${STAGE[c.stage]?.label || c.stage} by ${ARCHIVE_AFTER} different people`;
+    }
     const earlier = fromTeleActivity(lead.activity || [], (s) => STAGE[s]?.label || s);
     // Counsellor picked by the telecaller, who meets the parents on the visit.
     // Or the one picked earlier, when the visit was booked.
@@ -193,7 +219,9 @@ export const logCall = async (lead, c0, user) => {
             ...(c.nextFollowUp && STAGE[c.stage]?.promote ? { nextFollowUp: String(c.nextFollowUp).slice(0, 10), nextFollowUpTime: String(c.nextFollowUp).slice(11, 16) || null } : {}),
             timeline: arrayUnion(leadEntry, ...(newAssign ? [assignEntry] : [])),
         }).catch(e => console.error('timeline sync', e));
-    } else if (STAGE[c.stage]?.promote) {
+    } else if (c.selfPromote ? VISITED.includes(c.stage) : STAGE[c.stage]?.promote) {
+        // A counsellor calling their own lead keeps it in telecalling until the
+        // parents visit; then it goes to their own Admissions (Aditya, 6 Dec 2026).
         // Strict duplicates: if the number is already on the Admissions board, link to it.
         const same = await getDocs(query(collection(db, 'leads'), where('phone', '==', lead.phone), limit(1)));
         if (!same.empty) {
@@ -219,7 +247,7 @@ export const logCall = async (lead, c0, user) => {
         update.promotedLeadId = l.id;
     }
     await updateDoc(doc(db, TELE, lead.id), update);
-    return { id: ref.id, promotedLeadId: update.promotedLeadId || null };
+    return { id: ref.id, promotedLeadId: update.promotedLeadId || null, archived: !!update.archived };
 };
 
 // Hot / Warm / Cold + stars on a telecalling lead (copied to Admissions if promoted).

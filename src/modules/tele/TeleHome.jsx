@@ -144,9 +144,9 @@ const Upload = ({ centre, user, onDone, campaigns = [], people = [] }) => {
                         </label>
                         {into === 'NEW' && (
                             <div className="flex flex-wrap gap-1.5 mt-2">
-                                {people.length === 0 ? <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>No telecallers at this centre yet.</span> : people.map(p => (
+                                {people.length === 0 ? <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>No telecallers or counsellors at this centre yet.</span> : people.map(p => (
                                     <button key={p.uid} type="button" aria-pressed={team.includes(p.uid)} onClick={() => setTeam(x => (x.includes(p.uid) ? x.filter(y => y !== p.uid) : [...x, p.uid]))}
-                                        className={`jb-act ${team.includes(p.uid) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(team.includes(p.uid) ? '✓ ' : '')}{ic(p.name)}</button>
+                                        className={`jb-act ${team.includes(p.uid) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(team.includes(p.uid) ? '✓ ' : '')}{ic(p.role === 'COUNSELLOR' ? `${p.name} (Counsellor)` : p.name)}</button>
                                 ))}
                             </div>
                         )}
@@ -236,7 +236,7 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                     </div>
                     <div>
                         <p className="text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>TELECALLERS</p>
-                        {people.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No telecallers yet. Add staff with the Telecaller role, then approve them.</p> : (
+                        {people.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No callers yet. Add staff with the Telecaller or Counsellor role, then approve them.</p> : (
                             <div className="flex flex-wrap gap-1.5">
                                 {people.map(p => {
                                     const on = pick.includes(p.uid);

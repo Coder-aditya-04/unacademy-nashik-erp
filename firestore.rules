@@ -176,7 +176,7 @@ service cloud.firestore {
         return isDirector() || (isManager() && canAccessCenter(centerId));
     }
     function teleCallFields() {
-        return ['stage', 'lastResult', 'lastCallAt', 'callCount', 'nextFollowUp', 'lastNote', 'activity', 'promotedLeadId', 'temperature', 'stars', 'counsellorUid', 'counsellorName', 'lostReason'];
+        return ['stage', 'lastResult', 'lastCallAt', 'callCount', 'nextFollowUp', 'lastNote', 'activity', 'promotedLeadId', 'temperature', 'stars', 'counsellorUid', 'counsellorName', 'lostReason', 'archived', 'archivedAt', 'archivedWhy'];
     }
 
     match /tele_leads/{id} {

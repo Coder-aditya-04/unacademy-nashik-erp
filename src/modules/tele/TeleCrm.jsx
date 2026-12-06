@@ -17,7 +17,7 @@ import { toMs } from '../../components/j/util';
 import { subscribeLeads } from '../../services/cacheService';
 import {
     subscribeCampaigns, campaignPool, createCampaign, setCampaignStatus, fetchCampaignLeads,
-    fetchTeleLeads, handOver, markVisited, campaignStats, addToCampaign, updateCampaign, fetchLeadCalls, updateTeleCounsellor,
+    fetchTeleLeads, restoreTeleLead, handOver, markVisited, campaignStats, addToCampaign, updateCampaign, fetchLeadCalls, updateTeleCounsellor,
 } from '../../services/teleService';
 import { STAGE, STAGES } from './constants';
 import { Ico, ic } from '../../components/Ico';
@@ -194,6 +194,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
     const [tick, setTick] = useState(0);
     const [q, setQ] = useState('');
     const [grp, setGrp] = useState('');
+    const [arch, setArch] = useState(false); // show only archived leads
     const [hist, setHist] = useState(null);
     const [picking, setPicking] = useState(null); // { id, kind: 'VISIT' | 'ASSIGN' }
     const counsellors = useCentreCounsellors(centre);
@@ -210,8 +211,16 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
 
     const shown = useMemo(() => {
         const t = q.trim().toLowerCase();
-        return (rows || []).filter(l => (!grp || groupOf(l.stage) === grp) && (!t || String(l.studentName || '').toLowerCase().includes(t) || String(l.school || '').toLowerCase().includes(t)));
-    }, [rows, q, grp]);
+        return (rows || []).filter(l => !!l.archived === arch && (!grp || groupOf(l.stage) === grp) && (!t || String(l.studentName || '').toLowerCase().includes(t) || String(l.school || '').toLowerCase().includes(t)));
+    }, [rows, q, grp, arch]);
+    const activeRows = useMemo(() => (rows || []).filter(l => !l.archived), [rows]);
+    const nArch = (rows || []).length - activeRows.length;
+    const restore = async (l) => {
+        setBusy(l.id);
+        try { await restoreTeleLead(l.id, user); toast?.('↩️', `${l.studentName || l.phone} is back in the lists`); setTick(t => t + 1); }
+        catch (e) { console.error(e); toast?.('⚠️', 'Could not bring it back'); }
+        setBusy('');
+    };
     const byStage = useMemo(() => {
         const m = {};
         (rows || []).forEach(l => { const s = l.stage || 'NEW'; m[s] = (m[s] || 0) + 1; });
@@ -257,7 +266,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                     <select value={f.assignedTo} onChange={set('assignedTo')} className="jb-input !w-auto" aria-label="Caller">
                         <option value="">Every caller</option>
                         <option value="NONE">Not given to anyone</option>
-                        {people.map(p => <option key={p.uid} value={p.uid}>{ic(p.name)}</option>)}
+                        {people.map(p => <option key={p.uid} value={p.uid}>{ic(p.role === 'COUNSELLOR' ? `${p.name} (Counsellor)` : p.name)}</option>)}
                     </select>
                     <select value={f.stage} onChange={set('stage')} className="jb-input !w-auto" aria-label="Stage">
                         <option value="">Every stage</option>
@@ -265,21 +274,23 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                     </select>
                     <input value={f.phone} onChange={set('phone')} placeholder="Phone number" inputMode="numeric" className="jb-input !w-[150px]" aria-label="Phone number" />
                     <input value={q} onChange={e => setQ(e.target.value)} placeholder="Name or school" className="jb-input !w-[170px]" aria-label="Name or school" />
+                    {(nArch > 0 || arch) && <button type="button" aria-pressed={arch} onClick={() => { setArch(a => !a); setSel([]); }} className={`jb-act ${arch ? 'jb-act-ink' : 'jb-act-line'}`} title="Leads 3 different people closed. Hidden from every list, still caught by the duplicate check.">{ic(arch ? '← Back to leads' : `Archived · ${nArch}`)}</button>}
                 </div>
+                {arch && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--t-butter)' }}><Ico e="🗂️" /> Archived: 3 different people marked these Lost, Not interested or another ending stage, so they are hidden from every list and queue. They are not deleted, and a new upload with the same number is still caught as a duplicate.</p>}
                 {rows !== null && (
                     <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>
                         {shown.length.toLocaleString('en-IN')} leads{ic(rows.length >= 1500 ? ' (first 1,500: narrow the filters to see the rest)' : '')}
                     </p>
                 )}
-                {rows !== null && rows.length > 0 && <div className="mt-3"><GroupTotals leads={rows} picked={grp} onPick={setGrp} /></div>}
+                {!arch && activeRows.length > 0 && <div className="mt-3"><GroupTotals leads={activeRows} picked={grp} onPick={setGrp} /></div>}
             </Card>
-            {rows !== null && rows.length > 0 && (
+            {!arch && activeRows.length > 0 && (
                 <div className="jb-grid21">
                     <Card title="Follow-ups" sub="Call-backs promised, per caller. Done = called on or after the promised day.">
-                        <FollowUps leads={rows} />
+                        <FollowUps leads={activeRows} />
                     </Card>
                     <Card title="Why leads were lost" sub="Reason picked when a lead was set to Lost">
-                        <BarList rows={lostReasonRows(rows)} empty="No lost leads here." />
+                        <BarList rows={lostReasonRows(activeRows)} empty="No lost leads here." />
                     </Card>
                 </div>
             )}
@@ -290,7 +301,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                     <span className="text-[13px]">Give them to</span>
                     <select value={to} onChange={e => setTo(e.target.value)} className="jb-input !w-auto !py-1.5" aria-label="New caller">
                         <option value="">Pick a caller</option>
-                        {people.map(p => <option key={p.uid} value={p.uid}>{ic(p.name)}</option>)}
+                        {people.map(p => <option key={p.uid} value={p.uid}>{ic(p.role === 'COUNSELLOR' ? `${p.name} (Counsellor)` : p.name)}</option>)}
                     </select>
                     <button type="button" className="jb-act jb-act-ink !py-1.5" disabled={busy === 'give'} onClick={give}>{ic(busy === 'give' ? 'Saving…' : 'Give for a fresh call')}</button>
                     <button type="button" className="jb-act jb-act-line !py-1.5" onClick={() => setSel([])}>Clear</button>
@@ -320,7 +331,9 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                                         <td className="px-2 py-2" style={{ color: 'var(--muted)' }}>{ic(toMs(l.lastCallAt) ? ago(toMs(l.lastCallAt)) : 'Not called')}</td>
                                         <td className="px-2 py-2" style={{ color: 'var(--muted)' }}>{ic(l.campaignName || l.uploadName || '')}</td>
                                         <td className="px-2 py-2 text-right whitespace-nowrap">
-                                            {picking?.id === l.id
+                                            {l.archived
+                                                ? <span className="inline-flex items-center gap-2"><span className="text-[11.5px]" style={{ color: 'var(--muted)' }}>{ic(l.archivedWhy || '')}</span><button type="button" disabled={busy === l.id} className="jb-act jb-act-line !py-1 !px-2.5 text-[12px]" onClick={() => restore(l)}>{ic(busy === l.id ? 'Saving…' : 'Bring back')}</button></span>
+                                                : picking?.id === l.id
                                                 ? <PickCounsellor counsellors={counsellors} busy={busy === l.id} label={picking.kind === 'VISIT' ? 'Visited' : 'Give'} onCancel={() => setPicking(null)} onPick={(cn) => (picking.kind === 'VISIT' ? visited(l, cn) : giveCounsellor(l, cn))} />
                                                 : l.promotedLeadId
                                                 ? <span className="inline-flex gap-1.5">
@@ -391,9 +404,9 @@ const NewCampaign = ({ centre, user, people, uploads, onDone }) => {
                 </div>
                 <div>
                     <p className="text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>TEAM</p>
-                    {people.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No telecallers at this centre yet.</p> : (
+                    {people.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No telecallers or counsellors at this centre yet.</p> : (
                         <div className="flex flex-wrap gap-1.5">
-                            {people.map(p => <button key={p.uid} type="button" aria-pressed={team.includes(p.uid)} onClick={() => toggle(setTeam, p.uid)} className={`jb-act ${team.includes(p.uid) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(team.includes(p.uid) ? '✓ ' : '')}{ic(p.name)}</button>)}
+                            {people.map(p => <button key={p.uid} type="button" aria-pressed={team.includes(p.uid)} onClick={() => toggle(setTeam, p.uid)} className={`jb-act ${team.includes(p.uid) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(team.includes(p.uid) ? '✓ ' : '')}{ic(p.role === 'COUNSELLOR' ? `${p.name} (Counsellor)` : p.name)}</button>)}
                         </div>
                     )}
                 </div>
@@ -434,7 +447,7 @@ const EditCampaign = ({ c, people, user, onDone }) => {
             <div className="space-y-3">
                 <input value={name} onChange={e => setName(e.target.value)} maxLength={80} className="jb-input" aria-label="Campaign name" />
                 <div className="flex flex-wrap gap-1.5">
-                    {all.map(p => <button key={p.uid} type="button" aria-pressed={team.includes(p.uid)} onClick={() => setTeam(x => (x.includes(p.uid) ? x.filter(y => y !== p.uid) : [...x, p.uid]))} className={`jb-act ${team.includes(p.uid) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(team.includes(p.uid) ? '✓ ' : '')}{ic(p.name)}</button>)}
+                    {all.map(p => <button key={p.uid} type="button" aria-pressed={team.includes(p.uid)} onClick={() => setTeam(x => (x.includes(p.uid) ? x.filter(y => y !== p.uid) : [...x, p.uid]))} className={`jb-act ${team.includes(p.uid) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(team.includes(p.uid) ? '✓ ' : '')}{ic(p.role === 'COUNSELLOR' ? `${p.name} (Counsellor)` : p.name)}</button>)}
                 </div>
                 <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={reshare} onChange={e => setReshare(e.target.checked)} /> Share the leads nobody has called yet again among this team</label>
                 <div className="flex gap-2">

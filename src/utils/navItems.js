@@ -24,7 +24,7 @@ export const NAV_GROUPS = [
         label: 'Admissions',
         items: [
             { to: '/staff/leads', emoji: '🎓', label: 'Admissions', icon: Users, roles: ['DIRECTOR', 'MANAGER', 'COUNSELLOR', 'BDE'] },
-            { to: '/staff/tele/queue', emoji: '🎧', label: 'Calling queue', icon: Headphones, roles: ['TELECALLER'] },
+            { to: '/staff/tele/queue', emoji: '🎧', label: 'Calling queue', icon: Headphones, roles: ['TELECALLER', 'COUNSELLOR'] },
             { to: '/staff/tele', emoji: '☎️', label: 'Telecalling', icon: Headphones, roles: ['DIRECTOR', 'MANAGER'] },
             { to: '/staff/leaderboard', emoji: '🏆', label: 'Leaderboard', icon: Trophy, roles: ['DIRECTOR', 'MANAGER', 'COUNSELLOR', 'TELECALLER'] },
             { to: '/staff/missed-calls', emoji: '📵', label: 'Missed calls', icon: PhoneMissed, roles: ['DIRECTOR', 'MANAGER', 'COUNSELLOR', 'TELECALLER'] },

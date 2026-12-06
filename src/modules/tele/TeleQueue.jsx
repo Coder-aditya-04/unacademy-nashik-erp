@@ -14,7 +14,7 @@ import { CallRecording } from '../../components/j/CallRecording';
 import { getCounsellorsByCenter } from '../../services/userService';
 import { inApp, dial as phoneDial, talkTimeFromLog, uploadRecording } from '../../services/phone';
 import { ratingText } from '../../utils/timeline';
-import { STAGE, STAGES, RESULTS, RESULT, resultOf, groupOf } from './constants';
+import { STAGE, STAGES, RESULTS, RESULT, resultOf, groupOf, VISITED } from './constants';
 import { workTime } from './workTime.js';
 import TargetCard from '../perf/TargetCard';
 import { Ico, ic } from '../../components/Ico';
@@ -76,7 +76,10 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
     const [reason, setReason] = useState(lead.lostReason || 'Unknown Reason');
     const [busy, setBusy] = useState(false);
     const [team, setTeam] = useState([]);
-    const [cn, setCn] = useState(lead.counsellorUid || '');
+    // A counsellor calling their own campaign leads meets the parents themselves:
+    // the lead goes to their own Admissions, no pick needed (Aditya, 6 Dec 2026).
+    const meCounsellor = String(user?.role || '').toUpperCase().startsWith('COUNSEL');
+    const [cn, setCn] = useState(lead.counsellorUid || (meCounsellor ? user?.uid : '') || '');
     useEffect(() => {
         let live = true;
         getCounsellorsByCenter(lead.centerId || user?.centerId || '').then(list => {
@@ -96,10 +99,12 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
                 result, stage, note: note.trim(), talkSeconds: result === 'CONNECTED' ? secs : 0, talkSource: source,
                 startedAt: started || Date.now(), nextFollowUp: day ? `${day}${time ? ` ${time}` : ''}` : null,
                 lostReason: groupOf(stage) === 'LOST' ? reason : null,
-                counsellor: toBoard && cn ? { uid: cn, name: team.find(u => u.uid === cn)?.name || lead.counsellorName || 'Counsellor' } : null,
+                selfPromote: meCounsellor && cn === user?.uid,
+                counsellor: toBoard && cn ? { uid: cn, name: team.find(u => u.uid === cn)?.name || (cn === user?.uid ? user?.name : '') || lead.counsellorName || 'Counsellor' } : null,
             }, user);
-            const who = toBoard && cn ? team.find(u => u.uid === cn)?.name : null;
-            toast(r.promotedLeadId ? '🏫' : '✅', r.promotedLeadId ? `${lead.studentName} visited: now on the Admissions board${who ? ` with ${who}` : ''}` : 'Call saved');
+            const who = toBoard && cn ? (cn === user?.uid ? 'you' : team.find(u => u.uid === cn)?.name) : null;
+            toast(r.promotedLeadId ? '🏫' : '✅', r.promotedLeadId ? `${lead.studentName} visited: now on the Admissions board${who ? ` with ${who}` : ''}`
+                : r.archived ? 'Call saved. 3 people have now closed this lead, so it is archived.' : 'Call saved');
             if (inApp() && started && result === 'CONNECTED') {
                 // Upload the phone recorder's file in the background; the queue moves on.
                 uploadRecording({ callId: r.id, number: number || lead.phone, since: started, uid: user?.uid, talkSeconds: result === 'CONNECTED' ? secs : 0 })
@@ -139,8 +144,9 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
                             </div>
                         </>
                     )}
-                    {STAGE[stage]?.promote && !lead.promotedLeadId && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}><Ico e="🏫" /> Pick the counsellor who will meet the parents. Saving puts the lead on the Admissions board with them.</p>}
-                    {toBoard && (
+                    {STAGE[stage]?.promote && !lead.promotedLeadId && !(meCounsellor && cn === user?.uid) && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}><Ico e="🏫" /> Pick the counsellor who will meet the parents. Saving puts the lead on the Admissions board with them.</p>}
+                    {toBoard && !lead.promotedLeadId && meCounsellor && cn === user?.uid && <p className="text-[12.5px] mt-3 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}><Ico e="🎓" /> {ic(VISITED.includes(stage) ? 'Visited: saving puts this lead on your own Admissions board.' : 'It stays in your calling list. When the parents visit, mark a "Visit done" stage and it moves to your own Admissions board.')}</p>}
+                    {toBoard && !(meCounsellor && cn === user?.uid) && (
                         <label className="block mt-4 text-[12px] font-bold" style={{ color: 'var(--muted)' }}>COUNSELLOR FOR THE VISIT
                             <select value={cn} onChange={e => setCn(e.target.value)} className="mt-1 w-full rounded-xl px-3 py-2.5 text-[14px] font-semibold" style={{ background: 'var(--panel)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
                                 <option value="">Pick a counsellor</option>

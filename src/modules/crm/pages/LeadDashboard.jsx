@@ -1,3 +1,4 @@
+import { canExport } from '../../../utils/canExport';
 import { centreIds, managerCentre } from '../../../services/scope';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -505,7 +506,7 @@ const LeadDashboard = ({ userProfile }) => {
                     <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{ic(loading ? 'Loading enquiries…' : `${filteredLeads.length} enquiries · tap one to open it`)}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={exportToCSV} className="jb-act jb-act-soft"><Download className="w-4 h-4" /> Export</button>
+                    {canExport(userProfile) && <button type="button" onClick={exportToCSV} className="jb-act jb-act-soft"><Download className="w-4 h-4" /> Export</button>}
                     <button type="button" onClick={() => setEditingLead({})} className="jb-act jb-act-ink">＋ New enquiry</button>
                 </div>
             </div>

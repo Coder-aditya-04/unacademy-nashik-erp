@@ -212,3 +212,11 @@
   .kap .app-cat-ring[class*="kap-tone-"] { background: var(--tb); color: var(--tf); box-shadow: none; }
   .kap .app-cat[aria-current="page"] .app-cat-ring[class*="kap-tone-"] { background: var(--tb); box-shadow: 0 0 0 2.5px var(--tf), 0 8px 18px -8px var(--tf); }
 }
+
+/* Watermark with the signed-in person's name (screenshots leave a trace)
+   and no text selection outside input boxes. Not printed. */
+.kap-watermark { position: fixed; inset: 0; z-index: 9999; pointer-events: none; background-repeat: repeat; }
+.kap[data-theme="dark"] .kap-watermark { filter: invert(1); }
+.kap { -webkit-user-select: none; user-select: none; }
+.kap :is(input, textarea, select, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; }
+@media print { .kap-watermark { display: none !important; } }

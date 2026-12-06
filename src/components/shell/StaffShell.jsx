@@ -5,6 +5,7 @@ import { CENTERS } from '../../utils/centers';
 import { navFor, titleFor, normaliseRole, ROLE_LABEL } from '../../utils/navItems';
 import { AcademicYearPicker } from '../AcademicYear';
 import { ThemeProvider, ThemeSwitch, ToastProvider } from '../j';
+import Watermark from './Watermark';
 import { useTheme } from '../j/context';
 import KapLogo from '../KapLogo';
 import GlobalSearch from './GlobalSearch';
@@ -176,6 +177,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
     return (
         <div className={`kap min-h-screen ${fold ? 'lg:pl-[104px]' : 'lg:pl-64'} pb-24 lg:pb-0`} data-theme={theme} style={{ transition: 'padding-left .45s cubic-bezier(.65,0,.35,1), background-color .5s ease' }}>
             <SharedRecording userProfile={userProfile} />
+            <Watermark userProfile={userProfile} />
             <AllFilesPrompt userProfile={userProfile} />
             <div className="kap-wash" aria-hidden="true" />
             {/* Desktop sidebar: folds into an icon rail with the ‹ button or the [ key */}

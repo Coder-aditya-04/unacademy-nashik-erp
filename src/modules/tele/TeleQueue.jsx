@@ -56,7 +56,9 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
     const [secs, setSecs] = useState(() => (started ? Math.max(0, Math.round((Date.now() - started) / 1000) - 8) : 0));
     const [source, setSource] = useState('estimate'); // estimate | calllog
     const [result, setResult] = useState(secs >= 20 ? 'CONNECTED' : 'NO_ANSWER');
-    const [stage, setStage] = useState(lead.stage === 'NEW' && secs < 20 ? 'DNP' : (lead.stage || 'NEW'));
+    // The stage stays as it is on a missed call; the automatic rule moves a new
+    // lead to DNP after 3 unanswered calls in a row (Automatic rules tab).
+    const [stage, setStage] = useState(lead.stage || 'NEW');
     // In the Android app the phone's call log has the real talk time.
     useEffect(() => {
         if (!inApp() || !started) return undefined;
@@ -65,7 +67,6 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
             if (!live || !r || r.type === 'NOT_FOUND') return;
             setSecs(r.talkSeconds); setSource('calllog');
             setResult(r.talkSeconds > 0 ? 'CONNECTED' : 'NO_ANSWER');
-            if (r.talkSeconds === 0 && lead.stage === 'NEW') setStage('DNP');
         }), 1200); // the log entry lands a moment after the call ends
         return () => { live = false; clearTimeout(t); };
     }, [started, number, lead.phone, lead.stage]);
@@ -222,7 +223,8 @@ const TeleQueue = ({ userProfile }) => {
         }
         setCalling({ id: l.id, at: Date.now(), number });
     };
-    const history = (cur?.activity || []).slice().reverse();
+    // Newest first by time (old TeleCRM history is added later but is older).
+    const history = (cur?.activity || []).map((h, i) => [h, i]).sort((a, b) => ((toMs(b[0].at) || 0) - (toMs(a[0].at) || 0)) || b[1] - a[1]).map(x => x[0]);
 
     // Auto-dial: after saving, count down 5 s and call the next lead.
     useEffect(() => {
@@ -371,8 +373,8 @@ const TeleQueue = ({ userProfile }) => {
                                     </li>
                                 ) : (
                                     <li key={i} className="flex gap-3 text-[13px]">
-                                        <span aria-hidden="true">{ic(RESULT[h.result]?.e || '📞')}</span>
-                                        <span className="flex-1"><b>{ic(RESULT[h.result]?.label)}</b> · {ic(STAGE[h.stage]?.label)}{ic(h.talkSeconds ? ` · ${mins(h.talkSeconds)}` : '')}{h.note ? <span className="block" style={{ color: 'var(--sub)' }}>{ic(h.note)}</span> : null}</span>
+                                        <span aria-hidden="true">{ic(h.type === 'TASK' ? '📅' : h.type === 'STAGE' ? '🔀' : resultOf(h).e || '📞')}</span>
+                                        <span className="flex-1"><b>{ic(h.type === 'TASK' ? 'Follow-up task' : h.type === 'STAGE' ? 'Stage changed' : resultOf(h).label)}</b>{ic(h.by && h.old ? ` · ${h.by}` : '')}{h.stage ? <> · {ic(STAGE[h.stage]?.label)}</> : null}{ic(h.lostReason ? ` (${h.lostReason})` : '')}{ic(h.talkSeconds ? ` · ${mins(h.talkSeconds)}` : '')}{h.note ? <span className="block" style={{ color: 'var(--sub)' }}>{ic(h.note)}</span> : null}</span>
                                         <span className="text-[12px] whitespace-nowrap" style={{ color: 'var(--muted)' }}>{ago(toMs(h.at))}</span>
                                     </li>
                                 ))}

@@ -151,3 +151,60 @@ export const splitLeads = (ids, people, counts = null) => {
     ids.forEach((id, i) => out[people[i % people.length]].push(id));
     return out;
 };
+
+// TeleCRM call history export (one row per event). Returns the events per
+// lead, keyed by TeleCRM lead id and by phone, ready to add to the lead's
+// activity: old calls (OUT/IN/missed), stage changes and follow-up tasks.
+const HIST_COLS = {
+    id: ['telecrm lead id', 'lead id'], phone: ['phone', 'mobile'], when: ['when ist', 'when', 'time', 'date'],
+    type: ['type', 'event'], by: ['by', 'user'], result: ['call result', 'result'], talk: ['talk sec', 'talk time sec', 'duration'],
+    from: ['from status'], to: ['to status'], lost: ['lost reason'], task: ['task'], due: ['task due ist', 'task due'], taskStatus: ['task status'],
+};
+const callResultFrom = (v) => {
+    const s = String(v || '').toUpperCase();
+    if (s === 'CONNECTED' || s === 'ANSWERED') return 'CONNECTED';
+    if (s.includes('BUSY')) return 'NUMBER_BUSY';
+    if (s.includes('SWITCH')) return 'SWITCHED_OFF';
+    if (s.includes('WRONG') || s.includes('INVALID')) return 'WRONG_NUMBER';
+    if (s.includes('LATER') || s.includes('CALLBACK') || s.includes('CALL_BACK')) return 'CALL_LATER';
+    return 'NO_ANSWER';
+};
+export const parseCallHistory = (rows) => {
+    const [head = [], ...body] = rows;
+    const hs = head.map(clean);
+    const col = Object.fromEntries(Object.entries(HIST_COLS).map(([k, words]) => {
+        let i = hs.findIndex(h => words.includes(h));
+        if (i < 0) i = hs.findIndex(h => words.some(w => h.startsWith(w)));
+        return [k, i];
+    }));
+    const byLead = new Map();
+    let skipped = 0;
+    body.forEach(r => {
+        const get = (k) => (col[k] >= 0 ? String(r[col[k]] ?? '').trim() : '');
+        const type = get('type').toUpperCase();
+        const at = whenFrom(get('when'));
+        const key = get('id') || tenDigits(get('phone'));
+        if (!at || !key) { skipped += 1; return; }
+        const by = get('by') || 'TeleCRM';
+        const talk = Math.max(0, Math.round(Number(get('talk')) || 0));
+        let e = null;
+        if (type === 'OUTGOING_CALL') e = { type: 'CALL', old: true, direction: 'OUT', result: talk > 0 ? 'CONNECTED' : callResultFrom(get('result')), talkSeconds: talk, by };
+        else if (type === 'INCOMING_CALL') e = { type: 'CALL', old: true, direction: 'IN', result: 'CONNECTED', talkSeconds: talk, by };
+        else if (type === 'MISSED_CALL') e = { type: 'CALL', old: true, direction: 'IN', result: 'MISSED', talkSeconds: 0, by };
+        else if (type === 'STATUS_CHANGE') {
+            const to = get('to');
+            if (!to) { skipped += 1; return; }
+            e = { type: 'STAGE', old: true, stage: stageFromText(to), from: get('from') ? stageFromText(get('from')) : '', note: `TeleCRM: ${get('from') || '…'} → ${to}`, by };
+            const lr = get('lost'); if (lr) e.lostReason = lr;
+        } else if (type === 'TASK_CREATION_ACTION') {
+            const due = whenFrom(get('due'));
+            e = { type: 'TASK', old: true, note: get('task') || 'Follow-up', by, ...(due ? { due: due.getTime() } : {}), ...(get('taskStatus') ? { status: get('taskStatus') } : {}) };
+        } else { skipped += 1; return; }
+        e.atMs = at.getTime();
+        e.phone = tenDigits(get('phone'));
+        e.id = get('id');
+        if (!byLead.has(key)) byLead.set(key, []);
+        byLead.get(key).push(e);
+    });
+    return { byLead, skipped, events: [...byLead.values()].reduce((s, l) => s + l.length, 0) };
+};

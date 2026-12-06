@@ -136,7 +136,7 @@ export const applyCallRules = (lead, c) => {
         // 1. Not answered and no call-back date: call again tomorrow.
         if (!c.nextFollowUp) { out.nextFollowUp = tomorrowKey(c.startedAt || Date.now()); notes.push('Auto: call again tomorrow'); }
         // 2. Third unanswered call in a row on a new lead: mark it DNP (did not pick up).
-        const past = (lead.activity || []).filter(a => a.type === 'CALL').slice(-2);
+        const past = (lead.activity || []).filter(a => a.type === 'CALL' && a.direction !== 'IN').slice(-2);
         if ((c.stage || 'NEW') === 'NEW' && past.length === 2 && past.every(a => UNANSWERED.includes(a.result))) { out.stage = 'DNP'; notes.push('Auto: 3 calls not answered, marked DNP'); }
     }
     if (notes.length) out.note = [c.note, ...notes].filter(Boolean).join(' · ');
@@ -428,14 +428,14 @@ export const campaignStats = (leads) => {
         if (l.stage === 'ENROLLED' || l.admitted) tot.admitted += 1;
         if (st.open === false && l.stage !== 'ENROLLED') tot.closed += 1;
         if (l.assignedToName) person(l.assignedToName).leads += 1;
-        (l.activity || []).filter(a => a.type === 'CALL').forEach(a => {
+        (l.activity || []).filter(a => a.type === 'CALL' && a.direction !== 'IN').forEach(a => {
             const p = person(a.by || 'Team');
             tot.calls += 1; p.calls += 1;
             if (a.result === 'CONNECTED') { tot.connected += 1; p.connected += 1; }
             tot.talk += a.talkSeconds || 0; p.talk += a.talkSeconds || 0;
         });
         // Calls made in TeleCRM before the move (imported counts, no call records).
-        const here = (l.activity || []).filter(a => a.type === 'CALL').length;
+        const here = (l.activity || []).filter(a => a.type === 'CALL' && a.direction !== 'IN').length;
         const old = Math.max(0, (Number(l.callCount) || 0) - here);
         if (old) { tot.calls += old; tot.connected += Math.min(old, Number(l.connectedCalls) || 0); tot.talk += Number(l.oldTalkSeconds) || 0; }
         const last = [...(l.activity || [])].reverse().find(a => a.type === 'CALL');
@@ -443,4 +443,30 @@ export const campaignStats = (leads) => {
         if (last && VISITED.includes(l.stage)) person(last.by || 'Team').visited += 1;
     });
     return { tot, people: Object.values(by).sort((a, b) => b.calls - a.calls) };
+};
+
+// Old TeleCRM call history (6 Dec 2026): add each lead's past calls, stage
+// changes and follow-up tasks to its activity. byLead comes from
+// parseCallHistory (keyed by TeleCRM lead id or phone). Running it twice adds
+// nothing new: arrayUnion skips entries that are already there.
+export const importCallHistory = async (byLead, centerId, onProgress = () => {}) => {
+    const all = rows(await getDocs(query(collection(db, TELE), where('centerId', '==', centerId))));
+    const byId = new Map(); const byPhone = new Map();
+    all.forEach(l => { if (l.telecrmId) byId.set(String(l.telecrmId), l); if (l.phone) byPhone.set(l.phone, l); });
+    const jobs = []; let missing = 0;
+    byLead.forEach((events, key) => {
+        const lead = byId.get(key) || byPhone.get(key) || byPhone.get(events[0]?.phone);
+        if (!lead) { missing += events.length; return; }
+        const entries = events.map(({ atMs, phone, id, ...e }) => ({ ...e, at: Timestamp.fromMillis(atMs) }));
+        jobs.push([lead.id, entries]);
+    });
+    let done = 0; let events = 0;
+    for (let i = 0; i < jobs.length; i += 200) {
+        const batch = writeBatch(db);
+        jobs.slice(i, i + 200).forEach(([id, entries]) => { batch.update(doc(db, TELE, id), { activity: arrayUnion(...entries) }); events += entries.length; });
+        await batch.commit();
+        done += Math.min(200, jobs.length - i);
+        onProgress(done, jobs.length);
+    }
+    return { leads: jobs.length, events, missing };
 };

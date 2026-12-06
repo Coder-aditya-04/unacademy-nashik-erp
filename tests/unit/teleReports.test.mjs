@@ -39,3 +39,19 @@ test('TeleCRM export keeps lost reason, stars and call counts', () => {
     assert.equal(good[0].lastCallAt.toISOString(), whenFrom('2026-12-01 14:30').toISOString());
     assert.equal(whenFrom('2026-12-01 14:30').toISOString(), '2026-12-01T09:00:00.000Z');
 });
+
+test('TeleCRM call history becomes old calls, stage changes and tasks', async () => {
+    const { parseCallHistory, parseCsv } = await import('../../src/modules/tele/sheet.js');
+    const csv = '﻿Campaign,TeleCRM lead id,Student name,Phone,When (IST),Type,By,Call result,Talk sec,From status,To status,Lost reason,Field changed,Task,Task due (IST),Task status\n'
+        + 'C,abc,Asha,919876543210,2026-12-01 14:30,OUTGOING_CALL,sakshi singh,NOT_CONNECTED,0,,,,,,,\n'
+        + 'C,abc,Asha,919876543210,2026-12-01 15:00,OUTGOING_CALL,sakshi singh,CONNECTED,95,,,,,,,\n'
+        + 'C,abc,Asha,919876543210,2026-12-01 15:02,STATUS_CHANGE,sakshi singh,,,New lead,Lost,Budget Issues,,,,\n'
+        + 'C,abc,Asha,919876543210,2026-12-02 10:00,MISSED_CALL,TeleCRM,,,,,,,,,\n'
+        + 'C,abc,Asha,919876543210,2026-12-02 10:05,FIELD_CHANGE,sakshi singh,,,,,,Class,,,';
+    const r = parseCallHistory(parseCsv(csv));
+    const ev = r.byLead.get('abc');
+    assert.equal(r.skipped, 1);
+    assert.deepEqual(ev.map(e => [e.type, e.direction || '', e.result || e.stage]), [['CALL', 'OUT', 'NO_ANSWER'], ['CALL', 'OUT', 'CONNECTED'], ['STAGE', '', 'LOST'], ['CALL', 'IN', 'MISSED']]);
+    assert.equal(ev[2].lostReason, 'Budget Issues');
+    assert.equal(ev[1].talkSeconds, 95);
+});

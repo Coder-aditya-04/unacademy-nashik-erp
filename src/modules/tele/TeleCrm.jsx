@@ -72,6 +72,10 @@ export const LeadHistory = ({ lead, onClose }) => {
             due = c.nextFollowUp ? String(c.nextFollowUp).slice(0, 10) : null;
         });
         (lead.activity || []).forEach(a => {
+            // Calls, stage changes and tasks brought over from TeleCRM.
+            if (a.old && a.type === 'CALL') out.push({ kind: 'CALL', ms: toMs(a.at) || 0, c: { ...a, startedAt: a.at, by: `${a.by} (TeleCRM)` } });
+            if (a.old && a.type === 'STAGE') out.push({ kind: 'OLDSTAGE', ms: toMs(a.at) || 0, a });
+            if (a.old && a.type === 'TASK') out.push({ kind: 'TASK', ms: toMs(a.at) || 0, a });
             if (a.type === 'HANDOVER') out.push({ kind: 'HANDOVER', ms: toMs(a.at) || 0, a });
             if (a.type === 'VISIT') out.push({ kind: 'VISIT', ms: toMs(a.at) || 0, a });
         });
@@ -103,7 +107,7 @@ export const LeadHistory = ({ lead, onClose }) => {
                         </p>
                     )}
                     {lead.promotedLeadId && <Link to={`/staff/leads/${lead.promotedLeadId}`} className="jb-act jb-act-ink mt-3 inline-flex">Open on the Admissions board ›</Link>}
-                    <h3 className="text-[13px] font-bold mt-5 mb-2" style={{ color: 'var(--muted)' }}>{ic(`TIMELINE · ${(calls || []).length} calls`)}</h3>
+                    <h3 className="text-[13px] font-bold mt-5 mb-2" style={{ color: 'var(--muted)' }}>{ic(`TIMELINE · ${events.filter(x => x.kind === 'CALL').length} calls`)}</h3>
                     {calls === null ? <div className="jb-sk h-40 rounded-2xl" /> : events.length === 0 ? <Empty emoji="📭">Nothing has happened on this lead yet.</Empty> : (
                         <ol className="flex flex-col gap-2">
                             {events.map((e, i) => (
@@ -114,6 +118,8 @@ export const LeadHistory = ({ lead, onClose }) => {
                                                 : e.kind === 'HANDOVER' ? ic(`🔁 Given from ${e.a.from} to ${e.a.to}`)
                                                 : e.kind === 'VISIT' ? ic('🏫 Parents visited the centre')
                                                 : e.kind === 'GIVEN' ? ic(`👤 Given to ${e.a.to || 'a caller'}${e.a.by ? ` by ${e.a.by}` : ''}`)
+                                                : e.kind === 'OLDSTAGE' ? ic(`🔀 ${STAGE[e.a.stage]?.label || e.a.stage}${e.a.lostReason ? ` (${e.a.lostReason})` : ''} · ${e.a.by} (TeleCRM)`)
+                                                : e.kind === 'TASK' ? ic(`📅 Follow-up task${e.a.due ? ` for ${stamp(e.a.due)}` : ''} · ${e.a.by} (TeleCRM)`)
                                                 : ic(`📥 Added${e.a.up ? ` from ${e.a.up}` : ''}`)}
                                         </b>
                                         <span className="text-[12px] tabular-nums" style={{ color: 'var(--muted)' }}>{stamp(e.ms)}</span>

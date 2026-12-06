@@ -19,6 +19,7 @@ import { TeleLeads, Campaigns } from './TeleCrm';
 import { subscribeCampaigns, createCampaign, AUTO_RULES } from '../../services/teleService';
 import { Ico, ic } from '../../components/Ico';
 import LeadOptionsEditor from './LeadOptionsEditor';
+import HistoryImport from './HistoryImport';
 
 const SAMPLE = 'data:text/csv;charset=utf-8,' + encodeURIComponent('Student name,Phone,Parent phone,Class,Course,School,Board,UNSAT score,Rank,Area,Lead source,Collected by\nRiya Patil,9876543210,9876500000,11,NEET 2 year,KN Kela School,State,142,15,College Road,School camp,Vivek Patil\n');
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
@@ -434,6 +435,7 @@ const TeleHome = ({ userProfile }) => {
             {tab === 'UPLOAD' && (
                 <>
                     <Upload centre={centre} user={userProfile} campaigns={campaigns} people={people} onDone={(id, cid) => { setUploadId(id); setTab(cid ? 'CAMPAIGNS' : 'ALLOCATE'); }} />
+                    <HistoryImport centre={centre} />
                     <Card title="Upload history" sub={`${uploads.length} files for ${CENTRE_NAME[centre]}`}>
                         {uploads.length === 0 ? <Empty emoji="🗂️">No uploads yet.</Empty> : (
                             <table className="w-full text-[13px] block sm:table overflow-x-auto">

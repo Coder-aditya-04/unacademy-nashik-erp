@@ -318,7 +318,7 @@ const MainCalculator = ({ center, userProfile }) => {
                         )}
                         {leadId ? <p className="text-[12.5px] mt-2 font-bold" style={{ color: 'var(--ok)' }}><Ico e="✓" /> Enquiry: {ic(lead?.studentName || name)}</p>
                             : noLead ? <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--t-butter)' }}>No enquiry with this number. <a href="#/staff/leads" className="font-bold underline">Add the enquiry first</a>, then come back to quote.</p>
-                            : <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>Type the parent's number or pick an enquiry. Quotes are saved only to an enquiry.</p>}
+                            : <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>Type the parent's number or pick an enquiry.</p>}
                         <div className="flex flex-wrap items-center gap-2 mt-3">
                             <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>Studying in:</span>
                             {CLASSES.map(c => <Chip key={c} on={cls === c} onClick={() => setCls(cls === c ? '' : c)}>{ic(c)}</Chip>)}

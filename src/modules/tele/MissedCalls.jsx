@@ -67,7 +67,7 @@ const MissedCalls = ({ userProfile }) => {
                 <Tile tone="blue" emoji="👥" title={boss ? 'Staff who missed' : 'Your phone'} value={<Count value={boss ? v.people.length : v.missed.length} />} sub={boss ? 'Pick one below to see theirs' : 'Missed calls on this phone'} delay={180} />
             </div>
 
-            <Card title={show === 'OPEN' ? 'Waiting for a call back' : 'Every missed call'} sub="Only numbers already in the ERP are listed. The list fills in when the app is opened on that phone."
+            <Card title={show === 'OPEN' ? 'Waiting for a call back' : 'Every missed call'} sub="Only numbers saved in the ERP. Updates when the app is opened on that phone."
                 right={boss && v.people.length > 1 ? (
                     <select value={who} onChange={e => setWho(e.target.value)} className="jb-act jb-act-line" aria-label="Staff">
                         <option value="">Everyone</option>

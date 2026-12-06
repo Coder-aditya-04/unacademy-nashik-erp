@@ -9,7 +9,7 @@
 //   noEmoji('✅ Saved')      plain text for titles, placeholders, toasts
 import React from 'react';
 import {
-    Phone, GraduationCap, AlarmClock, ReceiptText, CircleCheck, PartyPopper, House, School, NotebookPen, Mic, Search, Wallet,
+    Phone, GraduationCap, AlarmClock, ReceiptText, CircleCheck, House, School, NotebookPen, Mic, Search, Wallet,
     Check, X, CalendarDays, MessageCircle, Handshake, Flame, Inbox, Trophy, Calculator, Calendar, Undo2, Pencil, MapPin,
     Headphones, Trash2, Hourglass, Sprout, Leaf, CreditCard, ClipboardList, BookOpen, Presentation, Timer, Bell, Users,
     ConciergeBell, Landmark, Paperclip, BriefcaseBusiness, Link, Star, Ban, Smartphone, Ticket, Compass, Hand, RefreshCw,
@@ -24,7 +24,7 @@ import {
 // (hot / warm / cold, warnings, stars, done); everything else uses currentColor.
 const MAP = {
     '⚠': [TriangleAlert, 'var(--warn, #C0841A)'], '📞': [Phone], '✓': [Check], '🎓': [GraduationCap], '⏰': [AlarmClock],
-    '🧾': [ReceiptText], '✅': [CircleCheck, 'var(--ok)'], '🎉': [PartyPopper], '🏠': [House], '🏫': [School],
+    '🧾': [ReceiptText], '✅': [CircleCheck, 'var(--ok)'], '🏠': [House], '🏫': [School],
     '📝': [NotebookPen], '🎙': [Mic], '🔎': [Search], '🔍': [Search], '💰': [Wallet], '✕': [X], '❌': [CircleX, 'var(--late)'],
     '🗓': [CalendarDays], '📅': [Calendar], '📆': [CalendarRange], '💬': [MessageCircle], '🤝': [Handshake],
     '🔥': [Flame, '#E0663A'], '📥': [Inbox], '🏆': [Trophy], '🧮': [Calculator], '↩': [Undo2], '✏': [Pencil], '✍': [PenLine],
@@ -32,7 +32,7 @@ const MAP = {
     '📋': [ClipboardList], '📚': [BookOpen], '🧑‍🏫': [Presentation], '👩‍🏫': [Presentation], '⏱': [Timer], '🔔': [Bell],
     '👥': [Users], '🛎': [ConciergeBell], '👨‍👩‍👧': [Users], '👪': [Users], '🏦': [Landmark], '🏛': [Landmark],
     '📎': [Paperclip], '🧑‍💼': [BriefcaseBusiness], '🔗': [Link], '★': [Star, '#E0A526', true], '⭐': [Star, '#E0A526', true], '☆': [Star, 'var(--edge, #DAD2C3)'],
-    '⛔': [Ban, 'var(--late)'], '🚫': [Ban, 'var(--late)'], '📱': [Smartphone], '🎫': [Ticket], '🧭': [Compass], '👋': [Hand],
+    '⛔': [Ban, 'var(--late)'], '🚫': [Ban, 'var(--late)'], '📱': [Smartphone], '🎫': [Ticket], '🧭': [Compass],
     '🔄': [RefreshCw], '🔁': [Repeat], '🪑': [Armchair], '💺': [Armchair], '🛋': [Sofa], '🏅': [Medal], '🥇': [Medal, '#D4A017'],
     '🥈': [Medal, '#9AA3AB'], '🥉': [Medal, '#B8794A'], '📭': [MailOpen], '🧑‍🎓': [GraduationCap], '👩‍🎓': [GraduationCap],
     '☕': [Coffee], '⚡': [Zap], '🔒': [Lock], '🔐': [LockKeyhole], '🧊': [Snowflake, '#5B8DB8'], '👤': [User],

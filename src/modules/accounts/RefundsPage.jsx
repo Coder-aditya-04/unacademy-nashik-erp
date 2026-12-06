@@ -69,7 +69,7 @@ const RefundsPage = ({ userProfile }) => {
             </div>
 
             <div className="jb-grid21">
-                <Card title="Refund list" sub="Newest first. Tap a name to open the student." delay={80}>
+                <Card title="Refund list" sub="Newest first" delay={80}>
                     {v.refunds.length === 0 ? <Empty emoji="🎉">No refunds. Nobody has left.</Empty> : (
                         <ul className="flex flex-col">
                             {v.refunds.slice(0, 80).map(({ a, r }, i) => (

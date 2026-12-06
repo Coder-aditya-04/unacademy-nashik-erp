@@ -97,7 +97,7 @@ const HostelCard = ({ a, userProfile }) => {
                 )}
             </Card>
             {can && (
-                <Card title="Record hostel payment" sub="Goes on the hostel receipt only, not the course fee">
+                <Card title="Record hostel payment" sub="Hostel receipt only">
                     <div className="flex flex-col gap-2.5">
                         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="What is it for">
                             {HOSTEL_KINDS.map(k => <button key={k.value} type="button" role="radio" aria-checked={kind === k.value} className={`jb-act ${kind === k.value ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 12px', fontSize: 13 }} onClick={() => setKind(k.value)}>{ic(k.label)}</button>)}

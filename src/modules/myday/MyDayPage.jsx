@@ -187,7 +187,7 @@ const MyDayPage = ({ userProfile }) => {
                             <input id="md-time" type="time" value={time} onChange={e => setTime(e.target.value)} className="w-[112px] px-2 py-2 rounded-full text-[14px]" style={{ background: 'var(--cream)', border: 0 }} />
                             <button type="submit" className="jb-act jb-act-ink">＋ Add</button>
                         </form>
-                        <p className="text-[12px] mb-4 px-1" style={{ color: 'var(--muted)' }}>Type what you need to do, pick a time if you want one, then press Add. Tick the circle when it's done.</p>
+                        <p className="text-[12px] mb-4 px-1" style={{ color: 'var(--muted)' }}>Add a task, pick a time if you like, and tick it when done.</p>
                         </>
                     )}
                     {sorted.length === 0 && <Empty emoji="📝">{ic(past ? 'Nothing was planned for this day.' : 'Nothing planned yet. Type a task above or tap a quick add.')}</Empty>}

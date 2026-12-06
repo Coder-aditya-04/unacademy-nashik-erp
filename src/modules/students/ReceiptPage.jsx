@@ -163,7 +163,7 @@ const ReceiptPage = ({ hostel = false }) => {
                     <div className="flex flex-wrap justify-between gap-4 mt-6 pt-4 text-[13.5px]" style={{ borderTop: '1px dashed var(--line)' }}>
                         <span>{ic(hostel ? 'Hostel fee' : 'Course fee')} <b className="tabular-nums">{ic(v.fee ? inr(v.fee) : `${inr(a.hostelFee)}/month`)}</b></span>
                         <span>Paid till this receipt <b className="tabular-nums">{inr(v.me.paidSoFar)}</b></span>
-                        {v.fee > 0 && <span>Balance <b className="tabular-nums" style={{ color: v.balance > 0 ? 'var(--late)' : 'var(--ok)' }}>{ic(v.balance > 0 ? inr(v.balance) : 'Nil 🎉')}</b></span>}
+                        {v.fee > 0 && <span>Balance <b className="tabular-nums" style={{ color: v.balance > 0 ? 'var(--late)' : 'var(--ok)' }}>{ic(v.balance > 0 ? inr(v.balance) : 'Nil')}</b></span>}
                     </div>
                     <p className="text-[11.5px] mt-5" style={{ color: 'var(--muted)' }}>This is a computer-made receipt. Fees once paid follow the refund policy given at admission.</p>
                 </div>

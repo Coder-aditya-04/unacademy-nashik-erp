@@ -31,7 +31,7 @@ const Compare = ({ me, team, counsellor }) => {
         ? [['talk', '⏱️ Talk time', dur], ['sessions', '🧑‍🏫 Parents counselled', (v) => Math.round(v * 10) / 10], ['admissions', '🎓 Admissions', (v) => Math.round(v * 10) / 10], ['collected', '💰 Collected', inr]]
         : [['talk', '⏱️ Talk time', dur], ['calls', '📞 Calls', (v) => Math.round(v)], ['connected', '✅ Connected', (v) => Math.round(v)], ['warm', '🔥 Interested', (v) => Math.round(v)]];
     return (
-        <Card title="You and the team" sub="Your number, the team average and the best">
+        <Card title="You and the team" sub="You, the team average and the best">
             <div className="grid sm:grid-cols-2 gap-x-6 gap-y-4">
                 {items.map(([k, label, f]) => {
                     const top = Math.max(...team.map(r => r[k]), 0);

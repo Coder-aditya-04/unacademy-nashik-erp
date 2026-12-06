@@ -289,7 +289,7 @@ const RecoveryDesk = ({ userProfile }) => {
                         </Card>
 
                         <div className="grid gap-4 lg:grid-cols-2">
-                            <Card title="Overdue by age" sub="Click a bar to filter the call list" delay={200}>
+                            <Card title="Overdue by age" sub="Tap a bar to filter the list" delay={200}>
                                 <div className="flex flex-col gap-3">
                                     {v.ages.map((g, i) => (
                                         <button key={g.id} type="button" onClick={() => setAge(age === g.id ? 'ALL' : g.id)} aria-pressed={age === g.id} className="text-left">
@@ -323,7 +323,7 @@ const RecoveryDesk = ({ userProfile }) => {
                     </div>
 
                     <div className="min-w-0 lg:sticky lg:top-[84px]">
-                        {sel ? <Dossier a={sel.a} userProfile={userProfile} /> : <Card><Empty>Nobody overdue. <Ico e="🎉" /></Empty></Card>}
+                        {sel ? <Dossier a={sel.a} userProfile={userProfile} /> : <Card><Empty>Nobody overdue. <span className="kap-emo" aria-hidden="true">🎉</span></Empty></Card>}
                     </div>
                 </div>
             </>)}

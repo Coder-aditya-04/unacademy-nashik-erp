@@ -224,7 +224,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
             {/* Greeting and filters */}
             <div className="flex flex-col 2xl:flex-row 2xl:items-end justify-between gap-4 jb-rise">
                 <div>
-                    <h2 className="jb-h text-[30px] sm:text-[44px] leading-[1.05]">{greetingFor(new Date())}, {ic(firstName)}</h2>
+                    <h2 className="jb-h text-[30px] sm:text-[44px] leading-[1.05]">{greetingFor(new Date())}, {ic(firstName)} <span className="kap-emo kap-wave" aria-hidden="true">👋</span></h2>
                     <p className="jb-sub text-[14px] mt-1.5">
                         {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · day {ic(v.dayOf)} of {ic(v.daysIn)} · {ic(centre === 'ALL' ? 'both centres' : CENTRE_NAME[centre])}
                     </p>
@@ -288,7 +288,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
                                 <div className="text-center mt-3">
                                     <span className={`jb-tag ${ahead ? 'jb-tag-ok' : 'jb-tag-late'}`}>{ic(ahead ? '🚀 Ahead of plan' : `⏳ Behind plan by ${behind}`)}</span>
                                     <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>
-                                        Black mark = where we should be by today ·{' '}
+                                        The mark shows today's pace ·{' '}
                                         {!isManager || centre !== 'ALL'
                                             ? <button type="button" className="underline font-semibold" onClick={() => setEditTarget(t => !t)}>{ic(editTarget ? 'Close' : 'Set target')}</button>
                                             : null}
@@ -321,7 +321,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
                         </div>
 
                         {/* Fees due this week */}
-                        <Card title="Fees due this week" sub="Click a day to see who pays" delay={120}
+                        <Card title="Fees due this week" sub="Tap a day to see who pays" delay={120}
                             right={<p className="text-[13px] whitespace-nowrap" style={{ color: 'var(--muted)' }}>Week total <b className="text-[17px]" style={{ color: 'var(--ink)' }}><Money value={v.week.reduce((x, w) => x + w.total, 0)} format={lakh} /></b></p>}>
                             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                                 {v.week.map((w, i) => {

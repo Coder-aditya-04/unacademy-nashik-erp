@@ -58,7 +58,7 @@ export const HostelFeesEditor = ({ userProfile }) => {
     return (
         <div className="bg-white p-6 rounded-2xl border border-slate-200 max-w-3xl">
             <h2 className="text-xl font-bold text-slate-800"><Ico e="🏠" /> Hostel fees</h2>
-            <p className="text-sm text-slate-500">Counsellors see these from the Hostel fees button, and the admission form uses them. Changes show up at once.</p>
+            <p className="text-sm text-slate-500">Used by the Hostel fees button and the admission form.</p>
             {!fees.saved && <p className="mt-3 text-sm rounded-lg px-3 py-2 bg-amber-50 text-amber-800">Showing the starting amounts. Press Save once to keep them.</p>}
             <label className="block mt-5 text-xs font-bold text-slate-500 uppercase">Security deposit, paid once (₹)
                 <input type="number" min="0" inputMode="numeric" className={field} value={form.deposit} onChange={e => setForm(f => ({ ...f, deposit: e.target.value }))} />

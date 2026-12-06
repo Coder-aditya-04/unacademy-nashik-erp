@@ -702,7 +702,7 @@ const AccountantDashboard = ({ userProfile }) => {
                     <p className="text-[13px] font-semibold" style={{ color: 'var(--muted)' }}>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
                     <h1 className="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-tight">Full ledger</h1>
                     <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{ic(centerFilter === 'ALL' ? 'All centres' : CENTERS[centerFilter]?.name)}{ic(lastSynced ? ` · synced ${lastSynced.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : '')}</p>
-                    <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>{ic(`Showing money received ${periodText(timeFilter, selectedDate)}, from ${yearSession === 'ALL' ? 'students of every session' : `students of session ${yearSession}`} (year picker at the top).`)}</p>
+                    <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>{ic(`Money received ${periodText(timeFilter, selectedDate)} · ${yearSession === 'ALL' ? 'all sessions' : `session ${yearSession}`}`)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <label className="led-filter kap-tone-coral"><Calendar className="w-4 h-4" /><select aria-label="Period" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)} className={accSel}>
@@ -742,7 +742,7 @@ const AccountantDashboard = ({ userProfile }) => {
                         className="jb-rise jb-lift text-left rounded-2xl px-3 py-3" style={{ background: tone === 'cream' ? 'var(--cream)' : `var(--t-${tone})`, boxShadow: modeFilter === key ? '0 0 0 2px var(--ink)' : 'none' }}>
                         <p className="text-[11.5px] font-bold truncate" style={{ color: 'var(--sub)' }}>{ic(label)}</p>
                         <b className="text-[15px]">₹{(val || 0).toLocaleString('en-IN')}</b>
-                        <span className="block text-[11px] font-semibold mt-0.5" style={{ color: 'var(--muted)' }}>{ic(modeFilter === key ? '✓ Showing · tap to clear' : 'Tap to see students ›')}</span>
+                        <span className="block text-[11px] font-semibold mt-0.5" style={{ color: 'var(--muted)' }}>{ic(modeFilter === key ? 'Showing · tap to clear' : 'See students ›')}</span>
                     </button>
                 ))}
             </div>
@@ -750,7 +750,7 @@ const AccountantDashboard = ({ userProfile }) => {
             {mismatches.length > 0 && (
                 <details className="jb-card" style={{ padding: 16 }}>
                     <summary className="cursor-pointer text-[13.5px] font-bold"><Ico e="⚠️" /> {ic(mismatches.length)} students' payment history doesn't match their total paid. Tap to see.</summary>
-                    <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>The numbers above already use the history. Check these records when you have time.</p>
+                    <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>Totals above use the payment history. Check these when you can.</p>
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-3">
                         {mismatches.map(m => (
                             <div key={m.id} className="rounded-2xl p-3 text-[12.5px]" style={{ background: 'var(--t-butter)' }}>

@@ -473,7 +473,7 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
                 <div>
                     <p className="text-sm text-slate-500">{currentTime.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-                    <h2 className="kap-title text-[24px] sm:text-[28px] tracking-[-0.9px] text-slate-900">{greetingFor(currentTime)}, {ic(firstName)}</h2>
+                    <h2 className="kap-title text-[24px] sm:text-[28px] tracking-[-0.9px] text-slate-900">{greetingFor(currentTime)}, {ic(firstName)} <span className="kap-emo kap-wave" aria-hidden="true">👋</span></h2>
                     <p className="text-sm text-slate-500 mt-1">
                         {ic(isManager ? `How ${center?.name || 'your centre'} is doing today.` : 'Admissions, collections and dues across your centres.')}
                     </p>

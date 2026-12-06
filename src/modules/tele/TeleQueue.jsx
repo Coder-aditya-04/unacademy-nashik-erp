@@ -152,7 +152,7 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
                                 <option value="">Pick a counsellor</option>
                                 {team.map(u => <option key={u.uid} value={u.uid}>{ic(u.name)}{ic(String(u.role).toUpperCase() === 'MANAGER' ? ' (Manager)' : '')}</option>)}
                             </select>
-                            <span className="block font-normal text-[12px] mt-1">They see the student's profile and your call notes on their screen when the parents come.</span>
+                            <span className="block font-normal text-[12px] mt-1">They will see your notes when the parents walk in.</span>
                         </label>
                     )}
                     <div className="grid grid-cols-2 gap-2 mt-4">

@@ -232,7 +232,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                     return text.includes(t) || (d.length >= 3 && nums.includes(d));
                 }).slice(0, 30);
                 return (
-                    <Card title={`${hits.length === 30 ? '30+' : hits.length} found`} sub="Tap one to open the full profile">
+                    <Card title={`${hits.length === 30 ? '30+' : hits.length} found`} sub="Tap to open">
                         {hits.length === 0 ? <Empty emoji="🔎">No enquiry matches “{q.trim()}”.</Empty> : (
                             <div className="flex flex-col gap-1.5">
                                 {hits.map(l => {
@@ -347,7 +347,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                     })}
                 </section>
 
-                <Card className="hidden md:block" title="Pipeline" sub="Drag a card to the next stage, or open it. Roll number comes after Accounts verifies." delay={120}
+                <Card className="hidden md:block" title="Pipeline" sub="Drag a card to move it on. Roll number comes after Accounts verifies." delay={120}
                     right={<div className="flex flex-wrap items-center justify-end gap-2">
                         <span className="text-[13px] whitespace-nowrap" style={{ color: 'var(--muted)' }}>Quotes in the pipeline <b className="text-[16px]" style={{ color: 'var(--ink)' }}>{lakh(v.quoteSum)}</b></span>
                         {onList && <button type="button" className="jb-act jb-act-line" style={{ padding: '6px 12px', fontSize: 12.5 }} onClick={() => onList('list')}><Ico e="📋" /> Full list</button>}
@@ -426,7 +426,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                             })}
                         </div>
                     </Card>
-                    <Card title="Where enquiries come from" sub="Click one to see how many of them joined" delay={260}>
+                    <Card title="Where enquiries come from" sub="Tap one to see how many joined" delay={260}>
                         {v.srcs.length === 0 && <Empty emoji="🌱">No enquiries this session yet.</Empty>}
                         {v.srcs.length > 0 && (
                             <div className="flex h-3 rounded-full overflow-hidden gap-[3px] mb-3" aria-hidden="true">

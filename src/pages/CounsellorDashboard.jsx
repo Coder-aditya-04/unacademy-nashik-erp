@@ -90,7 +90,7 @@ const CounsellorDashboard = ({ userProfile, center }) => {
                     <div>
                         <p className="text-sm text-slate-500">{currentTime.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
                         <h2 className="kap-title text-[24px] sm:text-[28px] tracking-[-0.9px] text-slate-900 flex flex-wrap items-center gap-3">
-                            {greetingFor(currentTime)}, {(userProfile?.name || 'there').split(' ')[0]}
+                            {greetingFor(currentTime)}, {(userProfile?.name || 'there').split(' ')[0]} <span className="kap-emo kap-wave" aria-hidden="true">👋</span>
                             {stats.totalAdmissions > 100 && (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-semibold border border-amber-200">
                                     <Trophy className="w-3.5 h-3.5" /> Century achiever

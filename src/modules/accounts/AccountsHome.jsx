@@ -179,7 +179,7 @@ const Drawer = ({ a, onClose }) => {
                     </button>
                     <Link to={`/staff/student/${a.id}`} className="jb-act jb-act-line !py-3">Profile</Link>
                 </div>
-                <p className="text-[12px] mt-2 text-center" style={{ color: 'var(--muted)' }}>Opens the admission page, where the payment is verified and the roll number is given.</p>
+                <p className="text-[12px] mt-2 text-center" style={{ color: 'var(--muted)' }}>Verify the payment and give the roll number.</p>
             </aside>
         </Layer>
     );
@@ -413,7 +413,7 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                 </div>
 
                 <div className="jb-grid21">
-                    <Card title="Booked vs collected" sub="Fees booked by new admissions each month, and money that came in" delay={280}
+                    <Card title="Booked vs collected" sub="Fees booked and money received, by month" delay={280}
                         right={<div className="flex gap-3.5 text-[12.5px] items-center" style={{ color: 'var(--muted)' }}>
                             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: 'var(--track)' }} />Booked</span>
                             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: '#8FAE7B' }} />Collected</span>
@@ -468,7 +468,7 @@ const HostelMoney = ({ list }) => {
         return { hs: hs.sort((a, b) => (hostelBalance(b) || 0) - (hostelBalance(a) || 0)), month, all, due };
     }, [list]);
     return (
-        <Card title="🏠 Hostel fees" sub="Separate from the course fee · hostel receipts have their own numbers (H-roll-01)" delay={380}>
+        <Card title="🏠 Hostel fees" sub="Separate from the course fee, with its own receipt numbers" delay={380}>
             <div className="grid grid-cols-3 gap-2.5 mb-3">
                 {[['This month', inr(v.month), 'var(--t-sage)'], ['Hostel still to collect', inr(v.due), 'var(--t-coral)'], ['Hostellers', String(v.hs.length), 'var(--t-lilac)']].map(([k, x, bg]) => (
                     <div key={k} className="rounded-2xl p-3" style={{ background: bg }}><p className="text-[12px] font-bold" style={{ color: 'var(--sub)' }}>{ic(k)}</p><p className="text-[18px] font-extrabold tabular-nums">{ic(x)}</p></div>

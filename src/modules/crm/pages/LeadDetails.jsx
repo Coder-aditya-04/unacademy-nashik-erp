@@ -256,12 +256,12 @@ const LeadDetails = ({ userProfile }) => {
             </section>
 
             <div className="jb-grid21">
-                <Card title="🧭 Journey with us" sub="Every call, change, rating and payment, from telecaller to Director" delay={120}>
+                <Card title="🧭 Journey with us" sub="Every call, note and payment" delay={120}>
                     <FullTimeline events={buildTimeline({ lead: { ...lead, timeline: timelineEvents }, admission: lead.admissionDetails })} user={userProfile} phones={[lead.phone, lead.parentPhone, lead.fatherPhone, lead.motherPhone, lead.studentPhone, lead.alternatePhone]} />
                 </Card>
 
                 <div className="flex flex-col gap-4">
-                    <Card title="✍️ Log what happened" sub="It goes on the journey for everyone to see" delay={160}>
+                    <Card title="✍️ Log what happened" sub="The whole team can see it" delay={160}>
                         <form onSubmit={handleLogSubmit} className="flex flex-col gap-3">
                             <div className="flex flex-wrap gap-1.5">
                                 {TYPES.map(([t, label]) => (

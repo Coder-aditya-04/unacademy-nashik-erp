@@ -355,7 +355,7 @@ const FinalizeAdmission = ({ userProfile }) => {
                 </section>
 
                 <div className="jb-card jb-rise flex flex-wrap items-center justify-between gap-3" style={{ padding: 20 }}>
-                    <p className="text-[13px] max-w-md" style={{ color: 'var(--sub)' }}>Confirming means the token is in the bank or cash drawer. The centre manager places the student in a batch afterwards.</p>
+                    <p className="text-[13px] max-w-md" style={{ color: 'var(--sub)' }}>Confirm only once the token is in the bank or cash drawer.</p>
                     <button type="submit" disabled={submitting} className="jb-act jb-act-ink disabled:opacity-50" style={{ padding: '12px 22px' }}>
                         {ic(submitting ? 'Confirming…' : '✓ Confirm payment & activate')}
                     </button>

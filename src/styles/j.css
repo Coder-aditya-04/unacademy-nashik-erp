@@ -285,7 +285,7 @@
 .kap .sm-fix .jb-input { padding: 9px 12px; font-size: 13.5px; font-weight: 600; }
 .kap .sm-danger { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--latebg); color: var(--late); margin-top: 4px; }
 @keyframes smFade { from { opacity: 0 } }
-@keyframes smUp { from { opacity: 0; transform: translateY(24px) scale(.985) } }
+@keyframes smUp { from { opacity: 0; transform: translateY(24px) scale(.985) } 35% { opacity: 1 } }
 @keyframes smGrow { from { transform: scaleX(0) } }
 @media (max-width: 760px) {
   .kap .sm-wrap { padding: 0; align-items: flex-end; }

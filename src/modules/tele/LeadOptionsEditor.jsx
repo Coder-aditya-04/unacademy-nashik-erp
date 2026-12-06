@@ -52,7 +52,7 @@ const LeadOptionsEditor = ({ user }) => {
 
     return (
         <div className="flex flex-col gap-4">
-            <Card title="Stages for leads that end" sub="Used in Telecalling (after a call) and on Admissions (Not joining, and the Stage box on a student). The built-in ones always stay.">
+            <Card title="Stages for leads that end" sub="Used after a call and on Admissions. Built-in ones always stay.">
                 <div className="flex flex-wrap gap-2 mb-3">
                     {BUILTIN_CLOSE.map(s => <span key={s.id} className="jb-tag jb-tag-soft">{ic(s.label)}</span>)}
                 </div>
@@ -73,7 +73,7 @@ const LeadOptionsEditor = ({ user }) => {
                 <p className="text-[12px] mt-2" style={{ color: 'var(--muted)' }}>Removing a stage does not change leads already in it. They keep showing its name.</p>
             </Card>
 
-            <Card title="Lost reasons" sub="Asked when a caller sets a lead to Lost (or another ending stage), like TeleCRM. The campaign report counts them.">
+            <Card title="Lost reasons" sub="Picked when a lead is marked Lost. Shown in campaign reports.">
                 <div className="flex flex-wrap gap-2">
                     {reasons.map((r, i) => (
                         <span key={r} className="jb-tag jb-tag-soft flex items-center gap-1.5">{ic(r)}
@@ -87,7 +87,7 @@ const LeadOptionsEditor = ({ user }) => {
                 </div>
             </Card>
 
-            <Card title="Lead rating" sub="The words shown next to every lead (Hot, Warm, Cold by default) and the stars.">
+            <Card title="Lead rating" sub="Hot, Warm, Cold and the stars">
                 <ul className="flex flex-col gap-2">
                     {temps.map((t, i) => (
                         <li key={i} className="flex items-center gap-2 rounded-2xl px-3 py-2" style={row}>
@@ -106,7 +106,7 @@ const LeadOptionsEditor = ({ user }) => {
                         <input type="checkbox" checked={stars} onChange={touch(e => setStars(e.target.checked))} /> Show 1 to 5 stars too
                     </label>
                 </div>
-                <p className="text-[12px] mt-2" style={{ color: 'var(--muted)' }}>Renaming a word keeps the leads that already have it. "Hot" is used to put leads first, so keep it if you want that.</p>
+                <p className="text-[12px] mt-2" style={{ color: 'var(--muted)' }}>Renaming keeps existing leads. Keep "Hot" if you want those leads first.</p>
             </Card>
 
             <div className="flex justify-end">

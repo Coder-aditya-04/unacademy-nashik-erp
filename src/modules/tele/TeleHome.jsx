@@ -332,7 +332,7 @@ const CallsToday = ({ centre, people }) => {
                 <Tile tone="coral" emoji="🔥" title="Interested" value={<Count value={v.warm} />} sub="Interested or visit booked or done" delay={180} />
             </div>
             <div className="jb-grid21">
-                <Card title="Leaderboard" sub="By calls · working time counts gaps under 15 min between calls">
+                <Card title="Leaderboard" sub="Working time = calls with gaps under 15 min">
                     {v.rows.length === 0 ? <Empty emoji="🎧">No calls yet.</Empty> : (
                         <div className="overflow-x-auto -mx-1 px-1">
                         <table className="w-full text-[13px]" style={{ minWidth: 680 }}>
@@ -359,7 +359,7 @@ const CallsToday = ({ centre, people }) => {
                     </div>
                 </Card>
             </div>
-            <Card title="Calls and recordings" sub="Press ▶ to listen to any recorded call"
+            <Card title="Calls and recordings" sub="Tap play to listen"
                 right={<div className="flex flex-wrap items-center gap-2">
                     <Seg size="sm" label="Days" value={range} onChange={setRange} options={DAYS} />
                     <select value={who} onChange={e => setWho(e.target.value)} className="jb-act jb-act-line" aria-label="Caller">
@@ -408,7 +408,7 @@ const TeleHome = ({ userProfile }) => {
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="jb-h text-[26px]">Telecalling</h1>
-                    <p className="jb-sub text-[14px]">Every calling lead, campaigns and their teams, uploads and today's calls. Leads move to Admissions once the parents visit.</p>
+                    <p className="jb-sub text-[14px]">Leads, campaigns, uploads and today's calls.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {isDir && <Seg size="sm" label="Centre" options={CENTRES.filter(c => c.value !== 'ALL')} value={centre} onChange={setCentre} />}
@@ -419,7 +419,7 @@ const TeleHome = ({ userProfile }) => {
 
             {tab === 'OPTIONS' && <LeadOptionsEditor user={userProfile} />}
             {tab === 'RULES' && (
-                <Card title="Automatic rules" sub="These run by themselves on every call, so no lead is forgotten. Tell us any new rule you want and it is added here.">
+                <Card title="Automatic rules" sub="These run on every call so no lead is missed">
                     <ul className="flex flex-col gap-2">
                         {AUTO_RULES.map(([e, when, then]) => (
                             <li key={when} className="flex items-start gap-3 rounded-2xl px-3.5 py-3" style={{ background: 'var(--cream)' }}>

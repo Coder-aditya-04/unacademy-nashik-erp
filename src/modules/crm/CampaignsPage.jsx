@@ -61,7 +61,7 @@ const CampaignsPage = ({ userProfile }) => {
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="jb-h text-[26px]">Campaigns</h1>
-                    <p className="jb-sub text-[14px]">Which sources bring students who join, and quick WhatsApp messages to open enquiries.</p>
+                    <p className="jb-sub text-[14px]">Where students come from, and quick WhatsApp messages.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {userProfile?.role === 'DIRECTOR' && <Seg size="sm" label="Centre" options={CENTRES} value={centre} onChange={setCentre} />}
@@ -98,7 +98,7 @@ const CampaignsPage = ({ userProfile }) => {
                             </tbody>
                         </table>
                     )}
-                    <p className="text-[12px] mt-3" style={{ color: 'var(--muted)' }}>Cost per admission shows once the money spent on each source is entered. The ERP has no place for that yet.</p>
+                    <p className="text-[12px] mt-3" style={{ color: 'var(--muted)' }}>Cost per admission will show once spend per source is added.</p>
                 </Card>
 
                 <Card title="Funnel" sub="How many move to the next step" delay={120}>
@@ -115,7 +115,7 @@ const CampaignsPage = ({ userProfile }) => {
                 </Card>
             </div>
 
-            <Card title="💬 WhatsApp to open enquiries" sub="Pick a message and who gets it, then tap WhatsApp on each row" delay={160}>
+            <Card title="💬 WhatsApp to open enquiries" sub="Pick a message, then tap WhatsApp on each row" delay={160}>
                 <div className="flex flex-wrap gap-2 mb-3">
                     {TEMPLATES.map(x => (
                         <button key={x.id} type="button" onClick={() => setTpl(x.id)} className={`jb-act ${tpl === x.id ? 'jb-act-ink' : 'jb-act-line'}`}>{ic(x.e)} {ic(x.label)}</button>

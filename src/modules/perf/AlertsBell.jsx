@@ -154,7 +154,7 @@ const AlertsBell = ({ userProfile, hero = false }) => {
                                 </span>
                             </div>
                             {alerts.length === 0 ? (
-                                <p className="text-center text-[14px] font-semibold py-6" style={{ color: 'var(--muted)' }}><Ico e="🎉" /> Nothing new right now.</p>
+                                <p className="text-center text-[14px] font-semibold py-6" style={{ color: 'var(--muted)' }}><span className="kap-emo" aria-hidden="true">🎉</span> Nothing new right now.</p>
                             ) : (
                                 <ul className="space-y-2">
                                     {alerts.map(a => (

@@ -1,0 +1,92 @@
+/* ------------------------------------------------------------------
+   Polish pass (6 Dec 2026): soft glass surfaces over a calm colour
+   wash, and small, quiet motion. Light first; dark keeps Midnight.
+   ------------------------------------------------------------------ */
+
+/* 1. A calm colour wash behind everything, so glass has something to show. */
+.kap:not([data-theme="dark"]) .kap-wash {
+  display: block; position: fixed; inset: -10vmax; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(38vmax 30vmax at 12% 8%, rgba(201, 222, 186, .8), transparent 70%),
+    radial-gradient(34vmax 28vmax at 92% 6%, rgba(247, 228, 168, .65), transparent 70%),
+    radial-gradient(40vmax 34vmax at 86% 92%, rgba(196, 216, 238, .7), transparent 70%),
+    radial-gradient(34vmax 30vmax at 4% 88%, rgba(226, 216, 244, .6), transparent 70%);
+  animation: kapWash 48s ease-in-out infinite alternate;
+}
+@keyframes kapWash { to { transform: translate3d(2.5vmax, -1.5vmax, 0) rotate(2deg) scale(1.04); } }
+
+/* 2. Glass surfaces (light). */
+.kap:not([data-theme="dark"]) {
+  --glass-bg: rgba(255, 255, 255, .62);
+  --glass-edge: rgba(255, 255, 255, .85);
+  --glass-sh: 0 1px 0 rgba(29, 42, 34, .03), 0 14px 34px -14px rgba(29, 42, 34, .16);
+}
+.kap:not([data-theme="dark"]) :is(.jb-card, .sm-card, .kap-glass) {
+  background-color: var(--glass-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35); backdrop-filter: blur(18px) saturate(1.35);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-sh);
+}
+.kap:not([data-theme="dark"]) .kap-bar {
+  background: color-mix(in srgb, var(--sage) 74%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3); backdrop-filter: blur(20px) saturate(1.3);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7), 0 20px 50px -24px rgba(29, 42, 34, .22);
+}
+.kap:not([data-theme="dark"]) .app-top-desk { background: color-mix(in srgb, var(--cream) 62%, transparent) !important; -webkit-backdrop-filter: blur(16px) saturate(1.3) !important; backdrop-filter: blur(16px) saturate(1.3) !important; }
+.kap:not([data-theme="dark"]) .jb-tabbar { background: rgba(255, 255, 255, .72); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .9), 0 -8px 30px -12px rgba(29, 42, 34, .16); }
+/* Pastel tiles: a soft top light and a hairline edge so they read as glass too. */
+.kap:not([data-theme="dark"]) :is(.jb-tile, .sm-kpi) {
+  background-image: linear-gradient(160deg, rgba(255, 255, 255, .45), rgba(255, 255, 255, 0) 55%) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55), 0 10px 26px -14px rgba(29, 42, 34, .18);
+}
+/* Pills and chips on glass. */
+.kap:not([data-theme="dark"]) :is(.jb-seg, .led-filter, .led-refresh, .jb-act-line) { background-color: rgba(255, 255, 255, .7); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+/* Popup sheet: frosted. */
+.kap:not([data-theme="dark"]) .sm-sheet { background: rgba(251, 247, 240, .86); -webkit-backdrop-filter: blur(24px) saturate(1.3); backdrop-filter: blur(24px) saturate(1.3); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .8), 0 30px 80px rgba(29, 42, 34, .22); }
+.kap:not([data-theme="dark"]) .sm-head { background: rgba(255, 255, 255, .6); }
+/* Phones: lighter blur for smooth scrolling, a bit more opaque instead. */
+@media (max-width: 1023px) {
+  .kap:not([data-theme="dark"]) :is(.jb-card, .sm-card) { --glass-bg: rgba(255, 255, 255, .78); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+}
+
+/* 3. Quiet motion. Fast curve for things that respond, slow for things that arrive. */
+.kap { --ease-out: cubic-bezier(.22, 1, .36, 1); --ease-io: cubic-bezier(.65, 0, .35, 1); }
+/* Cards arrive one after another on each page. */
+.kap .j-page-in :is(.grid, .flex) > :is(.jb-card, .jb-tile) { animation: polishIn .6s var(--ease-out) backwards; }
+.kap .j-page-in :is(.grid, .flex) > :is(.jb-card, .jb-tile):nth-child(2) { animation-delay: 60ms; }
+.kap .j-page-in :is(.grid, .flex) > :is(.jb-card, .jb-tile):nth-child(3) { animation-delay: 120ms; }
+.kap .j-page-in :is(.grid, .flex) > :is(.jb-card, .jb-tile):nth-child(4) { animation-delay: 180ms; }
+.kap .j-page-in :is(.grid, .flex) > :is(.jb-card, .jb-tile):nth-child(5) { animation-delay: 240ms; }
+.kap .j-page-in :is(.grid, .flex) > :is(.jb-card, .jb-tile):nth-child(n+6) { animation-delay: 300ms; }
+@keyframes polishIn { from { opacity: 0; transform: translateY(14px) scale(.985); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+/* List rows slide in softly. */
+.kap :is(.led-row, .sm-pay, .jb-row) { animation: polishRow .45s var(--ease-out) backwards; }
+.kap :is(.led-row, .sm-pay, .jb-row):nth-child(2) { animation-delay: 40ms; } .kap :is(.led-row, .sm-pay, .jb-row):nth-child(3) { animation-delay: 80ms; }
+.kap :is(.led-row, .sm-pay, .jb-row):nth-child(4) { animation-delay: 120ms; } .kap :is(.led-row, .sm-pay, .jb-row):nth-child(n+5) { animation-delay: 160ms; }
+@keyframes polishRow { from { opacity: 0; transform: translateX(-6px); } }
+/* Hover: clickable things rise a little; press: they give a little. */
+.kap :is(.jb-tile, .jb-lift, button.jb-card, a.jb-card) { transition: transform .35s var(--ease-out), box-shadow .35s var(--ease-out); }
+.kap :is(.jb-tile, .jb-lift, button.jb-card, a.jb-card):hover { transform: translateY(-3px); }
+.kap:not([data-theme="dark"]) :is(.jb-tile, .jb-lift, button.jb-card, a.jb-card):hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7), 0 22px 40px -18px rgba(29, 42, 34, .24); }
+.kap :is(.jb-act, .sm-go, .sm-mode, .sm-quick, .sm-ib, .jb-call, .jb-wa, .led-refresh, .jb-seg-btn, .jb-tabbar a, .sm-chip-btn) { transition: transform .2s var(--ease-out), background-color .25s ease, color .25s ease, box-shadow .25s ease; }
+.kap :is(.jb-act, .sm-go, .sm-mode, .sm-quick, .sm-ib, .jb-call, .jb-wa, .led-refresh, .jb-seg-btn, .jb-tabbar a, .sm-chip-btn):active:not(:disabled) { transform: scale(.95); transition-duration: .08s; }
+/* Dark primary buttons get a slow light sweep on hover. */
+.kap :is(.jb-act-ink, .sm-go) { position: relative; overflow: hidden; isolation: isolate; }
+.kap :is(.jb-act-ink, .sm-go)::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .22) 50%, transparent 70%); transform: translateX(-120%); }
+.kap :is(.jb-act-ink, .sm-go):hover:not(:disabled)::after { transform: translateX(120%); transition: transform .9s var(--ease-io); }
+/* Phone tab bar: the active icon gives a small hop. */
+.kap .jb-tabbar a[aria-current="page"] svg { animation: polishHop .5s var(--ease-out); }
+@keyframes polishHop { 40% { transform: translateY(-3px) scale(1.08); } }
+/* Focus stays visible and soft. */
+.kap :is(.jb-card, .jb-tile):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+/* 4. A little warmth: real emoji, used sparingly (greeting wave, done states). */
+.kap .kap-emo { display: inline-block; font-style: normal; line-height: 1; }
+.kap .kap-wave { display: inline-block; transform-origin: 70% 75%; animation: polishWave 2.4s ease-in-out .6s 1; }
+@keyframes polishWave { 0%, 60%, 100% { transform: none } 10%, 30% { transform: rotate(14deg) } 20%, 40% { transform: rotate(-8deg) } 50% { transform: rotate(10deg) } }
+
+@media (prefers-reduced-motion: reduce) {
+  .kap .kap-wash, .kap .j-page-in :is(.grid, .flex) > *, .kap :is(.led-row, .sm-pay, .jb-row), .kap .kap-wave, .kap .jb-tabbar a svg { animation: none !important; }
+  .kap :is(.jb-tile, .jb-lift, button.jb-card, a.jb-card):hover { transform: none; }
+}
+.kap .jb-rise { animation-fill-mode: backwards; }

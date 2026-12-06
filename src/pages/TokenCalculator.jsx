@@ -209,7 +209,7 @@ const TokenCalculator = ({ center, userProfile }) => {
 
                     <div className="bg-yellow-50 p-3 rounded border border-yellow-200 text-xs text-yellow-800 flex items-start gap-2">
                         <AlertTriangle className="w-4 h-4 shrink-0" />
-                        <span>Note: No receipt will be generated here. The Accounts Department will issue the official receipt after verification.</span>
+                        <span>No receipt here. Accounts gives the receipt after checking.</span>
                     </div>
 
                     <button

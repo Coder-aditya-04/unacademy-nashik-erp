@@ -257,7 +257,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
     return (
         <div className="space-y-4">
             {hist && <LeadHistory lead={hist} onClose={() => setHist(null)} />}
-            <Card title="Telecalling leads" sub="Tap a student's name to see every call, remark, recording and late follow-up. When the parents visit, the lead moves to the Admissions board.">
+            <Card title="Telecalling leads" sub="Tap a name to see calls, notes and recordings">
                 <div className="flex flex-wrap gap-2">
                     <select value={f.campaignId} onChange={set('campaignId')} className="jb-input !w-auto" aria-label="Campaign">
                         <option value="">All campaigns</option>
@@ -286,7 +286,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
             </Card>
             {!arch && activeRows.length > 0 && (
                 <div className="jb-grid21">
-                    <Card title="Follow-ups" sub="Call-backs promised, per caller. Done = called on or after the promised day.">
+                    <Card title="Follow-ups" sub="Call-backs promised, per caller">
                         <FollowUps leads={activeRows} />
                     </Card>
                     <Card title="Why leads were lost" sub="Reason picked when a lead was set to Lost">
@@ -386,7 +386,7 @@ const NewCampaign = ({ centre, user, people, uploads, onDone }) => {
     };
 
     return (
-        <Card title="New campaign" sub="Name it, pick the leads and the team. Leads are shared out equally.">
+        <Card title="New campaign" sub="Leads are shared equally across the team">
             <div className="space-y-4">
                 <input value={name} onChange={e => setName(e.target.value)} maxLength={80} placeholder="Campaign name, e.g. Class 10 results, Dec" className="jb-input" aria-label="Campaign name" />
                 <div>
@@ -443,7 +443,7 @@ const EditCampaign = ({ c, people, user, onDone }) => {
         setBusy(false);
     };
     return (
-        <Card title="Edit campaign" sub="Change the name or the team. New leads always go to the team shown here.">
+        <Card title="Edit campaign" sub="New leads go to the team shown here">
             <div className="space-y-3">
                 <input value={name} onChange={e => setName(e.target.value)} maxLength={80} className="jb-input" aria-label="Campaign name" />
                 <div className="flex flex-wrap gap-1.5">
@@ -480,7 +480,7 @@ const AddLeads = ({ c, uploads, user, onDone }) => {
         setBusy(false);
     };
     return (
-        <Card title="Add leads to this campaign" sub="Pick an upload. New leads are shared out equally to the team. To bring in a new file, use Upload and choose this campaign there.">
+        <Card title="Add leads to this campaign" sub="New leads are shared equally. To add a file, use Upload.">
             <div className="space-y-3">
                 <div className="flex flex-wrap gap-1.5">
                     <button type="button" aria-pressed={!files.length} onClick={() => setFiles([])} className={`jb-act ${!files.length ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>Every upload</button>

@@ -87,7 +87,7 @@ const FeesCard = ({ v, onMore, bare = false }) => {
                         <p className="text-[11.5px]">{ic(v.due.promisedDate ? `Promised ${dateLabel(v.due.promisedDate)}` : 'Parent reminder goes 2 weeks before')}</p></div>
                 </div>
             )}
-            {!v.due && v.bal <= 100 && <p className="mt-3.5 jb-tag jb-tag-ok"><Ico e="🎉" /> Fully paid</p>}
+            {!v.due && v.bal <= 100 && <p className="mt-3.5 jb-tag jb-tag-ok"><span className="kap-emo" aria-hidden="true">🎉</span> Fully paid</p>}
         </>
     );
     if (bare) return body;
@@ -168,7 +168,7 @@ const LeftCard = ({ a, userProfile, toast, isDirector }) => {
         </Card>
     );
     return (
-        <Card title="Student left?" sub="Mark a dropout here, with or without a refund. Give any refund in the box above first." delay={70}>
+        <Card title="Student left?" sub="Give any refund above first, then mark the dropout" delay={70}>
             <div className="flex flex-wrap gap-1.5">
                 {LEFT_REASONS.map(r => <button key={r} type="button" aria-pressed={why === r} onClick={() => setWhy(r)} className={`jb-act ${why === r ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(r)}</button>)}
             </div>
@@ -388,7 +388,7 @@ const StudentProfile = ({ userProfile }) => {
                     {v.bal > 0 && !(a.status === 'REFUNDED' || Number(a.refundAmount) > 0) && ['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'ADMIN', 'COUNSELLOR', 'BDE'].includes(role) && <ReminderCard a={a} userProfile={userProfile} toast={toast} />}
                     {canPay && <RecordPayment student={a} userProfile={userProfile} balance={v.bal} nextDue={(v.parts || []).find(p => !p.done)?.amount || 0} amountRef={amountRef} />}
                     {['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'ADMIN'].includes(role) && ['ACTIVE', 'COMPLETED', 'TOKEN_PAID', 'REFUNDED', 'DROPPED', 'DROPOUT', 'LEFT', 'CANCELLED'].includes(String(a.status || '').toUpperCase()) && <LeftCard a={a} userProfile={userProfile} toast={toast} isDirector={role === 'DIRECTOR'} />}
-                    <Card title="Receipts" sub="Tap one to open, download the official PDF, or WhatsApp it" delay={80}>
+                    <Card title="Receipts" sub="Open, download or send on WhatsApp" delay={80}>
                         {v.pays.length === 0 && <Empty emoji="🌱">No payments yet.</Empty>}
                         <div className="flex flex-col gap-2">
                             {v.pays.slice().reverse().map((p, i) => (
@@ -408,7 +408,7 @@ const StudentProfile = ({ userProfile }) => {
             {tab === 'att' && <Card key="att" title="🗓️ Attendance"><Later emoji="🔗" text="Attendance is managed in KAP Core. Once the ERP and KAP Core are linked, the month view and the last 14 class days show here, the same as in the parent app." /></Card>}
             {tab === 'tests' && <Card key="tests" title="📝 Tests"><Later emoji="🔗" text="Tests run in the CBT system and reach the ERP through KAP Core. Scores, subject split and rank in batch show here after the link." /></Card>}
             {tab === 'hist' && (
-                <Card key="hist" title="🧭 Full history" sub="Every call, change, rating and payment, from telecaller to Director" right={<RatingTag lead={lead} />}>
+                <Card key="hist" title="🧭 Full history" sub="Every call, note and payment" right={<RatingTag lead={lead} />}>
                     <FullTimeline events={v.events} user={userProfile} phones={[phoneOf(a), a.motherPhone, studentPhone(a), lead?.phone, lead?.parentPhone]} />
                 </Card>
             )}

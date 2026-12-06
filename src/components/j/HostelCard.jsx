@@ -1,7 +1,7 @@
 // Student profile › Hostel: hostel fees on their own, apart from the course
 // fee. Accounts and Director record hostel money here; each payment gets a
 // hostel receipt with its own number (H-roll-01 …).
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, Empty } from './index';
 import { useToast } from './context';
@@ -26,6 +26,17 @@ const HostelCard = ({ a, userProfile }) => {
     const [busy, setBusy] = useState(false);
     const [plan, setPlan] = useState(a.hostelPlan || fees.plans[0]?.id || 'BOYS');
     const [billing, setBilling] = useState(a.hostelBilling || 'YEARLY');
+    // Start on the hostel that matches the student's gender (boys and girls
+    // hostels have different fees).
+    useEffect(() => {
+        if (a.hostelPlan || !fees.plans?.length) return;
+        const g = String(a.gender || '').toUpperCase();
+        const want = g.startsWith('F') ? /girl/i : g.startsWith('M') ? /boy/i : null;
+        const hit = want && fees.plans.find(p => want.test(`${p.id} ${p.name}`));
+        if (hit) setPlan(hit.id);
+    }, [a.hostelPlan, a.gender, fees.plans]);
+    const planName = (fees.plans || []).find(p => p.id === plan)?.name || '';
+    const mismatch = (/girl/i.test(`${plan} ${planName}`) && /^M/i.test(a.gender || '')) || (/boy/i.test(`${plan} ${planName}`) && /^F/i.test(a.gender || ''));
     const list = a.hostelPayments || [];
     const total = hostelTotal(a), paid = hostelPaidOf(a), bal = hostelBalance(a);
 
@@ -41,6 +52,7 @@ const HostelCard = ({ a, userProfile }) => {
                             try { await setHostelPlan({ admission: a, fees, plan, billing }); toast?.('🏠', 'Now a hosteller'); } catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not save'); }
                             setBusy(false);
                         }}>Make hosteller</button>
+                        {mismatch && <p className="w-full text-[12.5px] font-bold" style={{ color: 'var(--late)' }}>{ic(`Check: the student is ${/^M/i.test(a.gender) ? 'male' : 'female'} but this is ${planName}.`)}</p>}
                     </div>
                 ) : <Empty emoji="🏫">Not staying in the hostel.</Empty>}
             </Card>

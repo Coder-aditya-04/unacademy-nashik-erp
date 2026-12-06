@@ -89,7 +89,7 @@ export default Ico;
 // looked dull, so every menu icon sits on its own pastel tile).
 const TONE_OF = {
     '🏠': 'sage', '🛎': 'butter', '💬': 'blue', '🎓': 'lilac', '🎧': 'teal', '☎': 'teal', '🏆': 'butter', '🗓': 'coral',
-    '📣': 'pink', '📝': 'sage', '📁': 'blue', '🧮': 'lilac', '🧾': 'sage', '📞': 'coral', '⏰': 'butter', '↩': 'pink',
+    '📣': 'pink', '📝': 'sage', '📁': 'blue', '🧮': 'lilac', '🧾': 'sage', '📞': 'coral', '📵': 'pink', '⏰': 'butter', '↩': 'pink',
     '💳': 'blue', '🏛': 'teal', '👩‍🎓': 'lilac', '🧑‍🎓': 'lilac', '📚': 'coral', '📅': 'coral', '👥': 'blue', '📊': 'teal',
 };
 export const toneOf = (e) => TONE_OF[key(e)] || 'sage';

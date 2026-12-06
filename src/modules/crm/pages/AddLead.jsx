@@ -280,6 +280,12 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
             }
         }
 
+        // Nobody picked: a new enquiry stays with the person who added it.
+        if (!isEditMode && !submissionData.assignedTo && userProfile?.uid) {
+            submissionData.assignedTo = userProfile.uid;
+            submissionData.assignedByName = userProfile.name || '';
+        }
+
         let result;
         if (isEditMode) {
             // Prevent accidentally overwriting the `source` string if the original had a different source

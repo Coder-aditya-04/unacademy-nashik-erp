@@ -34,6 +34,7 @@ const stageOf = (l, adm) => {
 };
 // Every staff name on a lead: counsellor (new and old field names) and telecaller.
 const cityOf = (l) => String(l.city || '').trim().replace(/\b\w/g, c => c.toUpperCase());
+const latestMs = (l) => Math.max(toMs(l.lastUpdated) || 0, createdMs(l) || 0);
 const namesOf = (l) => [l.assignedByName, l.assignedToName, l.counsellorName, l.telecaller].filter(Boolean);
 const isHot = (l) => {
     if (l.temperature) return l.temperature === 'HOT'; // a person's rating wins over the guess
@@ -115,7 +116,9 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
         const open = all.filter(l => !CLOSED.includes(l.status));
         const month = rangeFor('MONTH');
         const stageFull = (l) => stageOf(l, admBy[l.id] || (l.admissionId ? { status: l.status === 'CONVERTED' ? 'ACTIVE' : 'TOKEN_PAID' } : null));
+        // Newest first: a just-added enquiry, or one that just moved, is at the top of its column.
         const cards = open.map(l => ({ l, adm: admBy[l.id], stage: moved[l.id] || stageFull(l) }))
+            .sort((x, y) => latestMs(y.l) - latestMs(x.l))
             .filter(c => c.stage !== 'ADM' || inRange(createdMs(c.adm || c.l), month) || inRange(toMs(c.l.lastUpdated), month));
         const t = todayStr();
         const callBack = open.filter(l => l.nextFollowUp && l.nextFollowUp <= t && !['CONVERTED', 'TOKEN_PAID'].includes(l.status))
@@ -311,7 +314,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                         })}
                     </div>
                     {v.cards.filter(c => c.stage === phoneCol).length === 0 && <Empty emoji="🌿">Nobody at this stage right now.</Empty>}
-                    {v.cards.filter(c => c.stage === phoneCol).sort((x, y) => Number(isHot(y.l)) - Number(isHot(x.l))).slice(0, 30).map(({ l, adm }, i) => {
+                    {v.cards.filter(c => c.stage === phoneCol).slice(0, 30).map(({ l, adm }, i) => {
                         const next = { ENQ: ['Mark visited →', () => move(l, 'VIS')], VIS: ['Send quote →', () => navigate(`/staff/leads/${l.id}`)], QUO: ['Take admission →', () => move(l, 'TOK')], TOK: ['Open →', () => navigate(adm ? `/staff/student/${adm.id}` : `/staff/leads/${l.id}`)], ADM: ['Open profile →', () => navigate(adm ? `/staff/student/${adm.id}` : `/staff/leads/${l.id}`)] }[phoneCol];
                         return (
                             <article key={l.id} className="jb-card jb-rise" style={{ padding: 16, animationDelay: `${Math.min(i, 8) * 30}ms` }}>
@@ -341,7 +344,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                     </div>}>
                     <div className="grid grid-flow-col auto-cols-[minmax(190px,1fr)] gap-3 overflow-x-auto pb-2 jb-scroll">
                         {COLS.map((col) => {
-                            const cards = v.cards.filter(c => c.stage === col.id).sort((x, y) => Number(isHot(y.l)) - Number(isHot(x.l)) || (toMs(y.l.lastUpdated) || 0) - (toMs(x.l.lastUpdated) || 0));
+                            const cards = v.cards.filter(c => c.stage === col.id);
                             return (
                                 <section key={col.id} aria-label={col.l}
                                     onDragOver={(e) => { e.preventDefault(); setOver(col.id); }} onDrop={(e) => { e.preventDefault(); const l = (leads || []).find(x => x.id === drag); if (l) move(l, col.id); }}

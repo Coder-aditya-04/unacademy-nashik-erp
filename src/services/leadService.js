@@ -52,7 +52,8 @@ export const createLead = async (leadData, createdBy) => {
             // AUTO-ASSIGN Logic: If "assignedTo" is not provided, assign it to the CREATOR (Self-Assign)
             // This ensures Directors/Managers see their own leads in "My Dashboard"
             assignedTo: leadData.assignedTo || createdBy.uid,
-            assignedByName: leadData.assignedByName || createdBy.name,
+            assignedByName: leadData.assignedByName || createdBy.name || "",
+            assignedToName: leadData.assignedByName || createdBy.name || "",
 
             // Timeline (The History Log)
             timeline: [

@@ -13,6 +13,7 @@ const Leaderboard = lazy(() => import('./modules/perf/Leaderboard'));
 const TeamChat = lazy(() => import('./modules/chat/TeamChat'));
 const FrontDeskDashboard = lazy(() => import('./pages/FrontDeskDashboard'));
 const MainCalculator = lazy(() => import('./pages/MainCalculator'));
+const MissedCalls = lazy(() => import('./modules/tele/MissedCalls'));
 const DirectorDashboard = lazy(() => import('./pages/DirectorDashboard'));
 // Import
 const CollegeTieUps = lazy(() => import('./modules/accounts/pages/CollegeTieUps'));
@@ -404,6 +405,12 @@ function App() {
         <Route path="/staff/tele/queue" element={
           <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
             {['TELECALLER', 'COUNSELLOR', 'MANAGER', 'DIRECTOR'].includes(normaliseRole(userProfile?.role)) ? <TeleQueue userProfile={userProfile} /> : <NoAccess />}
+          </StaffLayout>
+        } />
+
+        <Route path="/staff/missed-calls" element={
+          <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
+            {['TELECALLER', 'COUNSELLOR', 'MANAGER', 'DIRECTOR'].includes(normaliseRole(userProfile?.role)) ? <MissedCalls userProfile={userProfile} /> : <NoAccess />}
           </StaffLayout>
         } />
 

@@ -69,17 +69,24 @@ const MyStanding = ({ me, list, sort, sortLabel }) => {
     const [, title, hint, bg] = STAGES.find(([cut]) => share < cut);
     const above = list.filter(r => r.rank < me.rank).sort((a, b) => b.rank - a.rank)[0];
     const gap = above ? Math.max(0, (above[sort] || 0) - (me[sort] || 0)) : 0;
+    // On top (Aditya, 6 Dec): no one to catch, so the next goal is the century, 100% of the target.
+    const left = Math.max(0, (me.target || 0) - (me.talk || 0));
+    const top = !above;
+    const head = top ? (me.pct >= 100 ? '💯 Century done, and you are on top' : '🥇 You are on top') : title;
+    const line = top
+        ? (me.pct >= 100 ? `You hit ${me.pct}% of your target. Every extra call makes the lead bigger.` : `Now go for your century: ${left ? `${dur(left)} more talk time` : 'a little more'} takes you to 100% of your target.`)
+        : `You need ${fmtBy(sort, gap)} more ${sort === 'pct' ? 'of your target' : sortLabel.toLowerCase()} to move up to ${MEDAL[above.rank - 1] || `#${above.rank}`}.`;
     return (
-        <div className="jb-rise rounded-[24px] p-5 sm:p-6 grid sm:grid-cols-[auto,1fr] gap-4 items-center" style={{ background: bg }}>
+        <div className="jb-rise rounded-[24px] p-5 sm:p-6 grid sm:grid-cols-[auto,1fr] gap-4 items-center" style={{ background: top ? 'var(--t-sage)' : bg }}>
             <div className="text-center sm:pr-4">
                 <p className="text-[12.5px] font-bold" style={{ color: 'var(--sub, var(--muted))' }}>YOUR PLACE</p>
                 <p className="text-[44px] font-extrabold tabular-nums leading-none mt-1">{ic(MEDAL[me.rank - 1] || `#${me.rank}`)}</p>
-                <p className="text-[13px] mt-1" style={{ color: 'var(--sub, var(--muted))' }}>of {n} · by {sortLabel.toLowerCase()}</p>
+                <p className="text-[13px] mt-1" style={{ color: 'var(--sub, var(--muted))' }}>{ic(`${me.pct}% of your target`)}</p>
             </div>
             <div>
-                <b className="text-[20px] block">{ic(title)}</b>
-                <p className="text-[14px] mt-0.5">{ic(hint)}</p>
-                <p className="text-[13.5px] mt-2 font-semibold">{ic(above ? `${fmtBy(sort, gap)} more ${sort === 'pct' ? 'of your target' : sortLabel.toLowerCase()} to move up to #${above.rank}.` : n > 1 ? 'You are first. Nobody to catch.' : 'You are the only one here so far.')}</p>
+                <b className="text-[20px] block">{ic(head)}</b>
+                <p className="text-[15px] mt-1 font-semibold">{ic(line)}</p>
+                {!top && <p className="text-[13.5px] mt-1">{ic(hint)}</p>}
             </div>
         </div>
     );
@@ -166,9 +173,6 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
             {rows === null ? <div className="jb-sk h-[420px] rounded-3xl" /> : (
                 <>
                     {!boss && <MyStanding me={me} list={list} sort={sort} sortLabel={SORTS[who].find(([k]) => k === sort)?.[1] || 'Target %'} />}
-                    {!boss && <div className="flex flex-wrap gap-1.5">{SORTS[who].map(([k, label]) => (
-                        <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className={`jb-act ${sort === k ? 'jb-act-ink' : 'jb-act-line'} !py-1.5 !px-3 text-[12.5px]`}>{ic(label)}</button>
-                    ))}</div>}
                     {boss && list.length > 0 && (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                             {list.slice(0, 3).map((r, i) => (
@@ -185,7 +189,7 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
                         </div>
                     )}
 
-                    {me && list.length > 1 && <Compare me={me} team={list} counsellor={counsellor} />}
+                    {boss && me && list.length > 1 && <Compare me={me} team={list} counsellor={counsellor} />}
 
                     {boss && <Card title={`${counsellor ? 'Counsellors' : 'Telecallers'} · ${PERIODS.find(p => p.value === period).label.toLowerCase()}`}
                         sub={days > 1 ? `Target is ${days} days of the daily target` : `Target today: ${dur((counsellor ? targets.counsellorMin : targets.telecallerMin) * 60)}${counsellor ? `, ${targets.sessionMin} min less per parent counselled` : ''}`}

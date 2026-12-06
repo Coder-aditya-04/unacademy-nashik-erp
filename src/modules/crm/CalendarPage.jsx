@@ -12,6 +12,7 @@ import { useToast } from '../../components/j/context';
 import { DAY, dayStart, lakh } from '../../components/j/util';
 import { CENTRES, inCentre, programLabel } from '../j/data';
 import { normaliseRole } from '../../utils/navItems';
+import { ic } from '../../components/Ico';
 
 const CLOSED = ['NOT_INTERESTED', 'REJECTED', 'LOST', 'CLOSED', 'REFUNDED', 'CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'];
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -41,8 +42,8 @@ const Block = ({ ev, on, onPick, style }) => (
     <button type="button" onClick={() => onPick(ev.id)} aria-pressed={on}
         className="jb-rise w-full text-left rounded-xl px-2.5 py-1.5 overflow-hidden transition-shadow"
         style={{ background: KINDS[ev.kind].bg, boxShadow: on ? '0 0 0 2px var(--ink)' : 'none', ...style }}>
-        <b className="block text-[12.5px] truncate" title={`${KINDS[ev.kind].verb} ${ev.l.studentName || ''}`}>{ev.l.studentName || 'Enquiry'}{ev.hot ? ' 🔥' : ''}</b>
-        <span className="block text-[11px] truncate" style={{ color: 'var(--sub)' }}>{KINDS[ev.kind].e} {ev.time != null ? clock(ev.time) : 'Any time'}{ev.late ? ' · missed' : ''}</span>
+        <b className="block text-[12.5px] truncate" title={`${KINDS[ev.kind].verb} ${ev.l.studentName || ''}`}>{ic(ev.l.studentName || 'Enquiry')}{ic(ev.hot ? ' 🔥' : '')}</b>
+        <span className="block text-[11px] truncate" style={{ color: 'var(--sub)' }}>{ic(KINDS[ev.kind].e)} {ic(ev.time != null ? clock(ev.time) : 'Any time')}{ic(ev.late ? ' · missed' : '')}</span>
     </button>
 );
 
@@ -102,7 +103,7 @@ const CalendarPage = ({ userProfile }) => {
             <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 jb-rise">
                 <div>
                     <h2 className="jb-h text-[32px] sm:text-[42px] leading-tight">Counsellor calendar</h2>
-                    <p className="jb-sub text-[14.5px] mt-1">{label(week, { day: 'numeric' })} to {label(last, { day: 'numeric', month: 'long' })} · {v.all.length} {v.all.length === 1 ? 'block' : 'blocks'} planned for {whoName}</p>
+                    <p className="jb-sub text-[14.5px] mt-1">{label(week, { day: 'numeric' })} to {label(last, { day: 'numeric', month: 'long' })} · {ic(v.all.length)} {ic(v.all.length === 1 ? 'block' : 'blocks')} planned for {ic(whoName)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {role === 'DIRECTOR' && <Seg size="sm" label="Centre" options={CENTRES} value={centre} onChange={setCentre} />}
@@ -167,7 +168,7 @@ const CalendarPage = ({ userProfile }) => {
                     <div className="md:hidden flex flex-col gap-3">
                         {v.days.map(d => (
                             <div key={d.key} className="rounded-2xl p-2.5" style={{ background: d.today ? 'var(--t-sage)' : 'var(--cream)' }}>
-                                <p className="text-[13px] font-extrabold px-1 mb-1.5">{label(d.ms, { weekday: 'short', day: 'numeric' })}{d.today ? ' · Today' : ''}</p>
+                                <p className="text-[13px] font-extrabold px-1 mb-1.5">{label(d.ms, { weekday: 'short', day: 'numeric' })}{ic(d.today ? ' · Today' : '')}</p>
                                 {d.evs.length === 0 ? <p className="text-[12px] px-1" style={{ color: 'var(--muted)' }}>Nothing booked</p>
                                     : <div className="flex flex-col gap-1.5">{d.evs.map(e => <Block key={e.id} ev={e} on={cur?.id === e.id} onPick={setSel} />)}</div>}
                             </div>
@@ -179,12 +180,12 @@ const CalendarPage = ({ userProfile }) => {
                     <Card delay={120}>
                         {!cur ? <Empty emoji="🌿">Nothing planned this week.</Empty> : (
                             <div key={cur.id} className="jb-rise">
-                                <span className="inline-block text-[12px] font-bold px-2.5 py-1 rounded-full" style={{ background: KINDS[cur.kind].bg }}>{KINDS[cur.kind].e} {KINDS[cur.kind].l}</span>
-                                <h3 className="jb-h text-[20px] mt-2 leading-tight">{KINDS[cur.kind].verb} {cur.l.studentName}{cur.hot ? ' 🔥' : ''}</h3>
+                                <span className="inline-block text-[12px] font-bold px-2.5 py-1 rounded-full" style={{ background: KINDS[cur.kind].bg }}>{ic(KINDS[cur.kind].e)} {ic(KINDS[cur.kind].l)}</span>
+                                <h3 className="jb-h text-[20px] mt-2 leading-tight">{ic(KINDS[cur.kind].verb)} {ic(cur.l.studentName)}{ic(cur.hot ? ' 🔥' : '')}</h3>
                                 <p className="text-[13px] mt-1" style={{ color: 'var(--muted)' }}>
-                                    {label(new Date(cur.key).getTime(), { weekday: 'short', day: 'numeric', month: 'short' })} · {cur.time != null ? clock(cur.time) : 'any time'}{cur.late ? ' · missed' : ''}
+                                    {label(new Date(cur.key).getTime(), { weekday: 'short', day: 'numeric', month: 'short' })} · {ic(cur.time != null ? clock(cur.time) : 'any time')}{ic(cur.late ? ' · missed' : '')}
                                 </p>
-                                <p className="text-[13px] mt-2">{programLabel(cur.l.courseInterest) || 'Course not noted'}{Number(cur.l.budgetQuoted) ? ` · quote ${lakh(cur.l.budgetQuoted)}` : ''}{cur.l.telecaller ? ` · from ${cur.l.telecaller}` : ''}</p>
+                                <p className="text-[13px] mt-2">{ic(programLabel(cur.l.courseInterest) || 'Course not noted')}{ic(Number(cur.l.budgetQuoted) ? ` · quote ${lakh(cur.l.budgetQuoted)}` : '')}{ic(cur.l.telecaller ? ` · from ${cur.l.telecaller}` : '')}</p>
                                 <div className="flex flex-wrap gap-2 mt-3">
                                     <Link to={`/staff/leads/${cur.id}`} className="jb-act jb-act-ink">Open and log</Link>
                                     <button type="button" className="jb-act jb-act-soft" onClick={() => moveNext(cur)}>Move to next day →</button>
@@ -198,7 +199,7 @@ const CalendarPage = ({ userProfile }) => {
                             {v.kinds.map(({ k, n }) => (
                                 <li key={k} className="flex items-center gap-2.5 text-[13.5px]">
                                     <span aria-hidden="true" className="w-3.5 h-3.5 rounded" style={{ background: KINDS[k].bg }} />
-                                    <span className="flex-1">{KINDS[k].e} {KINDS[k].l}</span><b className="tabular-nums">{n}</b>
+                                    <span className="flex-1">{ic(KINDS[k].e)} {ic(KINDS[k].l)}</span><b className="tabular-nums">{n}</b>
                                 </li>
                             ))}
                         </ul>

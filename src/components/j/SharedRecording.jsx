@@ -8,6 +8,7 @@ import { db } from '../../firebase';
 import { Layer } from './index';
 import { useToast } from './context';
 import { attachSharedRecording, onSharedRecording } from '../../services/phone';
+import { Ico, ic } from '../Ico';
 
 const msOf = (v) => (v?.toMillis ? v.toMillis() : v?.seconds ? v.seconds * 1000 : Number(v) || 0);
 const talk = (s) => { s = Math.round(Number(s) || 0); return s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`; };
@@ -46,17 +47,17 @@ const SharedRecording = ({ userProfile }) => {
             <div className="fixed inset-0 z-[70] bg-black/30" onClick={close} aria-hidden="true" />
             <div role="dialog" aria-modal="true" aria-label="Which call is this recording?" className="fixed z-[71] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-32px)] max-w-[460px] max-h-[80dvh] flex flex-col rounded-[24px] p-5 shell-fade"
                 style={{ background: 'var(--panel)', color: 'var(--ink)', boxShadow: 'var(--card-sh)' }}>
-                <h3 className="jb-h text-[20px]">🎙️ Which call is this?</h3>
-                <p className="text-[13px] mt-0.5 break-all" style={{ color: 'var(--muted)' }}>{shared.name}</p>
+                <h3 className="jb-h text-[20px]"><Ico e="🎙️" /> Which call is this?</h3>
+                <p className="text-[13px] mt-0.5 break-all" style={{ color: 'var(--muted)' }}>{ic(shared.name)}</p>
                 <div className="mt-3 flex-1 min-h-0 overflow-y-auto flex flex-col gap-2">
                     {calls === null && <div className="jb-sk h-[120px] rounded-2xl" />}
                     {calls?.length === 0 && <p className="text-[13.5px] py-4 text-center" style={{ color: 'var(--muted)' }}>No calls from you in the last 3 days. Call from the ERP app first, then share the recording.</p>}
                     {calls?.map(c => (
                         <button key={c.id} type="button" disabled={!!busy} onClick={() => pick(c)} className="text-left rounded-2xl px-3.5 py-2.5 jb-lift"
                             style={{ background: c.recordingPath ? 'var(--cream2)' : 'var(--t-sage)' }}>
-                            <b className="text-[14px] block truncate">{c.studentName || c.phone}</b>
+                            <b className="text-[14px] block truncate">{ic(c.studentName || c.phone)}</b>
                             <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>
-                                {when(c.ms)} · {c.talkSeconds > 0 ? talk(c.talkSeconds) : 'talk time not read'}{c.recordingPath ? ' · has a recording (replace)' : ''}
+                                {when(c.ms)} · {ic(c.talkSeconds > 0 ? talk(c.talkSeconds) : 'talk time not read')}{ic(c.recordingPath ? ' · has a recording (replace)' : '')}
                             </span>
                             {busy === c.id && <span className="text-[12.5px] font-bold block">Saving…</span>}
                         </button>

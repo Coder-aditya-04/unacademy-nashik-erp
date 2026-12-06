@@ -4,6 +4,7 @@
 import React, { useRef, useState } from 'react';
 import { recordingUrl, attachRecordingFile, inApp, uploadRecording } from '../../services/phone';
 import { useToast } from './context';
+import { Ico, ic } from '../Ico';
 
 export const RecordingPlayer = ({ path, compact = false }) => {
     const [url, setUrl] = useState(null);
@@ -18,7 +19,7 @@ export const RecordingPlayer = ({ path, compact = false }) => {
     return (
         <button type="button" onClick={load} disabled={state === 'loading'} className="jb-act !py-1.5 !px-3 text-[12.5px]"
             style={{ background: state === 'error' ? 'var(--t-coral)' : 'var(--t-sage)', color: 'var(--ink)' }}>
-            {state === 'loading' ? 'Loading…' : state === 'error' ? '⚠️ Can’t play (no access)' : '▶ Play recording'}
+            {ic(state === 'loading' ? 'Loading…' : state === 'error' ? '⚠️ Can’t play (no access)' : '▶ Play recording')}
         </button>
     );
 };
@@ -32,7 +33,7 @@ export const CallRecording = ({ call, user, compact = false }) => {
     const current = call?.recordingPath || path;
     if (current) return <RecordingPlayer path={current} compact={compact} />;
     const mine = user?.uid && call?.byUid === user.uid;
-    if (!mine) return <span className="text-[11.5px] font-bold px-2 py-1 rounded-full" style={{ background: 'var(--cream2)', color: 'var(--muted)' }}>🎙️ No recording yet{call?.by ? ` · ${call.by} can add it` : ''}</span>;
+    if (!mine) return <span className="text-[11.5px] font-bold px-2 py-1 rounded-full" style={{ background: 'var(--cream2)', color: 'var(--muted)' }}><Ico e="🎙️" /> No recording yet{ic(call?.by ? ` · ${call.by} can add it` : '')}</span>;
     const pick = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -44,7 +45,7 @@ export const CallRecording = ({ call, user, compact = false }) => {
     };
     return (
         <div className="flex flex-col gap-1">
-            <span className="text-[11.5px] font-bold" style={{ color: 'var(--late)' }}>🎙️ No recording yet</span>
+            <span className="text-[11.5px] font-bold" style={{ color: 'var(--late)' }}><Ico e="🎙️" /> No recording yet</span>
             {inApp() && <span className="text-[11.5px]" style={{ color: 'var(--muted)' }}>Phone app › Recents › this call › Share the recording › KAP ERP</span>}
             {inApp() && <button type="button" disabled={busy} className="jb-act jb-act-soft !py-1.5 !px-3 text-[12.5px] self-start" onClick={async () => {
                 setBusy(true);
@@ -55,9 +56,9 @@ export const CallRecording = ({ call, user, compact = false }) => {
                     else toast?.('🎙️', 'Not found. Choose the folder where this phone saves call recordings (My profile › Call recordings), then try again.');
                 } catch (err) { console.error(err); toast?.('⚠️', err.message || 'Could not look for the recording'); }
                 setBusy(false);
-            }}>🔄 Find it on this phone</button>}
+            }}><Ico e="🔄" /> Find it on this phone</button>}
             <label className="jb-act jb-act-line !py-1.5 !px-3 text-[12.5px] cursor-pointer self-start">
-                {busy ? 'Uploading…' : '📎 Attach recording file'}
+                {ic(busy ? 'Uploading…' : '📎 Attach recording file')}
                 <input ref={fileRef} type="file" accept="audio/*,.m4a,.mp3,.amr,.aac,.wav,.ogg,.opus,.3gp,.awb" className="sr-only" onChange={pick} disabled={busy} />
             </label>
         </div>

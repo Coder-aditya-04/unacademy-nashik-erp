@@ -14,6 +14,7 @@ import { inApp } from '../../services/phone';
 import { CALL_LOGGED, CALL_PERMISSION, REC_MISSING } from '../../services/callTracker';
 import { CHAT_SEEN, chatRooms, chatSeenAt, dmOther, subscribeLatest, subscribeMyChats } from '../../services/chatService';
 import { buildAlerts, dur, isCaller, isCounsellor } from '../../utils/targets';
+import { Ico, ic } from '../../components/Ico';
 
 const SEEN = {};
 
@@ -119,40 +120,40 @@ const AlertsBell = ({ userProfile, hero = false }) => {
 
     const btn = hero
         ? <button type="button" className="app-hero-btn relative" aria-label={`Alerts, ${unread.length} new`} aria-expanded={open} onClick={() => setOpen(o => !o)}>
-            <span aria-hidden="true" className="text-[18px]">🔔</span>{unread.length > 0 && <span className="app-hero-dot" aria-hidden="true" />}
+            <span aria-hidden="true" className="text-[18px]"><Ico e="🔔" /></span>{unread.length > 0 && <span className="app-hero-dot" aria-hidden="true" />}
         </button>
         : <button type="button" aria-label={`Alerts, ${unread.length} new`} aria-expanded={open} onClick={() => setOpen(o => !o)}
             className="relative w-[42px] h-[42px] rounded-full flex items-center justify-center shrink-0" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>
-            <span aria-hidden="true" className="text-[17px]">🔔</span>
-            {unread.length > 0 && <span aria-hidden="true" className="jb-pop absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full text-[11px] font-extrabold flex items-center justify-center" style={{ background: 'var(--late)', color: '#fff' }}>{unread.length}</span>}
+            <span aria-hidden="true" className="text-[17px]"><Ico e="🔔" /></span>
+            {unread.length > 0 && <span aria-hidden="true" className="jb-pop absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full text-[11px] font-extrabold flex items-center justify-center" style={{ background: 'var(--late)', color: '#fff' }}>{ic(unread.length)}</span>}
         </button>;
 
     return (
         <>
-            {btn}
+            {ic(btn)}
             {open && (
                 <Layer>
                     <div className="fixed inset-0 z-[90] shell-fade" style={{ background: 'rgba(17,25,21,.25)' }} onClick={() => setOpen(false)}>
                         <div role="dialog" aria-label="Alerts" className="jb-rise absolute left-3 right-3 top-3 sm:left-auto sm:right-6 sm:top-[72px] sm:w-[400px] max-h-[80vh] overflow-y-auto rounded-[24px] p-4"
                             style={{ background: 'var(--panel)', color: 'var(--ink)', boxShadow: '0 30px 70px rgba(29,42,34,.25)' }} onClick={e => e.stopPropagation()}>
                             <div className="flex items-center justify-between gap-2 mb-3">
-                                <h2 className="jb-h text-[18px]">🔔 Alerts</h2>
+                                <h2 className="jb-h text-[18px]"><Ico e="🔔" /> Alerts</h2>
                                 <span className="flex gap-1.5">
                                     {unread.length > 0 && <button type="button" className="jb-act jb-act-line !py-1.5 text-[12.5px]" onClick={markAll}>Mark all read</button>}
-                                    <button type="button" className="jb-act jb-act-line !py-1.5" aria-label="Close" onClick={() => setOpen(false)}>✕</button>
+                                    <button type="button" className="jb-act jb-act-line !py-1.5" aria-label="Close" onClick={() => setOpen(false)}><Ico e="✕" /></button>
                                 </span>
                             </div>
                             {alerts.length === 0 ? (
-                                <p className="text-center text-[14px] font-semibold py-6" style={{ color: 'var(--muted)' }}>🎉 Nothing new right now.</p>
+                                <p className="text-center text-[14px] font-semibold py-6" style={{ color: 'var(--muted)' }}><Ico e="🎉" /> Nothing new right now.</p>
                             ) : (
                                 <ul className="space-y-2">
                                     {alerts.map(a => (
                                         <li key={a.id}>
                                             <button type="button" onClick={() => go(a)} className="w-full text-left flex items-start gap-3 rounded-2xl px-3 py-2.5 jb-lift" style={{ background: a.tone }}>
-                                                <span aria-hidden="true" className="w-9 h-9 rounded-full flex items-center justify-center text-[17px] shrink-0" style={{ background: 'rgba(255,255,255,.75)' }}>{a.emoji}</span>
+                                                <span aria-hidden="true" className="w-9 h-9 rounded-full flex items-center justify-center text-[17px] shrink-0" style={{ background: 'rgba(255,255,255,.75)' }}>{ic(a.emoji)}</span>
                                                 <span className="flex-1 min-w-0">
-                                                    <b className="block text-[14px]">{a.title}{!seen.has(a.id) && <span className="ml-1.5 inline-block w-2 h-2 rounded-full align-middle" style={{ background: 'var(--late)' }} aria-label="new" />}</b>
-                                                    <span className="block text-[12.5px]" style={{ color: 'var(--sub, var(--muted))' }}>{a.body}</span>
+                                                    <b className="block text-[14px]">{ic(a.title)}{!seen.has(a.id) && <span className="ml-1.5 inline-block w-2 h-2 rounded-full align-middle" style={{ background: 'var(--late)' }} aria-label="new" />}</b>
+                                                    <span className="block text-[12.5px]" style={{ color: 'var(--sub, var(--muted))' }}>{ic(a.body)}</span>
                                                 </span>
                                                 <span aria-hidden="true">›</span>
                                             </button>
@@ -160,7 +161,7 @@ const AlertsBell = ({ userProfile, hero = false }) => {
                                     ))}
                                 </ul>
                             )}
-                            <button type="button" className="jb-act jb-act-line w-full justify-center mt-3" onClick={() => { setOpen(false); navigate('/staff/my-day'); }}>🗓️ Open My day</button>
+                            <button type="button" className="jb-act jb-act-line w-full justify-center mt-3" onClick={() => { setOpen(false); navigate('/staff/my-day'); }}><Ico e="🗓️" /> Open My day</button>
                         </div>
                     </div>
                 </Layer>

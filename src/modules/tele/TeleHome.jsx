@@ -17,6 +17,7 @@ import { FIELDS, guessMapping, parseCsv, buildLeads, splitLeads } from './sheet'
 import { STAGE, STAGES, RESULT, resultOf } from './constants';
 import { TeleLeads, Campaigns } from './TeleCrm';
 import { subscribeCampaigns } from '../../services/teleService';
+import { Ico, ic } from '../../components/Ico';
 
 const SAMPLE = 'data:text/csv;charset=utf-8,' + encodeURIComponent('Student name,Phone,Parent phone,Class,Course,School,Board,UNSAT score,Rank,Area,Lead source,Collected by\nRiya Patil,9876543210,9876500000,11,NEET 2 year,KN Kela School,State,142,15,College Road,School camp,Vivek Patil\n');
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
@@ -70,13 +71,13 @@ const Upload = ({ centre, user, onDone }) => {
             {!sheet && (
                 <label className="block rounded-3xl text-center cursor-pointer jb-lift" style={{ border: '2px dashed var(--line)', padding: '36px 16px', background: 'var(--panel)' }}>
                     <input type="file" accept=".csv,.xlsx" className="hidden" onChange={e => e.target.files?.[0] && read(e.target.files[0])} />
-                    <p className="text-[34px]" aria-hidden="true">📥</p>
+                    <p className="text-[34px]" aria-hidden="true"><Ico e="📥" /></p>
                     <p className="jb-h text-[18px] mt-1">Choose a .csv or .xlsx file</p>
                     <p className="text-[13px]" style={{ color: 'var(--muted)' }}>Up to 100,000 rows. First row must be the column names.</p>
                     <a href={SAMPLE} download="kap-leads-sample.csv" onClick={e => e.stopPropagation()} className="inline-block mt-3 text-[13px] font-bold underline">Download sample file</a>
                 </label>
             )}
-            {err && <p className="rounded-2xl p-3 text-[13.5px] font-semibold" style={{ background: 'var(--latebg)' }}>⚠️ {err}</p>}
+            {err && <p className="rounded-2xl p-3 text-[13.5px] font-semibold" style={{ background: 'var(--latebg)' }}><Ico e="⚠️" /> {ic(err)}</p>}
 
             {sheet && (
                 <Card title={`📄 ${file?.name}`} sub={`${sheet.rows.length.toLocaleString('en-IN')} rows · match each ERP field to a column`}
@@ -84,11 +85,11 @@ const Upload = ({ centre, user, onDone }) => {
                     <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
                         {FIELDS.map(f => (
                             <label key={f.key} className="flex items-center justify-between gap-2 rounded-2xl px-3 py-2" style={{ background: 'var(--cream)' }}>
-                                <span className="text-[13px] font-bold">{f.label}{f.need ? ' *' : ''}</span>
+                                <span className="text-[13px] font-bold">{ic(f.label)}{ic(f.need ? ' *' : '')}</span>
                                 <select value={map[f.key] ?? ''} onChange={e => setMap(m => ({ ...m, [f.key]: e.target.value === '' ? undefined : Number(e.target.value) }))}
                                     className="text-[12.5px] rounded-lg px-2 py-1 max-w-[130px]" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
                                     <option value="">Not in file</option>
-                                    {sheet.headers.map((h, i) => <option key={i} value={i}>{h || `Column ${i + 1}`}</option>)}
+                                    {sheet.headers.map((h, i) => <option key={i} value={i}>{ic(h || `Column ${i + 1}`)}</option>)}
                                 </select>
                             </label>
                         ))}
@@ -106,11 +107,11 @@ const Upload = ({ centre, user, onDone }) => {
                             </div>
                             <div className="overflow-x-auto mt-3">
                                 <table className="w-full text-[12.5px]">
-                                    <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['Name', 'Phone', 'Parent', 'Class', 'School', 'Score', 'Stage'].map(h => <th key={h} className="font-semibold py-1 pr-3">{h}</th>)}</tr></thead>
+                                    <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['Name', 'Phone', 'Parent', 'Class', 'School', 'Score', 'Stage'].map(h => <th key={h} className="font-semibold py-1 pr-3">{ic(h)}</th>)}</tr></thead>
                                     <tbody>{result.good.slice(0, 5).map(l => (
                                         <tr key={l.phone} style={{ borderTop: '1px solid var(--line)' }}>
-                                            <td className="py-1.5 pr-3 font-bold">{l.studentName}</td><td className="pr-3 tabular-nums">{l.phone}</td><td className="pr-3 tabular-nums">{l.parentPhone || '—'}</td>
-                                            <td className="pr-3">{l.currentClass || '—'}</td><td className="pr-3">{l.school || '—'}</td><td className="pr-3">{l.score || '—'}</td><td>{STAGE[l.stage].label}</td>
+                                            <td className="py-1.5 pr-3 font-bold">{ic(l.studentName)}</td><td className="pr-3 tabular-nums">{ic(l.phone)}</td><td className="pr-3 tabular-nums">{ic(l.parentPhone || '—')}</td>
+                                            <td className="pr-3">{ic(l.currentClass || '—')}</td><td className="pr-3">{ic(l.school || '—')}</td><td className="pr-3">{ic(l.score || '—')}</td><td>{ic(STAGE[l.stage].label)}</td>
                                         </tr>))}</tbody>
                                 </table>
                             </div>
@@ -122,7 +123,7 @@ const Upload = ({ centre, user, onDone }) => {
                         <input value={name} onChange={e => setName(e.target.value)} placeholder="Name this upload, e.g. School camp Nov 26" maxLength={80}
                             className="flex-1 min-w-[220px] rounded-xl px-3 py-2 text-[13.5px]" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }} />
                         <button type="button" disabled={!ready || busy} onClick={save} className="jb-act jb-act-ink" style={{ opacity: ready && !busy ? 1 : 0.5 }}>
-                            {busy ? `Saving ${saved.toLocaleString('en-IN')} of ${result.good.length.toLocaleString('en-IN')}…` : `Save ${result?.good.length.toLocaleString('en-IN') || 0} leads to ${CENTRE_NAME[centre] || centre}`}
+                            {ic(busy ? `Saving ${saved.toLocaleString('en-IN')} of ${result.good.length.toLocaleString('en-IN')}…` : `Save ${result?.good.length.toLocaleString('en-IN') || 0} leads to ${CENTRE_NAME[centre] || centre}`)}
                         </button>
                     </div>
                     {busy && <div className="h-2 rounded-full overflow-hidden mt-3" style={{ background: 'var(--track)' }}><div className="h-full rounded-full" style={{ width: `${(saved / Math.max(1, result.good.length)) * 100}%`, background: 'var(--ok)', transition: 'width .3s' }} /></div>}
@@ -185,16 +186,16 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                         <span className="text-[13px] font-bold">From</span>
                         <select value={uploadId || ''} onChange={e => setUploadId(e.target.value || null)} className="jb-act jb-act-line">
                             <option value="">All unallocated leads</option>
-                            {uploads.map(u => <option key={u.id} value={u.id}>{u.name} ({u.saved || u.total})</option>)}
+                            {uploads.map(u => <option key={u.id} value={u.id}>{ic(u.name)} ({ic(u.saved || u.total)})</option>)}
                         </select>
-                        <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{pool === null ? 'Counting…' : `${(pool || []).length.toLocaleString('en-IN')} waiting`}</span>
+                        <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{ic(pool === null ? 'Counting…' : `${(pool || []).length.toLocaleString('en-IN')} waiting`)}</span>
                     </div>
                     <div>
                         <p className="text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>STAGES TO INCLUDE</p>
                         <div className="flex flex-wrap gap-1.5">
                             {STAGES.filter(s => s.open).map(s => {
                                 const on = stages.includes(s.id); const c = (pool || []).filter(l => (l.stage || 'NEW') === s.id).length;
-                                return <button key={s.id} type="button" onClick={() => setStages(x => (on ? x.filter(y => y !== s.id) : [...x, s.id]))} className={`jb-act ${on ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{s.label} · {c}</button>;
+                                return <button key={s.id} type="button" onClick={() => setStages(x => (on ? x.filter(y => y !== s.id) : [...x, s.id]))} className={`jb-act ${on ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(s.label)} · {ic(c)}</button>;
                             })}
                         </div>
                     </div>
@@ -204,7 +205,7 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                             <div className="flex flex-wrap gap-1.5">
                                 {people.map(p => {
                                     const on = pick.includes(p.uid);
-                                    return <button key={p.uid} type="button" onClick={() => setPick(x => (on ? x.filter(y => y !== p.uid) : [...x, p.uid]))} className={`jb-act ${on ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{on ? '✓ ' : ''}{p.name}</button>;
+                                    return <button key={p.uid} type="button" onClick={() => setPick(x => (on ? x.filter(y => y !== p.uid) : [...x, p.uid]))} className={`jb-act ${on ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(on ? '✓ ' : '')}{ic(p.name)}</button>;
                                 })}
                             </div>
                         )}
@@ -220,7 +221,7 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                     {mode === 'COUNT' && pick.length > 0 && (
                         <div className="flex flex-wrap gap-2">
                             {pick.map(uid => (
-                                <label key={uid} className="text-[13px] flex items-center gap-2 rounded-xl px-3 py-1.5" style={{ background: 'var(--cream)' }}>{names[uid]}
+                                <label key={uid} className="text-[13px] flex items-center gap-2 rounded-xl px-3 py-1.5" style={{ background: 'var(--cream)' }}>{ic(names[uid])}
                                     <input type="number" min={0} value={counts[uid] || ''} onChange={e => setCounts(c => ({ ...c, [uid]: e.target.value }))} className="w-20 rounded-lg px-2 py-1" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }} />
                                 </label>
                             ))}
@@ -228,11 +229,11 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                     )}
                     {pick.length > 0 && planned > 0 && (
                         <div className="rounded-2xl p-3 text-[13px]" style={{ background: 'var(--okbg)' }}>
-                            {pick.map(uid => <span key={uid} className="mr-4"><b>{names[uid]}</b> gets {plan[uid].length}</span>)}
+                            {pick.map(uid => <span key={uid} className="mr-4"><b>{ic(names[uid])}</b> gets {ic(plan[uid].length)}</span>)}
                         </div>
                     )}
                     <button type="button" className="jb-act jb-act-ink" disabled={!planned || busy} onClick={go} style={{ opacity: planned && !busy ? 1 : 0.5 }}>
-                        {busy ? 'Allocating…' : `Allocate ${planned.toLocaleString('en-IN')} leads`}
+                        {ic(busy ? 'Allocating…' : `Allocate ${planned.toLocaleString('en-IN')} leads`)}
                     </button>
                 </div>
             </Card>
@@ -242,8 +243,8 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                         {people.map(p => (
                             <div key={p.uid} className="flex items-center gap-3 rounded-2xl px-3 py-2" style={{ background: 'var(--cream)' }}>
                                 <Avatar name={p.name} size={32} />
-                                <span className="flex-1 min-w-0"><b className="block text-[13.5px] truncate">{p.name}</b><span className="text-[12px]" style={{ color: 'var(--muted)' }}>{CENTRE_NAME[p.centerId] || p.centerId}</span></span>
-                                <b className="tabular-nums">{load[p.uid] ?? '…'}</b>
+                                <span className="flex-1 min-w-0"><b className="block text-[13.5px] truncate">{ic(p.name)}</b><span className="text-[12px]" style={{ color: 'var(--muted)' }}>{ic(CENTRE_NAME[p.centerId] || p.centerId)}</span></span>
+                                <b className="tabular-nums">{ic(load[p.uid] ?? '…')}</b>
                                 <button type="button" className="jb-act jb-act-line" style={{ padding: '5px 9px', fontSize: 12 }} onClick={() => takeBack(p)}>Take back uncalled</button>
                             </div>
                         ))}
@@ -300,12 +301,12 @@ const CallsToday = ({ centre, people }) => {
                     {v.rows.length === 0 ? <Empty emoji="🎧">No calls yet.</Empty> : (
                         <div className="overflow-x-auto -mx-1 px-1">
                         <table className="w-full text-[13px]" style={{ minWidth: 680 }}>
-                            <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['#', team === 'TELE' ? 'Telecaller' : 'Caller', 'Calls', 'Connected', 'Talk', 'Working', 'Breaks', 'Interested', 'First – last call'].map(h => <th key={h} className="font-semibold py-1.5">{h}</th>)}</tr></thead>
+                            <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['#', team === 'TELE' ? 'Telecaller' : 'Caller', 'Calls', 'Connected', 'Talk', 'Working', 'Breaks', 'Interested', 'First – last call'].map(h => <th key={h} className="font-semibold py-1.5">{ic(h)}</th>)}</tr></thead>
                             <tbody>{v.rows.map(([uid, r], i) => (
                                 <tr key={uid} style={{ borderTop: '1px solid var(--line)' }}>
-                                    <td className="py-2">{i === 0 && r.n ? '🏆' : i + 1}</td><td className="font-bold">{r.name}</td>
-                                    <td className="tabular-nums font-bold">{r.n}</td><td className="tabular-nums">{r.conn}</td><td className="tabular-nums">{mins(r.talk)}</td>{(() => { const w = workTime(v.list.filter(c => c.byUid === uid)); return <><td className="tabular-nums">{mins(w.active)}</td><td className="tabular-nums" style={{ color: w.breaks > 3600 ? 'var(--late)' : 'inherit' }}>{mins(w.breaks)}</td></>; })()}<td className="tabular-nums">{r.warm}</td>
-                                    <td style={{ color: 'var(--muted)' }}>{r.first ? `${timeLabel(r.first)} – ${timeLabel(r.last)}` : 'Not started'}</td>
+                                    <td className="py-2">{ic(i === 0 && r.n ? '🏆' : i + 1)}</td><td className="font-bold">{ic(r.name)}</td>
+                                    <td className="tabular-nums font-bold">{ic(r.n)}</td><td className="tabular-nums">{ic(r.conn)}</td><td className="tabular-nums">{mins(r.talk)}</td>{(() => { const w = workTime(v.list.filter(c => c.byUid === uid)); return <><td className="tabular-nums">{mins(w.active)}</td><td className="tabular-nums" style={{ color: w.breaks > 3600 ? 'var(--late)' : 'inherit' }}>{mins(w.breaks)}</td></>; })()}<td className="tabular-nums">{ic(r.warm)}</td>
+                                    <td style={{ color: 'var(--muted)' }}>{ic(r.first ? `${timeLabel(r.first)} – ${timeLabel(r.last)}` : 'Not started')}</td>
                                 </tr>))}</tbody>
                         </table>
                         </div>
@@ -315,9 +316,9 @@ const CallsToday = ({ centre, people }) => {
                     <div className="flex items-end gap-1.5 h-[140px]">
                         {v.hours.map(h => (
                             <div key={h.h} className="flex-1 flex flex-col items-center gap-1">
-                                <span className="text-[10.5px] tabular-nums" style={{ color: 'var(--muted)' }}>{h.n || ''}</span>
+                                <span className="text-[10.5px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic(h.n || '')}</span>
                                 <div className="w-full rounded-md jb-grow" style={{ height: `${(h.n / peak) * 100}px`, minHeight: 3, background: h.n ? 'var(--ok)' : 'var(--track)' }} />
-                                <span className="text-[10px]" style={{ color: 'var(--muted)' }}>{h.h > 12 ? h.h - 12 : h.h}</span>
+                                <span className="text-[10px]" style={{ color: 'var(--muted)' }}>{ic(h.h > 12 ? h.h - 12 : h.h)}</span>
                             </div>
                         ))}
                     </div>
@@ -327,23 +328,23 @@ const CallsToday = ({ centre, people }) => {
                 right={<div className="flex flex-wrap items-center gap-2">
                     <Seg size="sm" label="Days" value={range} onChange={setRange} options={DAYS} />
                     <select value={who} onChange={e => setWho(e.target.value)} className="jb-act jb-act-line" aria-label="Caller">
-                        <option value="">{TEAM_SUB[team]}</option>
-                        {v.rows.map(([uid, r]) => <option key={uid} value={uid}>{r.name}</option>)}
+                        <option value="">{ic(TEAM_SUB[team])}</option>
+                        {v.rows.map(([uid, r]) => <option key={uid} value={uid}>{ic(r.name)}</option>)}
                     </select>
-                    <button type="button" aria-pressed={recOnly} onClick={() => setRecOnly(x => !x)} className={`jb-act ${recOnly ? 'jb-act-ink' : 'jb-act-line'}`}>🎙️ Recorded only</button>
-                    <button type="button" aria-pressed={missedOnly} onClick={() => setMissedOnly(x => !x)} className={`jb-act ${missedOnly ? 'jb-act-ink' : 'jb-act-line'}`}>📵 Missed calls</button>
+                    <button type="button" aria-pressed={recOnly} onClick={() => setRecOnly(x => !x)} className={`jb-act ${recOnly ? 'jb-act-ink' : 'jb-act-line'}`}><Ico e="🎙️" /> Recorded only</button>
+                    <button type="button" aria-pressed={missedOnly} onClick={() => setMissedOnly(x => !x)} className={`jb-act ${missedOnly ? 'jb-act-ink' : 'jb-act-line'}`}><Ico e="📵" /> Missed calls</button>
                 </div>}>
-                {v.shown.length === 0 ? <Empty emoji="☕">{missedOnly ? 'No missed calls from parents in this time.' : recOnly ? 'No recorded calls here yet.' : 'No calls for this choice.'}</Empty> : (
+                {v.shown.length === 0 ? <Empty emoji="☕">{ic(missedOnly ? 'No missed calls from parents in this time.' : recOnly ? 'No recorded calls here yet.' : 'No calls for this choice.')}</Empty> : (
                     <div className="space-y-1.5">
                         {v.shown.slice(0, 80).map(c => (
                             <div key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2" style={{ background: 'var(--cream)' }}>
-                                <span className="text-[12px] tabular-nums min-w-16" style={{ color: 'var(--muted)' }}>{range === 'TODAY' ? '' : `${dateLabel(toMs(c.startedAt))} `}{timeLabel(toMs(c.startedAt))}</span>
-                                <b className="text-[13px]">{c.studentName}</b>
-                                <span className="text-[12px]">{resultOf(c).e} {resultOf(c).label}</span>
-                                <span className="jb-tag jb-tag-soft">{STAGE[c.stage]?.label}</span>
-                                {c.note && <span className="text-[12px] truncate max-w-[340px]" style={{ color: 'var(--sub)' }}>“{c.note}”</span>}
-                                <span className="ml-auto text-[12px]" style={{ color: 'var(--muted)' }}>{c.by} · {c.talkSeconds ? mins(c.talkSeconds) : '0m'}</span>
-                                {c.recordingPath ? <RecordingPlayer path={c.recordingPath} compact /> : c.result === 'CONNECTED' ? <span className="text-[11.5px] px-2 py-0.5 rounded-full" style={{ background: 'var(--cream2)', color: 'var(--muted)' }}>🎙️ no recording</span> : null}
+                                <span className="text-[12px] tabular-nums min-w-16" style={{ color: 'var(--muted)' }}>{ic(range === 'TODAY' ? '' : `${dateLabel(toMs(c.startedAt))} `)}{timeLabel(toMs(c.startedAt))}</span>
+                                <b className="text-[13px]">{ic(c.studentName)}</b>
+                                <span className="text-[12px]">{ic(resultOf(c).e)} {ic(resultOf(c).label)}</span>
+                                <span className="jb-tag jb-tag-soft">{ic(STAGE[c.stage]?.label)}</span>
+                                {c.note && <span className="text-[12px] truncate max-w-[340px]" style={{ color: 'var(--sub)' }}>“{ic(c.note)}”</span>}
+                                <span className="ml-auto text-[12px]" style={{ color: 'var(--muted)' }}>{ic(c.by)} · {ic(c.talkSeconds ? mins(c.talkSeconds) : '0m')}</span>
+                                {c.recordingPath ? <RecordingPlayer path={c.recordingPath} compact /> : c.result === 'CONNECTED' ? <span className="text-[11.5px] px-2 py-0.5 rounded-full" style={{ background: 'var(--cream2)', color: 'var(--muted)' }}><Ico e="🎙️" /> no recording</span> : null}
                             </div>
                         ))}
                     </div>
@@ -389,14 +390,14 @@ const TeleHome = ({ userProfile }) => {
                     <Card title="Upload history" sub={`${uploads.length} files for ${CENTRE_NAME[centre]}`}>
                         {uploads.length === 0 ? <Empty emoji="🗂️">No uploads yet.</Empty> : (
                             <table className="w-full text-[13px] block sm:table overflow-x-auto">
-                                <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['Upload', 'Leads', 'Skipped', 'By', 'When', ''].map(h => <th key={h} className="font-semibold py-1.5">{h}</th>)}</tr></thead>
+                                <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['Upload', 'Leads', 'Skipped', 'By', 'When', ''].map(h => <th key={h} className="font-semibold py-1.5">{ic(h)}</th>)}</tr></thead>
                                 <tbody>{uploads.map(u => (
                                     <tr key={u.id} style={{ borderTop: '1px solid var(--line)' }}>
-                                        <td className="py-2"><b>{u.name}</b><span className="block text-[11.5px]" style={{ color: 'var(--muted)' }}>{u.fileName}</span></td>
-                                        <td className="tabular-nums font-bold">{u.saved ?? 0}{u.status === 'SAVING' ? ' …' : ''}</td>
+                                        <td className="py-2"><b>{ic(u.name)}</b><span className="block text-[11.5px]" style={{ color: 'var(--muted)' }}>{ic(u.fileName)}</span></td>
+                                        <td className="tabular-nums font-bold">{ic(u.saved ?? 0)}{ic(u.status === 'SAVING' ? ' …' : '')}</td>
                                         <td className="tabular-nums" style={{ color: 'var(--muted)' }}>{(u.duplicates || 0) + (u.invalid || 0)}</td>
-                                        <td>{u.by}</td>
-                                        <td style={{ color: 'var(--muted)' }}>{toMs(u.createdAt) ? `${dateLabel(toMs(u.createdAt))} · ${ago(toMs(u.createdAt))}` : 'now'}</td>
+                                        <td>{ic(u.by)}</td>
+                                        <td style={{ color: 'var(--muted)' }}>{ic(toMs(u.createdAt) ? `${dateLabel(toMs(u.createdAt))} · ${ago(toMs(u.createdAt))}` : 'now')}</td>
                                         <td><button type="button" className="jb-act jb-act-line" style={{ padding: '5px 9px', fontSize: 12 }} onClick={() => { setUploadId(u.id); setTab('ALLOCATE'); }}>Allocate ›</button></td>
                                     </tr>))}</tbody>
                             </table>

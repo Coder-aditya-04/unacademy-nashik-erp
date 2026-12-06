@@ -6,6 +6,7 @@ import { Layer, Avatar } from './index';
 import { takePayment } from '../../services/paymentIntake';
 import { PAY_MODES } from '../../services/recordPayment';
 import { PROOF_ACCEPT } from '../../services/proofService';
+import { Ico, ic } from '../Ico';
 
 const inr = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 const bare = { border: 0, boxShadow: 'none', background: 'transparent', outline: 'none' };
@@ -57,14 +58,14 @@ const TakePayment = ({ admission, userProfile, onClose, onDone }) => {
                         <Avatar name={admission.studentName} size={44} />
                         <div className="flex-1 min-w-0">
                             <p id="tp-title" className="text-[18px] font-extrabold truncate">Take payment</p>
-                            <p className="text-[12.5px] truncate" style={{ color: 'var(--muted)' }}>{admission.studentName}{admission.rollNumber ? ` · roll ${admission.rollNumber}` : ''}</p>
+                            <p className="text-[12.5px] truncate" style={{ color: 'var(--muted)' }}>{ic(admission.studentName)}{ic(admission.rollNumber ? ` · roll ${admission.rollNumber}` : '')}</p>
                         </div>
-                        <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="w-[38px] h-[38px] rounded-full" style={{ background: 'var(--cream2)' }}>✕</button>
+                        <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="w-[38px] h-[38px] rounded-full" style={{ background: 'var(--cream2)' }}><Ico e="✕" /></button>
                     </div>
 
                     {done ? (
                         <div className="py-10 flex flex-col items-center text-center" role="status">
-                            <span className="jb-pop w-[72px] h-[72px] rounded-full flex items-center justify-center text-[34px] font-extrabold" style={{ background: 'var(--ok)', color: 'var(--on-ink)' }}>✓</span>
+                            <span className="jb-pop w-[72px] h-[72px] rounded-full flex items-center justify-center text-[34px] font-extrabold" style={{ background: 'var(--ok)', color: 'var(--on-ink)' }}><Ico e="✓" /></span>
                             <p className="text-[20px] font-extrabold mt-4">{inr(amt)} sent to Accounts</p>
                             <p className="text-[13px] mt-1" style={{ color: 'var(--muted)' }}>The receipt is made once Accounts verifies it.</p>
                         </div>
@@ -98,7 +99,7 @@ const TakePayment = ({ admission, userProfile, onClose, onDone }) => {
                                     {PAY_MODES.map(m => (
                                         <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
                                             className="rounded-full px-3.5 py-[8px] text-[12.5px] font-semibold transition-colors"
-                                            style={mode === m ? { background: 'var(--ink)', color: 'var(--on-ink)' } : { background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>{m}</button>
+                                            style={mode === m ? { background: 'var(--ink)', color: 'var(--on-ink)' } : { background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>{ic(m)}</button>
                                     ))}
                                 </div>
                             </div>
@@ -106,8 +107,8 @@ const TakePayment = ({ admission, userProfile, onClose, onDone }) => {
                             <div>
                                 <span className="block text-[12.5px] font-bold mb-1.5">Proof {needsProof ? <span style={{ color: 'var(--late)' }}>*</span> : <span className="font-medium" style={{ color: 'var(--muted)' }}>· optional for cash</span>}</span>
                                 <label className="flex items-center gap-3 rounded-[14px] px-3 py-2.5 cursor-pointer" style={{ background: 'var(--cream)', boxShadow: `inset 0 0 0 1.5px ${needsProof && !file ? 'var(--coral)' : 'var(--line)'}` }}>
-                                    <span aria-hidden="true" className="text-[20px]">📎</span>
-                                    <span className="flex-1 min-w-0 text-[13px] truncate">{file ? file.name : mode === 'Cheque' ? 'Photo of the cheque' : needsProof ? 'Screenshot or photo of the payment' : 'Add a photo (optional)'}</span>
+                                    <span aria-hidden="true" className="text-[20px]"><Ico e="📎" /></span>
+                                    <span className="flex-1 min-w-0 text-[13px] truncate">{ic(file ? file.name : mode === 'Cheque' ? 'Photo of the cheque' : needsProof ? 'Screenshot or photo of the payment' : 'Add a photo (optional)')}</span>
                                     {file && <button type="button" onClick={(e) => { e.preventDefault(); setFile(null); if (fileRef.current) fileRef.current.value = ''; }} className="text-[12px] font-bold" style={{ color: 'var(--coral)' }}>Remove</button>}
                                     <input ref={fileRef} type="file" accept={PROOF_ACCEPT} capture="environment" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} />
                                 </label>
@@ -118,9 +119,9 @@ const TakePayment = ({ admission, userProfile, onClose, onDone }) => {
                                 <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={mode === 'Cheque' ? 'Cheque no. and bank' : 'e.g. 2nd instalment, paid by father'} className="jb-input" />
                             </label>
 
-                            {err && <p role="alert" className="text-[13px] font-semibold px-3 py-2 rounded-xl" style={{ background: 'var(--t-coral)' }}>{err}</p>}
+                            {err && <p role="alert" className="text-[13px] font-semibold px-3 py-2 rounded-xl" style={{ background: 'var(--t-coral)' }}>{ic(err)}</p>}
                             <button type="button" disabled={busy || !(amt > 0) || (needsProof && !file)} onClick={send} className="jb-act jb-act-ink justify-center !py-3.5 text-[15px]">
-                                {busy ? 'Sending…' : `Send ${amt > 0 ? inr(amt) + ' ' : ''}to Accounts →`}
+                                {ic(busy ? 'Sending…' : `Send ${amt > 0 ? inr(amt) + ' ' : ''}to Accounts →`)}
                             </button>
                             <p className="text-[12px] text-center" style={{ color: 'var(--muted)' }}>Hand the money to Accounts. They verify it and the receipt is made.</p>
                         </div>

@@ -37,7 +37,7 @@ export const RESULTS = [
 export const RESULT = Object.fromEntries(RESULTS.map(r => [r.id, r]));
 // Calls the parent made to us (saved from the phone's call log) read differently.
 export const resultOf = (c) => (c?.direction === 'IN'
-    ? (c.result === 'MISSED' ? { e: '📵', label: 'Missed call from them' } : { e: '📲', label: 'They called' })
+    ? (c.result === 'MISSED' ? { e: '📵', label: 'Missed call from them' } : { e: '📞', label: 'They called' })
     : RESULT[c?.result] || { e: '', label: '' });
 
 // TeleCRM stage names as they appear in an export, for importing old leads.

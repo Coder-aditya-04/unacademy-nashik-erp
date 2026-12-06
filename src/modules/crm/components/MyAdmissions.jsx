@@ -4,6 +4,7 @@ import { fetchMyAdmissions } from '../../../services/leadService';
 import { Card, Tile, Count, Empty, Avatar, Contact, Seg } from '../../../components/j';
 import { Money } from '../../../components/Money';
 import { phoneOf, programLabel } from '../../j/data';
+import { Ico, ic } from '../../../components/Ico';
 import { useFeeStructure } from '../../../hooks/useFeeStructure'; // Import Hook
 import { calculateInstallments } from '../../../utils/calculations'; // Import Logic
 
@@ -193,7 +194,7 @@ const MyAdmissions = ({ userProfile }) => {
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-tight">My admissions</h1>
-                    <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{loading ? 'Loading…' : `${rows.length} admissions by you · ${periodName} · tap one for the fee plan`}</p>
+                    <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{ic(loading ? 'Loading…' : `${rows.length} admissions by you · ${periodName} · tap one for the fee plan`)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <Seg size="sm" label="Period" value={monthPicked ? 'MONTH' : periodFilter} onChange={(v) => setPeriodFilter(v === 'MONTH' ? MONTHS[new Date().getMonth()] : v)}
@@ -204,7 +205,7 @@ const MyAdmissions = ({ userProfile }) => {
                                 {MONTHS.map((m, i) => <option key={m} value={m}>{new Date(2026, i, 1).toLocaleDateString('en-IN', { month: 'long' })}</option>)}
                             </select>
                             <select aria-label="Year" value={filterYear} onChange={(e) => setFilterYear(parseInt(e.target.value, 10))} className={sel}>
-                                {[0, 1, 2, 3].map(k => new Date().getFullYear() + 1 - k).map(y => <option key={y} value={y}>{y}</option>)}
+                                {[0, 1, 2, 3].map(k => new Date().getFullYear() + 1 - k).map(y => <option key={y} value={y}>{ic(y)}</option>)}
                             </select>
                         </>
                     )}
@@ -220,7 +221,7 @@ const MyAdmissions = ({ userProfile }) => {
 
             <Card pad={16}>
                 <label className="flex items-center gap-2 rounded-full px-4 h-[44px]" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
-                    <span aria-hidden="true">🔎</span>
+                    <span aria-hidden="true"><Ico e="🔎" /></span>
                     <span className="sr-only">Search my admissions</span>
                     <input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Student name or phone"
                         className="flex-1 min-w-0 outline-none text-[14px]" style={{ border: 0, boxShadow: 'none', background: 'transparent' }} />
@@ -230,7 +231,7 @@ const MyAdmissions = ({ userProfile }) => {
             {loading ? (
                 <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">{[0, 1, 2].map(i => <div key={i} className="j-sk h-[220px]" />)}</div>
             ) : rows.length === 0 ? (
-                <Card><Empty emoji="🔍">{admissions.length ? 'No admissions match this search or period.' : 'Your admissions show here once you send one.'}</Empty></Card>
+                <Card><Empty emoji="🔍">{ic(admissions.length ? 'No admissions match this search or period.' : 'Your admissions show here once you send one.')}</Empty></Card>
             ) : (
                 <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
                     {rows.map((r, i) => {
@@ -241,10 +242,10 @@ const MyAdmissions = ({ userProfile }) => {
                                 <div className="flex items-center gap-3">
                                     <Avatar name={r.adm.studentName} size={42} />
                                     <div className="flex-1 min-w-0">
-                                        <b className="block text-[15.5px] truncate">{r.adm.studentName || 'No name'}</b>
+                                        <b className="block text-[15.5px] truncate">{ic(r.adm.studentName || 'No name')}</b>
                                         <span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{[programLabel(r.adm.program) || 'Course not set', r.ms ? new Date(r.ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''].filter(Boolean).join(' · ')}</span>
                                     </div>
-                                    <span className="text-[11.5px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap" style={{ background: c.bg }}>{c.text}</span>
+                                    <span className="text-[11.5px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap" style={{ background: c.bg }}>{ic(c.text)}</span>
                                 </div>
                                 <div>
                                     <div className="h-[8px] rounded-full overflow-hidden" style={{ background: 'var(--track)' }}>
@@ -257,7 +258,7 @@ const MyAdmissions = ({ userProfile }) => {
                                 </div>
                                 {r.next ? (
                                     <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-2xl" style={{ background: 'var(--nextbg, var(--cream))' }}>
-                                        <span aria-hidden="true">⏰</span>
+                                        <span aria-hidden="true"><Ico e="⏰" /></span>
                                         <span className="flex-1 text-[13px]"><b>Next part <Money value={r.next.amount} /></b><span style={{ color: 'var(--muted)' }}> · by {nice(r.next.dueDate)}</span></span>
                                     </div>
                                 ) : <div className="h-[2px]" />}

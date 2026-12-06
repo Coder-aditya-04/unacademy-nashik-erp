@@ -7,10 +7,11 @@ import { App } from '@capacitor/app';
 import { Layer } from './index';
 import { useToast } from './context';
 import { FOLDER_TIPS, inApp, pickRecordingsFolder, recordingsFolder } from '../../services/phone';
+import { ic } from '../Ico';
 
 export const FolderTips = () => (
     <ul className="text-[12.5px] mt-2 space-y-1">
-        {FOLDER_TIPS.map(([brand, where]) => <li key={brand}><b>{brand}:</b> <span style={{ color: 'var(--muted)' }}>{where}</span></li>)}
+        {FOLDER_TIPS.map(([brand, where]) => <li key={brand}><b>{ic(brand)}:</b> <span style={{ color: 'var(--muted)' }}>{ic(where)}</span></li>)}
     </ul>
 );
 
@@ -41,7 +42,7 @@ const AllFilesPrompt = ({ userProfile }) => {
                 <h3 className="jb-h text-[20px]">Choose your call recordings folder</h3>
                 <p className="text-[13.5px] mt-1.5" style={{ color: 'var(--muted)' }}>
                     So every call's recording reaches KAP ERP, pick the folder where this phone saves call recordings, then press <b>Use this folder</b> and <b>Allow</b>.
-                    {suggest ? <> On this phone it is usually <b>{suggest}</b>.</> : null}
+                    {suggest ? <> On this phone it is usually <b>{ic(suggest)}</b>.</> : null}
                 </p>
                 <FolderTips />
                 <div className="flex gap-2 mt-4">

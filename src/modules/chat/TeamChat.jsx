@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Empty } from '../../components/j';
 import { useToast } from '../../components/j/context';
 import { chatRooms, chatSeenAt, dmOther, dmRoom, fetchPeople, isDm, markChatSeen, sendChat, sendDm, subscribeMyChats, subscribeRoom } from '../../services/chatService';
+import { Ico, ic } from '../../components/Ico';
 
 const ROLE = { DIRECTOR: 'Director', MANAGER: 'Manager', ACCOUNTANT: 'Accounts', COUNSELLOR: 'Counsellor', COUNSELOR: 'Counsellor', STAFF: 'Counsellor', TELECALLER: 'Telecaller', FRONT_DESK: 'Front desk', BDE: 'BDE', RECOVERY: 'Recovery' };
 const msOf = (v) => (v?.toMillis ? v.toMillis() : v?.seconds ? v.seconds * 1000 : Number(v) || 0);
@@ -57,19 +58,19 @@ const TeamChat = ({ userProfile }) => {
     return (
         <div className="max-w-[1100px] flex flex-col gap-4" style={{ height: 'calc(100dvh - 150px)', minHeight: 460 }}>
             <div>
-                <h1 className="jb-h text-[28px]">💬 Team chat</h1>
+                <h1 className="jb-h text-[28px]"><Ico e="💬" /> Team chat</h1>
                 <p className="jb-sub text-[14px]">Talk to the whole team, your centre, or one person.</p>
             </div>
             <div className="flex-1 min-h-0 grid md:grid-cols-[280px_1fr] gap-4">
             <aside className={`jb-card min-h-0 flex-col ${open ? 'hidden md:flex' : 'flex'}`} style={{ padding: 12 }} aria-label="Chats">
-                <button type="button" className="jb-act jb-act-ink justify-center" onClick={() => setPicking(p => !p)}>{picking ? 'Close' : '+ New chat with a person'}</button>
+                <button type="button" className="jb-act jb-act-ink justify-center" onClick={() => setPicking(p => !p)}>{ic(picking ? 'Close' : '+ New chat with a person')}</button>
                 {picking && (
                     <div className="mt-2 flex flex-col min-h-0" style={{ maxHeight: '50%' }}>
                         <input value={find} onChange={e => setFind(e.target.value)} placeholder="Search a name" aria-label="Search a name" className="jb-input" autoFocus />
                         <div className="overflow-y-auto mt-1.5 space-y-1">
                             {people === null ? <div className="jb-sk h-[80px] rounded-xl" /> : shown.map(p => (
                                 <button key={p.uid} type="button" onClick={() => go(dmRoom(uid, p.uid))} className="w-full flex items-center gap-2 rounded-xl px-2 py-1.5 text-left jb-lift" style={{ background: 'var(--cream)' }}>
-                                    <Avatar name={p.name} size={28} /><span className="min-w-0"><b className="block text-[13px] truncate">{p.name}</b><span className="text-[11.5px]" style={{ color: 'var(--muted)' }}>{ROLE[p.role] || p.role}</span></span>
+                                    <Avatar name={p.name} size={28} /><span className="min-w-0"><b className="block text-[13px] truncate">{ic(p.name)}</b><span className="text-[11.5px]" style={{ color: 'var(--muted)' }}>{ic(ROLE[p.role] || p.role)}</span></span>
                                 </button>
                             ))}
                         </div>
@@ -78,7 +79,7 @@ const TeamChat = ({ userProfile }) => {
                 <div className="overflow-y-auto mt-3 space-y-1 flex-1 min-h-0">
                     <p className="text-[11.5px] font-bold px-1" style={{ color: 'var(--muted)' }}>GROUPS</p>
                     {rooms.map(r => (
-                        <button key={r.id} type="button" aria-current={room === r.id} onClick={() => go(r.id)} className="w-full text-left rounded-xl px-3 py-2 text-[13.5px] font-semibold" style={{ background: room === r.id ? 'var(--t-sage)' : 'transparent' }}>{r.label}</button>
+                        <button key={r.id} type="button" aria-current={room === r.id} onClick={() => go(r.id)} className="w-full text-left rounded-xl px-3 py-2 text-[13.5px] font-semibold" style={{ background: room === r.id ? 'var(--t-sage)' : 'transparent' }}>{ic(r.label)}</button>
                     ))}
                     <p className="text-[11.5px] font-bold px-1 pt-2" style={{ color: 'var(--muted)' }}>ONE-TO-ONE</p>
                     {dms.length === 0 && <p className="text-[12.5px] px-1" style={{ color: 'var(--muted)' }}>No chats yet. Press New chat to message a person.</p>}
@@ -87,7 +88,7 @@ const TeamChat = ({ userProfile }) => {
                         return (
                             <button key={d.id} type="button" aria-current={room === d.id} onClick={() => go(d.id)} className="w-full flex items-center gap-2 rounded-xl px-2 py-1.5 text-left" style={{ background: room === d.id ? 'var(--t-sage)' : 'transparent' }}>
                                 <Avatar name={d.names?.[id] || '?'} size={30} />
-                                <span className="min-w-0 flex-1"><b className="block text-[13.5px] truncate">{d.names?.[id] || 'Colleague'}</b><span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{d.lastBy === uid ? 'You: ' : ''}{d.lastText}</span></span>
+                                <span className="min-w-0 flex-1"><b className="block text-[13.5px] truncate">{ic(d.names?.[id] || 'Colleague')}</b><span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{ic(d.lastBy === uid ? 'You: ' : '')}{ic(d.lastText)}</span></span>
                                 {unread && <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: 'var(--ok)' }} aria-label="New message" />}
                             </button>
                         );
@@ -98,23 +99,23 @@ const TeamChat = ({ userProfile }) => {
                 <div className="flex items-center gap-2 px-4 py-3" style={{ borderBottom: '1px solid var(--line)' }}>
                     <button type="button" className="md:hidden jb-act jb-act-line !py-1 !px-2.5" onClick={() => setOpen(false)} aria-label="Back to chats">‹</button>
                     {other && <Avatar name={other.name} size={30} />}
-                    <b className="text-[15px] truncate">{title}</b>
+                    <b className="text-[15px] truncate">{ic(title)}</b>
                     {other && <span className="text-[12px]" style={{ color: 'var(--muted)' }}>only you two see this</span>}
                 </div>
                 <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-2.5" aria-live="polite">
                     {list === null ? <div className="jb-sk h-[240px] rounded-2xl" />
-                        : list.length === 0 ? <Empty emoji="👋">{other ? `Say hello to ${other.name}.` : 'No messages yet. Say hello to the team.'}</Empty>
+                        : list.length === 0 ? <Empty emoji="💬">{ic(other ? `Say hello to ${other.name}.` : 'No messages yet. Say hello to the team.')}</Empty>
                         : list.map(m => {
                             const ms = msOf(m.createdAt), mine = m.byUid === uid, day = dayOf(ms);
                             const head = day !== lastDay; lastDay = day;
                             return (
                                 <React.Fragment key={m.id}>
-                                    {head && <p className="text-center text-[11.5px] font-bold py-1" style={{ color: 'var(--muted)' }}>{day}</p>}
+                                    {head && <p className="text-center text-[11.5px] font-bold py-1" style={{ color: 'var(--muted)' }}>{ic(day)}</p>}
                                     <div className={`flex items-end gap-2 ${mine ? 'justify-end' : ''}`}>
                                         {!mine && <Avatar name={m.by} size={30} />}
                                         <div className="max-w-[78%] rounded-[18px] px-3.5 py-2 jb-rise" style={{ background: mine ? 'var(--t-sage)' : 'var(--cream)', borderBottomRightRadius: mine ? 6 : 18, borderBottomLeftRadius: mine ? 18 : 6 }}>
-                                            {!mine && <p className="text-[11.5px] font-bold" style={{ color: 'var(--muted)' }}>{m.by}{ROLE[m.role] ? ` · ${ROLE[m.role]}` : ''}</p>}
-                                            <p className="text-[14px] whitespace-pre-wrap break-words">{m.text}</p>
+                                            {!mine && <p className="text-[11.5px] font-bold" style={{ color: 'var(--muted)' }}>{ic(m.by)}{ic(ROLE[m.role] ? ` · ${ROLE[m.role]}` : '')}</p>}
+                                            <p className="text-[14px] whitespace-pre-wrap break-words">{ic(m.text)}</p>
                                             <p className="text-[10.5px] text-right mt-0.5 tabular-nums" style={{ color: 'var(--muted)' }}>{timeOf(ms)}</p>
                                         </div>
                                     </div>

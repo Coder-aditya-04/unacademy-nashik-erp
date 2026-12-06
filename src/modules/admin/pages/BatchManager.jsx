@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { createBatch, updateBatch, deleteBatch, fetchRealBatchEnrollments, subscribeToBatches } from '../../../services/batchService';
 import { Plus, Trash2, Edit, Save, X, Users, Upload, Image as ImageIcon, Loader2, GraduationCap, TrendingUp } from 'lucide-react';
 import { Card, Tile, Count, Seg } from '../../../components/j';
+import { Ico, ic } from '../../../components/Ico';
 
 const SUBJECTS = ["Physics", "Chemistry", "Mathematics", "Botany", "Zoology", "Mental Ability"];
 
@@ -362,12 +363,12 @@ const BatchManager = ({ userProfile }) => {
             <Card pad={16}>
                 <div className="flex flex-col lg:flex-row gap-3 lg:items-center">
                     <label className="flex items-center gap-2 flex-1 rounded-full px-4 h-[44px]" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
-                        <span aria-hidden="true">🔎</span><span className="sr-only">Search batches</span>
+                        <span aria-hidden="true"><Ico e="🔎" /></span><span className="sr-only">Search batches</span>
                         <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Batch name or course" className="flex-1 min-w-0 outline-none text-[14px]" style={{ border: 0, boxShadow: 'none', background: 'transparent' }} />
                     </label>
                     <select aria-label="Students in" value={selectedBatchStats} onChange={(e) => setSelectedBatchStats(e.target.value)} className="jb-input !w-auto !py-2 !rounded-full text-[13px] font-semibold">
                         <option value="ALL">Students: all batches</option>
-                        {shown.map(b => <option key={b.id} value={b.name}>{b.name}</option>)}
+                        {shown.map(b => <option key={b.id} value={b.name}>{ic(b.name)}</option>)}
                     </select>
                     {isDirector && (
                         <div className="max-w-full overflow-x-auto jb-scroll"><Seg size="sm" label="Centre" value={viewCenter} onChange={setViewCenter} options={[{ value: 'ALL', label: 'All centres' }, { value: 'UN_COLLEGE', label: 'College Road' }, { value: 'UN_NASHIK_RD', label: 'Nashik Road' }]} /></div>
@@ -399,12 +400,12 @@ const BatchManager = ({ userProfile }) => {
 
                                     <div className="p-4 flex justify-between items-start" style={{ background: 'var(--t-sage)' }}>
                                         <div>
-                                            <h3 className="font-extrabold text-[17px]">{batch.name || 'Unnamed Batch'}</h3>
+                                            <h3 className="font-extrabold text-[17px]">{ic(batch.name || 'Unnamed Batch')}</h3>
                                             <span className="text-[11.5px] font-bold px-2.5 py-0.5 rounded-full" style={{ background: 'var(--panel)' }}>{String(batch.course || 'General').replace(/_/g, ' ')}</span>
                                         </div>
                                         <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-                                            <button type="button" onClick={() => handleEdit(batch)} aria-label={`Edit ${batch.name}`} className="w-8 h-8 rounded-full text-[13px]" style={{ background: 'var(--panel)' }}>✏️</button>
-                                            <button type="button" onClick={() => handleDelete(batch.id)} aria-label={`Delete ${batch.name}`} className="w-8 h-8 rounded-full text-[13px]" style={{ background: 'var(--t-coral)' }}>🗑️</button>
+                                            <button type="button" onClick={() => handleEdit(batch)} aria-label={`Edit ${batch.name}`} className="w-8 h-8 rounded-full text-[13px]" style={{ background: 'var(--panel)' }}><Ico e="✏️" /></button>
+                                            <button type="button" onClick={() => handleDelete(batch.id)} aria-label={`Delete ${batch.name}`} className="w-8 h-8 rounded-full text-[13px]" style={{ background: 'var(--t-coral)' }}><Ico e="🗑️" /></button>
                                         </div>
                                     </div>
 
@@ -414,7 +415,7 @@ const BatchManager = ({ userProfile }) => {
                                             <div className="flex items-center gap-2">
                                                 <div className="flex items-center gap-1 bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-md font-bold text-xs ring-1 ring-emerald-200/50">
                                                     <Users className="w-3.5 h-3.5" />
-                                                    {enrollments[batch.name] || 0} / {batch.totalSeats || batch.capacity || 0}
+                                                    {ic(enrollments[batch.name] || 0)} / {ic(batch.totalSeats || batch.capacity || 0)}
                                                 </div>
                                             </div>
                                         </div>
@@ -429,8 +430,8 @@ const BatchManager = ({ userProfile }) => {
                                                         const isObj = typeof fac === 'object';
                                                         return (
                                                             <div key={idx} className="flex justify-between text-sm">
-                                                                <span className="text-gray-500">{isObj ? (fac.subject || 'Subject') : 'Faculty'}</span>
-                                                                <span className="font-medium text-gray-800">{isObj ? (fac.name || 'Unknown') : fac}</span>
+                                                                <span className="text-gray-500">{ic(isObj ? (fac.subject || 'Subject') : 'Faculty')}</span>
+                                                                <span className="font-medium text-gray-800">{ic(isObj ? (fac.name || 'Unknown') : fac)}</span>
                                                             </div>
                                                         );
                                                     })}
@@ -465,7 +466,7 @@ const BatchManager = ({ userProfile }) => {
                         <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto border border-gray-100 flex flex-col">
                             <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-white sticky top-0 z-10">
                                 <div>
-                                    <h2 className="text-xl font-bold text-gray-900">{editingId ? 'Edit Batch Details' : 'Create New Batch'}</h2>
+                                    <h2 className="text-xl font-bold text-gray-900">{ic(editingId ? 'Edit Batch Details' : 'Create New Batch')}</h2>
                                     <p className="text-xs text-gray-500 mt-1">Manage batch schedule, capacity, and faculty assignments.</p>
                                 </div>
                                 <button onClick={() => setShowModal(false)} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
@@ -585,7 +586,7 @@ const BatchManager = ({ userProfile }) => {
                                             <div className="flex items-center gap-3">
                                                 <label className="cursor-pointer bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition shadow-sm flex items-center gap-2">
                                                     <Upload className="w-4 h-4" />
-                                                    {uploading ? 'Uploading...' : 'Choose Image'}
+                                                    {ic(uploading ? 'Uploading...' : 'Choose Image')}
                                                     <input
                                                         type="file"
                                                         accept="image/*"
@@ -596,7 +597,7 @@ const BatchManager = ({ userProfile }) => {
                                                 </label>
                                                 {uploading && <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />}
                                             </div>
-                                            {debugStatus && <p className="text-[10px] text-indigo-600 mt-1">{debugStatus}</p>}
+                                            {debugStatus && <p className="text-[10px] text-indigo-600 mt-1">{ic(debugStatus)}</p>}
                                         </div>
                                     </div>
 
@@ -626,7 +627,7 @@ const BatchManager = ({ userProfile }) => {
                                                         onChange={(e) => handleFacultyChange(idx, 'subject', e.target.value)}
                                                         className="w-1/3 px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                                                     >
-                                                        {SUBJECTS.map(subj => <option key={subj}>{subj}</option>)}
+                                                        {SUBJECTS.map(subj => <option key={subj}>{ic(subj)}</option>)}
                                                     </select>
                                                     <input
                                                         placeholder="Faculty Name"
@@ -662,7 +663,7 @@ const BatchManager = ({ userProfile }) => {
                                         className="px-6 py-2.5 rounded-xl bg-indigo-600 text-white font-medium hover:bg-indigo-700 shadow-lg shadow-indigo-200 transition flex items-center gap-2 text-sm"
                                     >
                                         <Save className="w-4 h-4" />
-                                        {editingId ? 'Save Changes' : 'Create Batch'}
+                                        {ic(editingId ? 'Save Changes' : 'Create Batch')}
                                     </button>
                                 </div>
                             </form>

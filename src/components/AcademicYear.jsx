@@ -4,6 +4,7 @@ import { CalendarRange } from 'lucide-react';
 import { db } from '../firebase';
 import { setSessionFilter } from '../services/cacheService';
 import { currentSessionKey, sessionFor, setSessionStart } from '../utils/academicYear';
+import { Ico, ic } from './Ico';
 
 // Academic session picked in the header. Director, Manager and Accountant
 // see the current session by default and can switch; other roles see every
@@ -29,7 +30,7 @@ export const AcademicYearProvider = ({ canPick, children }) => {
 
     useEffect(() => { setSessionFilter(session); }, [session]);
 
-    return <YearCtx.Provider value={{ session, setSession, canPick }}>{children}</YearCtx.Provider>;
+    return <YearCtx.Provider value={{ session, setSession, canPick }}>{ic(children)}</YearCtx.Provider>;
 };
 
 // The current session and the three before it, plus "All sessions".
@@ -44,10 +45,10 @@ export const AcademicYearPicker = ({ className = '' }) => {
     const current = currentSessionKey();
     return (
         <label className={`flex items-center gap-1 rounded-full pl-3 pr-1 h-[42px] text-[13px] font-semibold ${className}`} style={{ background: 'var(--panel, #fff)', boxShadow: '0 0 0 1px var(--line, #ECE6DA)', color: 'var(--ink, #1D2A22)' }} title="Academic year (December to November)">
-            <span aria-hidden="true">📆</span>
+            <span aria-hidden="true"><Ico e="📆" /></span>
             <span className="sr-only">Academic year</span>
             <select value={session} onChange={e => setSession(e.target.value)} className="bg-transparent border-none cursor-pointer py-1 px-1 outline-none">
-                {recentSessions().map(k => <option key={k} value={k}>{k}{k === current ? ' (current)' : ''}</option>)}
+                {recentSessions().map(k => <option key={k} value={k}>{ic(k)}{ic(k === current ? ' (current)' : '')}</option>)}
                 <option value="ALL">All sessions</option>
             </select>
         </label>

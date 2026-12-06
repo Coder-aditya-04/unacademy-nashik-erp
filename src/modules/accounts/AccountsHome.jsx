@@ -15,6 +15,7 @@ import { parseDay } from '../../utils/recovery';
 import { subscribePendingIntakes, verifyIntake, rejectIntake, intakeMs } from '../../services/paymentIntake';
 import { useToast } from '../../components/j/context';
 import { hostelBalance, hostelLabel, hostelPaidOf } from '../../services/hostelPay';
+import { Ico, ic } from '../../components/Ico';
 
 // One payment the front desk took: open proof, Verify (adds it to the
 // student's fees in one go) or Send back with a reason.
@@ -43,21 +44,21 @@ const DeskRow = ({ i, admission, userProfile, now, delay }) => {
         <li className="jb-row jb-rise flex flex-wrap items-center gap-3 px-2.5 py-2.5 rounded-2xl" style={{ animationDelay: `${delay}ms` }}>
             <Avatar name={i.studentName} size={38} />
             <div className="flex-1 min-w-[140px]">
-                <b className="text-[14px]">{i.studentName}</b>
-                <p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>Taken by {i.takenByName} · {ago(intakeMs(i), now)}{i.note ? ` · “${i.note}”` : ''}</p>
+                <b className="text-[14px]">{ic(i.studentName)}</b>
+                <p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>Taken by {ic(i.takenByName)} · {ago(intakeMs(i), now)}{ic(i.note ? ` · “${i.note}”` : '')}</p>
             </div>
-            <span className="jb-tag hidden sm:inline-block" style={{ background: m.bg, color: 'var(--ink)' }}>{m.e} {m.n}</span>
+            <span className="jb-tag hidden sm:inline-block" style={{ background: m.bg, color: 'var(--ink)' }}>{ic(m.e)} {ic(m.n)}</span>
             <b className="text-[15px] min-w-[76px] text-right">{inr(i.amount)}</b>
-            {i.proofPath ? <button type="button" className="jb-act jb-act-soft" onClick={openProof}>📎 Proof</button> : <span className="text-[11.5px] font-bold px-2 py-1 rounded-full" style={{ background: 'var(--t-butter)' }}>No proof</span>}
-            {state === 'done' ? <span className="jb-act jb-pop" style={{ background: 'var(--ok)', color: 'var(--on-ink)' }}>✓ Verified</span> : state === 'back' ? (
+            {i.proofPath ? <button type="button" className="jb-act jb-act-soft" onClick={openProof}><Ico e="📎" /> Proof</button> : <span className="text-[11.5px] font-bold px-2 py-1 rounded-full" style={{ background: 'var(--t-butter)' }}>No proof</span>}
+            {state === 'done' ? <span className="jb-act jb-pop" style={{ background: 'var(--ok)', color: 'var(--on-ink)' }}><Ico e="✓" /> Verified</span> : state === 'back' ? (
                 <span className="flex items-center gap-2 w-full sm:w-auto">
                     <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Why? e.g. not in bank yet" aria-label="Why send back" className="jb-input !py-2 flex-1 sm:w-[200px]" autoFocus />
                     <button type="button" className="jb-act jb-act-ink" disabled={!reason.trim()} onClick={sendBack}>Send back</button>
-                    <button type="button" className="jb-act jb-act-soft" onClick={() => setState('idle')} aria-label="Cancel">✕</button>
+                    <button type="button" className="jb-act jb-act-soft" onClick={() => setState('idle')} aria-label="Cancel"><Ico e="✕" /></button>
                 </span>
             ) : (<>
                 <button type="button" className="jb-act jb-act-line" disabled={state === 'busy'} onClick={() => setState('back')}>Send back</button>
-                <button type="button" className="jb-act jb-act-ink" disabled={state === 'busy' || !admission} onClick={verify}>{state === 'busy' ? 'Saving…' : 'Verify ✓'}</button>
+                <button type="button" className="jb-act jb-act-ink" disabled={state === 'busy' || !admission} onClick={verify}>{ic(state === 'busy' ? 'Saving…' : 'Verify ✓')}</button>
             </>)}
         </li>
     );
@@ -110,11 +111,11 @@ const Drawer = ({ a, onClose }) => {
                 <div className="flex items-center gap-3">
                     <Avatar name={a.studentName} size={44} />
                     <div className="flex-1 min-w-0">
-                        <p className="text-[18px] font-extrabold truncate">{a.studentName}</p>
-                        <p className="text-[12.5px] truncate" style={{ color: 'var(--muted)' }}>{programLabel(a.program)} · {CENTRE_NAME[centreOf(a)]} · by {a.counsellorName || a.bookedBy || 'desk'}</p>
+                        <p className="text-[18px] font-extrabold truncate">{ic(a.studentName)}</p>
+                        <p className="text-[12.5px] truncate" style={{ color: 'var(--muted)' }}>{programLabel(a.program)} · {ic(CENTRE_NAME[centreOf(a)])} · by {ic(a.counsellorName || a.bookedBy || 'desk')}</p>
                     </div>
                     <Contact name={a.studentName} phone={phoneOf(a)} />
-                    <button type="button" onClick={onClose} aria-label="Close" className="w-[38px] h-[38px] rounded-full" style={{ background: 'var(--cream2)' }}>✕</button>
+                    <button type="button" onClick={onClose} aria-label="Close" className="w-[38px] h-[38px] rounded-full" style={{ background: 'var(--cream2)' }}><Ico e="✕" /></button>
                 </div>
 
                 <ol className="flex items-center mt-5 mb-1" aria-label={`Stage: ${STAGES[at]}`}>
@@ -123,12 +124,12 @@ const Drawer = ({ a, onClose }) => {
                             {i > 0 && <span className="h-[3px] flex-1 rounded" style={{ background: i <= at ? 'var(--ok)' : 'var(--track)' }} />}
                             <span className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold"
                                 style={{ background: i <= at ? 'var(--ok)' : 'var(--track)', color: i <= at ? 'var(--on-ink)' : 'var(--muted)', boxShadow: i === at ? '0 0 0 4px var(--okbg)' : 'none' }}>
-                                {i < at ? '✓' : i + 1}
+                                {ic(i < at ? '✓' : i + 1)}
                             </span>
                         </li>
                     ))}
                 </ol>
-                <div className="flex justify-between text-[11px] font-bold mb-4" style={{ color: 'var(--muted)' }}>{STAGES.map(l => <span key={l}>{l}</span>)}</div>
+                <div className="flex justify-between text-[11px] font-bold mb-4" style={{ color: 'var(--muted)' }}>{STAGES.map(l => <span key={l}>{ic(l)}</span>)}</div>
 
                 <div className="grid grid-cols-2 gap-2.5">
                     <div className="rounded-2xl p-3" style={{ background: 'var(--t-sage)' }}>
@@ -136,8 +137,8 @@ const Drawer = ({ a, onClose }) => {
                     </div>
                     <div className="rounded-2xl p-3" style={{ background: 'var(--cream)' }}>
                         <p className="text-[11.5px] font-bold" style={{ color: 'var(--muted)' }}>Paid by</p>
-                        <p className="text-[14px] font-extrabold">{m.e} {last?.mode || '—'}</p>
-                        <p className="text-[11.5px]" style={{ color: 'var(--muted)' }}>{last ? `${dateLabel(last.ms)} · ${ago(last.ms)}` : 'No payment yet'}</p>
+                        <p className="text-[14px] font-extrabold">{ic(m.e)} {ic(last?.mode || '—')}</p>
+                        <p className="text-[11.5px]" style={{ color: 'var(--muted)' }}>{ic(last ? `${dateLabel(last.ms)} · ${ago(last.ms)}` : 'No payment yet')}</p>
                     </div>
                 </div>
                 {proof ? (
@@ -147,7 +148,7 @@ const Drawer = ({ a, onClose }) => {
                     </a>
                 ) : (
                     <div className="jb-proof mt-2.5 rounded-2xl h-[110px] flex items-center justify-center gap-2.5 text-[13px] font-bold">
-                        <span aria-hidden="true" className="text-[22px]">🧾</span>{proofOk ? 'Loading proof…' : 'No proof uploaded'}
+                        <span aria-hidden="true" className="text-[22px]"><Ico e="🧾" /></span>{ic(proofOk ? 'Loading proof…' : 'No proof uploaded')}
                     </div>
                 )}
 
@@ -156,18 +157,18 @@ const Drawer = ({ a, onClose }) => {
                     <div key={l} className="flex items-center gap-2.5 py-1.5 text-[13.5px]">
                         <span className="jb-pop w-[22px] h-[22px] rounded-[7px] flex items-center justify-center text-[12px] font-extrabold shrink-0"
                             style={{ animationDelay: `${200 + i * 110}ms`, background: ok ? 'var(--ok)' : 'var(--t-butter)', color: ok ? 'var(--on-ink)' : 'var(--butter-ink)' }}>
-                            {ok ? '✓' : '!'}
+                            {ic(ok ? '✓' : '!')}
                         </span>
-                        <span className="flex-1">{l}{ok === null ? ' (check by hand)' : ''}</span>
+                        <span className="flex-1">{ic(l)}{ic(ok === null ? ' (check by hand)' : '')}</span>
                     </div>
                 ))}
 
                 <div className="mt-3.5 p-3.5 rounded-[18px] flex items-center gap-3" style={{ background: 'var(--cream)' }}>
-                    <span aria-hidden="true" className="text-[20px]">🎫</span>
+                    <span aria-hidden="true" className="text-[20px]"><Ico e="🎫" /></span>
                     <div className="flex-1">
                         <p className="text-[12px]" style={{ color: 'var(--muted)' }}>Roll number</p>
                         {a.rollNumber
-                            ? <p className="text-[20px] font-extrabold tracking-[.08em]">{a.rollNumber}</p>
+                            ? <p className="text-[20px] font-extrabold tracking-[.08em]">{ic(a.rollNumber)}</p>
                             : <p className="text-[14px] font-bold" style={{ color: 'var(--muted)' }}>Given the moment you verify</p>}
                     </div>
                 </div>
@@ -198,10 +199,10 @@ const ListSheet = ({ list, onClose }) => {
                 style={{ background: 'var(--panel)', color: 'var(--ink)', boxShadow: '-10px 0 30px rgba(29,42,34,.18)' }}>
                 <div className="flex items-start gap-3 mb-4">
                     <div className="flex-1 min-w-0">
-                        <h2 className="jb-h text-[20px]">{list.title}</h2>
-                        <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{list.rows.length} {list.rows[0]?.p ? (list.rows.length === 1 ? 'payment' : 'payments') : (list.rows.length === 1 ? 'student' : 'students')} · {inr(total)}</p>
+                        <h2 className="jb-h text-[20px]">{ic(list.title)}</h2>
+                        <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{ic(list.rows.length)} {ic(list.rows[0]?.p ? (list.rows.length === 1 ? 'payment' : 'payments') : (list.rows.length === 1 ? 'student' : 'students'))} · {inr(total)}</p>
                     </div>
-                    <button type="button" onClick={onClose} aria-label="Close" className="w-[38px] h-[38px] rounded-full shrink-0" style={{ background: 'var(--cream2)' }}>✕</button>
+                    <button type="button" onClick={onClose} aria-label="Close" className="w-[38px] h-[38px] rounded-full shrink-0" style={{ background: 'var(--cream2)' }}><Ico e="✕" /></button>
                 </div>
                 {list.rows.length === 0 ? <Empty emoji="🌿">Nothing here for this period.</Empty> : (
                     <ul className="flex flex-col gap-2">
@@ -210,9 +211,9 @@ const ListSheet = ({ list, onClose }) => {
                                 <button type="button" onClick={() => navigate(`/staff/student/${a.id}`)} className="jb-lift w-full text-left flex items-center gap-3 rounded-2xl px-3 py-2.5" style={{ background: 'var(--cream)' }}>
                                     <Avatar name={a.studentName} size={36} />
                                     <span className="flex-1 min-w-0">
-                                        <b className="block text-[13.5px] truncate">{a.studentName}{a.rollNumber ? <span className="font-semibold" style={{ color: 'var(--muted)' }}> · {a.rollNumber}</span> : null}</b>
+                                        <b className="block text-[13.5px] truncate">{ic(a.studentName)}{a.rollNumber ? <span className="font-semibold" style={{ color: 'var(--muted)' }}> · {ic(a.rollNumber)}</span> : null}</b>
                                         <span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>
-                                            {p ? `${modeOf(p.mode).n} · ${dateLabel(p.ms)} · ${a.counsellorName || a.bookedBy || 'desk'}` : `${programLabel(a.program)} · ${CENTRE_NAME[centreOf(a)]} · paid ${inr(a.totalPaid)} of ${inr(a.amount)}`}
+                                            {ic(p ? `${modeOf(p.mode).n} · ${dateLabel(p.ms)} · ${a.counsellorName || a.bookedBy || 'desk'}` : `${programLabel(a.program)} · ${CENTRE_NAME[centreOf(a)]} · paid ${inr(a.totalPaid)} of ${inr(a.amount)}`)}
                                         </span>
                                     </span>
                                     <b className="text-[14px] tabular-nums" style={{ color: p ? 'var(--ink)' : 'var(--late)' }}>{inr(p ? p.amount : balanceOf(a))}</b>
@@ -312,12 +313,12 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
             <div className="flex flex-col 2xl:flex-row 2xl:items-end justify-between gap-4 jb-rise">
                 <div>
                     <h2 className="jb-h text-[32px] sm:text-[40px] leading-tight">Accounts</h2>
-                    <p className="jb-sub text-[14px] mt-1">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · {centre === 'ALL' ? 'all centres' : CENTRE_NAME[centre]}</p>
+                    <p className="jb-sub text-[14px] mt-1">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · {ic(centre === 'ALL' ? 'all centres' : CENTRE_NAME[centre])}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <Seg label="Centre" options={CENTRES} value={centre} onChange={setCentre} />
                     <Seg label="Period" options={PERIODS} value={period} onChange={setPeriod} pillBg="var(--ink)" onInk="var(--on-ink)" />
-                    {onFullTools && <button type="button" className="jb-act jb-act-line" onClick={onFullTools}>🛠️ Full ledger</button>}
+                    {onFullTools && <button type="button" className="jb-act jb-act-line" onClick={onFullTools}><Ico e="🛠️" /> Full ledger</button>}
                 </div>
             </div>
 
@@ -329,12 +330,12 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                     <Tile tone="blue" title="Money in today" emoji="📥" delay={60} onClick={() => openToday()} value={<Count value={v.todayIn} format={inr} />} sub="All modes, all desks" />
                     <Tile tone="coral" title="Still to collect" emoji="⏰" delay={120} onClick={() => openDue('Still to collect', () => true)} value={<Count value={v.outstanding} format={lakh} />} sub="Balance across live admissions" />
                     <div className="jb-rise flex flex-col rounded-[24px] p-5" style={{ background: 'var(--pine)', color: '#FFFFFF', animationDelay: '180ms', minHeight: 150 }}>
-                        <div className="flex justify-between items-center"><span className="text-[13px] font-bold" style={{ color: '#C9D8BC' }}>Waiting for you</span><span aria-hidden="true" className="text-[20px]">✅</span></div>
+                        <div className="flex justify-between items-center"><span className="text-[13px] font-bold" style={{ color: '#C9D8BC' }}>Waiting for you</span><span aria-hidden="true" className="text-[20px]"><Ico e="✅" /></span></div>
                         <p className="text-[40px] font-extrabold leading-none mt-2"><Count value={v.queue.length + desk.length} /></p>
-                        <p className="text-[12.5px] mt-0.5 mb-3" style={{ color: '#DCE8D2' }}>{desk.length ? `${v.queue.length} admissions · ${desk.length} from the desk` : 'payments to check before admission'}</p>
+                        <p className="text-[12.5px] mt-0.5 mb-3" style={{ color: '#DCE8D2' }}>{ic(desk.length ? `${v.queue.length} admissions · ${desk.length} from the desk` : 'payments to check before admission')}</p>
                         <button type="button" className="jb-act mt-auto self-start" style={{ background: '#FFFFFF', color: '#1D2A22' }}
                             disabled={!v.queue.length && !desk.length} onClick={() => { if (v.queue.length) { setTab('VERIFY'); setSel(v.queue[0]); } else setTab('DESK'); }}>
-                            {v.queue.length || desk.length ? 'Start checking →' : 'All clear 🎉'}
+                            {ic(v.queue.length || desk.length ? 'Start checking →' : 'All clear 🎉')}
                         </button>
                     </div>
                 </div>
@@ -356,12 +357,12 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                                     <li key={a.id + (p?.ms || '') + i} className="jb-row jb-rise flex items-center gap-3 px-2.5 py-2.5 rounded-2xl" style={{ animationDelay: `${i * 40}ms` }}>
                                         <Avatar name={a.studentName} size={38} />
                                         <div className="flex-1 min-w-0">
-                                            <b className="text-[14px]">{a.studentName}</b>
-                                            <p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>{programLabel(a.program)} · {CENTRE_NAME[centreOf(a)]} · {a.counsellorName || a.bookedBy || 'desk'}</p>
+                                            <b className="text-[14px]">{ic(a.studentName)}</b>
+                                            <p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>{programLabel(a.program)} · {ic(CENTRE_NAME[centreOf(a)])} · {ic(a.counsellorName || a.bookedBy || 'desk')}</p>
                                         </div>
                                         <div className="hidden sm:block text-right min-w-[110px]">
-                                            <span className="jb-tag" style={{ background: m.bg, color: 'var(--ink)' }}>{m.e} {m.n}</span>
-                                            <p className="text-[11.5px] mt-1" style={{ color: 'var(--muted)' }}>{p ? ago(p.ms, now) : ''}</p>
+                                            <span className="jb-tag" style={{ background: m.bg, color: 'var(--ink)' }}>{ic(m.e)} {ic(m.n)}</span>
+                                            <p className="text-[11.5px] mt-1" style={{ color: 'var(--muted)' }}>{ic(p ? ago(p.ms, now) : '')}</p>
                                         </div>
                                         <b className="text-[15px] min-w-[76px] text-right">{inr(amt)}</b>
                                         <Contact name={a.studentName} phone={phoneOf(a)} size="sm" />
@@ -374,7 +375,7 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                     </Card>
 
                     <div className="flex flex-col gap-4">
-                        <Card title="Collected so far" right={<span className="text-[12px]" style={{ color: 'var(--muted)' }}>{periodWord}</span>} delay={180}>
+                        <Card title="Collected so far" right={<span className="text-[12px]" style={{ color: 'var(--muted)' }}>{ic(periodWord)}</span>} delay={180}>
                             <div className="relative w-[200px] h-[190px] mx-auto">
                                 <svg viewBox="0 0 150 150" width="200" height="200" aria-hidden="true" className="absolute -top-1.5 left-0">
                                     {Array.from({ length: TICKS }, (_, i) => {
@@ -396,11 +397,11 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                             </div>
                         </Card>
                         <Card title="Collected by" right={<span className="text-[12px]" style={{ color: 'var(--muted)' }}>counsellor or desk</span>} delay={240}>
-                            {v.coun.length === 0 && <Empty emoji="🌿">No payments {periodWord} yet.</Empty>}
+                            {v.coun.length === 0 && <Empty emoji="🌿">No payments {ic(periodWord)} yet.</Empty>}
                             <div className="flex flex-col gap-3">
                                 {v.coun.map((c, i) => (
                                     <button type="button" key={c.n} onClick={() => openPays(`Collected by ${c.n}`, (p) => (p.a.counsellorName || p.a.bookedBy || 'Front desk') === c.n)} className="block w-full text-left jb-lift rounded-xl">
-                                        <div className="flex justify-between text-[13px] mb-1"><span>{c.n} <span style={{ color: 'var(--muted)' }}>· {c.c}</span></span><b>{lakh(c.v)}</b></div>
+                                        <div className="flex justify-between text-[13px] mb-1"><span>{ic(c.n)} <span style={{ color: 'var(--muted)' }}>· {ic(c.c)}</span></span><b>{lakh(c.v)}</b></div>
                                         <div className="h-2 rounded-md overflow-hidden" style={{ background: 'var(--cream2)' }}>
                                             <span className="jb-growx block h-full rounded-md" style={{ width: `${(c.v / maxCoun) * 100}%`, background: i ? 'var(--sage2)' : 'var(--ok)', animationDelay: `${i * 70}ms` }} />
                                         </div>
@@ -429,15 +430,15 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                             ))}
                         </div>
                         <div className="grid grid-cols-6 gap-3.5 text-center text-[12px] font-semibold mt-2" style={{ color: 'var(--muted)' }}>
-                            {v.months.map(m => <span key={m.l}>{m.l}</span>)}
+                            {v.months.map(m => <span key={m.l}>{ic(m.l)}</span>)}
                         </div>
                     </Card>
                     <Card title="Where money landed" sub={`By payment mode, ${periodWord}`} delay={340}>
-                        {v.accts.length === 0 && <Empty emoji="🌿">No payments {periodWord} yet.</Empty>}
+                        {v.accts.length === 0 && <Empty emoji="🌿">No payments {ic(periodWord)} yet.</Empty>}
                         {v.accts.map(a => (
                             <button type="button" key={a.key} onClick={() => openPays(`${a.n} · ${periodWord}`, (p) => modeOf(p.mode).key === a.key)} className="jb-lift w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-2xl mb-2" style={{ background: 'var(--cream)' }}>
-                                <span aria-hidden="true" className="w-9 h-9 rounded-xl flex items-center justify-center text-[17px]" style={{ background: a.bg }}>{a.e}</span>
-                                <div className="flex-1 min-w-0"><p className="text-[13.5px] font-bold">{a.n}</p><p className="text-[11.5px]" style={{ color: 'var(--muted)' }}>{a.cnt} payment{a.cnt === 1 ? '' : 's'}</p></div>
+                                <span aria-hidden="true" className="w-9 h-9 rounded-xl flex items-center justify-center text-[17px]" style={{ background: a.bg }}>{ic(a.e)}</span>
+                                <div className="flex-1 min-w-0"><p className="text-[13.5px] font-bold">{ic(a.n)}</p><p className="text-[11.5px]" style={{ color: 'var(--muted)' }}>{ic(a.cnt)} payment{ic(a.cnt === 1 ? '' : 's')}</p></div>
                                 <Spark points={a.spark} color={a.c} w={64} h={24} />
                                 <b className="text-[14px] min-w-[62px] text-right">{lakh(a.v)}</b>
                             </button>
@@ -470,7 +471,7 @@ const HostelMoney = ({ list }) => {
         <Card title="🏠 Hostel fees" sub="Separate from the course fee · hostel receipts have their own numbers (H-roll-01)" delay={380}>
             <div className="grid grid-cols-3 gap-2.5 mb-3">
                 {[['This month', inr(v.month), 'var(--t-sage)'], ['Hostel still to collect', inr(v.due), 'var(--t-coral)'], ['Hostellers', String(v.hs.length), 'var(--t-lilac)']].map(([k, x, bg]) => (
-                    <div key={k} className="rounded-2xl p-3" style={{ background: bg }}><p className="text-[12px] font-bold" style={{ color: 'var(--sub)' }}>{k}</p><p className="text-[18px] font-extrabold tabular-nums">{x}</p></div>
+                    <div key={k} className="rounded-2xl p-3" style={{ background: bg }}><p className="text-[12px] font-bold" style={{ color: 'var(--sub)' }}>{ic(k)}</p><p className="text-[18px] font-extrabold tabular-nums">{ic(x)}</p></div>
                 ))}
             </div>
             {v.hs.length === 0 ? <Empty emoji="🏫">No hostellers here yet.</Empty> : (
@@ -480,8 +481,8 @@ const HostelMoney = ({ list }) => {
                         return (
                             <Link key={a.id} to={`/staff/student/${a.id}?tab=hostel`} className="jb-lift flex items-center gap-3 px-3 py-2.5 rounded-2xl" style={{ background: 'var(--cream)' }}>
                                 <Avatar name={a.studentName} size={34} />
-                                <div className="flex-1 min-w-0"><b className="text-[14px] block truncate">{a.studentName}{a.rollNumber ? ` · ${a.rollNumber}` : ''}</b><p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>{hostelLabel(a)} · paid {inr(hostelPaidOf(a))}</p></div>
-                                <b className="text-[13.5px] tabular-nums" style={{ color: bal > 0 ? 'var(--late)' : 'var(--ok)' }}>{bal == null ? 'Monthly' : bal > 0 ? inr(bal) : 'Paid'}</b>
+                                <div className="flex-1 min-w-0"><b className="text-[14px] block truncate">{ic(a.studentName)}{ic(a.rollNumber ? ` · ${a.rollNumber}` : '')}</b><p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>{hostelLabel(a)} · paid {inr(hostelPaidOf(a))}</p></div>
+                                <b className="text-[13.5px] tabular-nums" style={{ color: bal > 0 ? 'var(--late)' : 'var(--ok)' }}>{ic(bal == null ? 'Monthly' : bal > 0 ? inr(bal) : 'Paid')}</b>
                             </Link>
                         );
                     })}

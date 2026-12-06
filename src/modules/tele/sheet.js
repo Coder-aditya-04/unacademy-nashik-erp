@@ -23,6 +23,15 @@ export const FIELDS = [
     { key: 'lastNote', label: 'Remarks', words: ['remarks', 'remark', 'last remark', 'notes', 'note', 'comments', 'comment', 'description'] },
     { key: 'temperature', label: 'Hot / Warm / Cold', words: ['rating', 'temperature', 'priority', 'lead rating'] },
     { key: 'createdOn', label: 'Lead date', words: ['created on', 'created at', 'created date', 'lead date', 'date added', 'created'] },
+    // TeleCRM export extras (6 Dec 2026): keep the lost reason and the call counts.
+    { key: 'lostReason', label: 'Lost reason', words: ['lost reason', 'reason lost', 'lost reasons'] },
+    { key: 'callCount', label: 'Calls made', words: ['calls made', 'call count', 'total calls', 'no of calls'] },
+    { key: 'connectedCalls', label: 'Connected calls', words: ['connected calls'] },
+    { key: 'talkSeconds', label: 'Talk time (sec)', words: ['talk time sec', 'talk time seconds', 'talk time'] },
+    { key: 'lastCalledBy', label: 'Last called by', words: ['last called by'] },
+    { key: 'lastCallAt', label: 'Last call at', words: ['last call at', 'last called at', 'last call date', 'last call'] },
+    { key: 'visitDate', label: 'Centre visit date', words: ['centre visit date', 'center visit date', 'visit date'] },
+    { key: 'telecrmId', label: 'TeleCRM lead id', words: ['telecrm lead id', 'lead id'] },
 ];
 
 const clean = (h) => String(h ?? '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -81,6 +90,15 @@ export const ymdFrom = (v) => {
     const d = new Date(t);
     return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+// "2026-12-01 14:30" (IST, as TeleCRM exports) or any date: a Date, or null.
+export const whenFrom = (v) => {
+    if (v == null || v === '') return null;
+    const t = String(v).trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/.exec(t);
+    if (m) return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - 330 * 60000); // IST to UTC
+    const d = ymdFrom(v);
+    return d ? new Date(`${d}T00:00:00+05:30`) : null;
+};
 const TEMP_WORDS = { hot: 'HOT', warm: 'WARM', cold: 'COLD', high: 'HOT', medium: 'WARM', low: 'COLD' };
 
 // Rows + mapping -> { good, bad, dupes } against phones already in the ERP.
@@ -104,7 +122,18 @@ export const buildLeads = (rows, map, existingPhones = new Set()) => {
         const note = get('lastNote'); if (note) lead.lastNote = note.slice(0, 500);
         const fu = ymdFrom(raw('nextFollowUp')); if (fu) lead.nextFollowUp = fu;
         const made = ymdFrom(raw('createdOn')); if (made) lead.importedCreatedOn = made;
-        const temp = TEMP_WORDS[get('temperature').toLowerCase().split(/\s+/)[0]]; if (temp) lead.temperature = temp;
+        const rate = get('temperature');
+        const temp = TEMP_WORDS[rate.toLowerCase().split(/\s+/)[0]]; if (temp) lead.temperature = temp;
+        else if (/^[0-5](\.0+)?$/.test(rate) && Number(rate) > 0) lead.stars = Number(rate); // TeleCRM rating is 0 to 5 stars
+        const lr = get('lostReason'); if (lr) lead.lostReason = lr.slice(0, 60);
+        const num = (k) => { const n = Number(String(get(k)).replace(/[^0-9.]/g, '')); return Number.isFinite(n) && n > 0 ? Math.round(n) : 0; };
+        if (num('callCount')) lead.callCount = num('callCount');
+        if (num('connectedCalls')) lead.connectedCalls = num('connectedCalls');
+        if (num('talkSeconds')) lead.oldTalkSeconds = num('talkSeconds');
+        const lcb = get('lastCalledBy'); if (lcb) lead.lastCalledBy = lcb.slice(0, 60);
+        const lca = whenFrom(raw('lastCallAt')); if (lca) lead.lastCallAt = lca;
+        const vd = ymdFrom(raw('visitDate')); if (vd) lead.visitDate = vd;
+        const tid = get('telecrmId'); if (tid) lead.telecrmId = tid.slice(0, 60);
         good.push(lead);
     });
     return { good, bad, dupes };

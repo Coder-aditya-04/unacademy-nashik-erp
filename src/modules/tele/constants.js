@@ -28,6 +28,25 @@ export const STAGES = [
     { id: 'NOT_ELIGIBLE', label: 'Not eligible', tone: '#B7A99A', open: false },
 ];
 export const VISITED = ['VISIT_AGREED', 'VISIT_PENDING', 'ENROLLED']; // visit done
+// TeleCRM groups every stage into Fresh / Active / Won / Lost and reports on
+// those four. Same here: Not interested and Invalid stay "Active" as in
+// TeleCRM; Lost and the other ways a lead ends count as Lost.
+export const GROUPS = [
+    { id: 'FRESH', label: 'Fresh', tone: 'var(--t-blue)' },
+    { id: 'ACTIVE', label: 'Active', tone: 'var(--t-butter)' },
+    { id: 'WON', label: 'Won', tone: 'var(--t-sage)' },
+    { id: 'LOST', label: 'Lost', tone: 'var(--t-coral)' },
+];
+export const groupOf = (stage) => {
+    const s = stage || 'NEW';
+    if (s === 'NEW') return 'FRESH';
+    if (s === 'ENROLLED') return 'WON';
+    if (s === 'NOT_INTERESTED' || s === 'INVALID') return 'ACTIVE';
+    const st = STAGE[s];
+    return st && st.open === false ? 'LOST' : 'ACTIVE';
+};
+// TeleCRM's lost reasons (the Director can change them in Stages & ratings).
+export const LOST_REASONS = ['Admitted somewhere else', 'No Need', 'Unable to Connect', 'Budget Issues', 'Product does not fit need', 'Unknown Reason'];
 export const STAGE = Object.fromEntries(STAGES.map(s => [s.id, s]));
 
 // Call results. CONNECTED is filled in automatically when talk time > 0 s.

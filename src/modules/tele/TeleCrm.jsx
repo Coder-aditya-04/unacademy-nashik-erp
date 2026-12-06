@@ -22,6 +22,9 @@ import {
 import { STAGE, STAGES } from './constants';
 import { Ico, ic } from '../../components/Ico';
 import { useLeadOptions } from '../../utils/leadOptions';
+import { GroupTotals, BarList, CallingProgress, FollowUps } from './Reports';
+import { lostReasonRows, resultRows } from './reportData';
+import { groupOf } from './constants';
 
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round((s || 0) / 60)}m`);
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -176,6 +179,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
     const [busy, setBusy] = useState('');
     const [tick, setTick] = useState(0);
     const [q, setQ] = useState('');
+    const [grp, setGrp] = useState('');
     const [hist, setHist] = useState(null);
     const [picking, setPicking] = useState(null); // { id, kind: 'VISIT' | 'ASSIGN' }
     const counsellors = useCentreCounsellors(centre);
@@ -192,8 +196,8 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
 
     const shown = useMemo(() => {
         const t = q.trim().toLowerCase();
-        return (rows || []).filter(l => !t || String(l.studentName || '').toLowerCase().includes(t) || String(l.school || '').toLowerCase().includes(t));
-    }, [rows, q]);
+        return (rows || []).filter(l => (!grp || groupOf(l.stage) === grp) && (!t || String(l.studentName || '').toLowerCase().includes(t) || String(l.school || '').toLowerCase().includes(t)));
+    }, [rows, q, grp]);
     const byStage = useMemo(() => {
         const m = {};
         (rows || []).forEach(l => { const s = l.stage || 'NEW'; m[s] = (m[s] || 0) + 1; });
@@ -253,7 +257,18 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                         {shown.length.toLocaleString('en-IN')} leads{ic(rows.length >= 1500 ? ' (first 1,500: narrow the filters to see the rest)' : '')}
                     </p>
                 )}
+                {rows !== null && rows.length > 0 && <div className="mt-3"><GroupTotals leads={rows} picked={grp} onPick={setGrp} /></div>}
             </Card>
+            {rows !== null && rows.length > 0 && (
+                <div className="jb-grid21">
+                    <Card title="Follow-ups" sub="Call-backs promised, per caller. Done = called on or after the promised day.">
+                        <FollowUps leads={rows} />
+                    </Card>
+                    <Card title="Why leads were lost" sub="Reason picked when a lead was set to Lost">
+                        <BarList rows={lostReasonRows(rows)} empty="No lost leads here." />
+                    </Card>
+                </div>
+            )}
 
             {sel.length > 0 && (
                 <div className="jb-rise flex flex-wrap items-center gap-2 rounded-2xl px-4 py-3" style={{ background: 'var(--t-blue)' }}>
@@ -523,6 +538,13 @@ const CampaignReport = ({ c, user, admitted, onBack, people, uploads }) => {
                             </div>
                         )}
                     </Card>
+                    <GroupTotals leads={leads} />
+                    <div className="jb-grid21">
+                        <Card title="Calling progress" sub="Leads connected, tried or not called yet"><CallingProgress leads={leads} /></Card>
+                        <Card title="Call results" sub="Every call in this campaign"><BarList rows={resultRows(leads)} empty="No calls yet." /></Card>
+                    </div>
+                    <Card title="Why leads were lost" sub="Lost reasons in this campaign"><BarList rows={lostReasonRows(leads)} empty="No lost leads in this campaign." /></Card>
+                    <Card title="Follow-ups" sub="Call-backs promised in this campaign, per caller"><FollowUps leads={leads} /></Card>
                     <Card title="Where the leads are" sub="Stage of every lead in this campaign">
                         <div className="flex flex-wrap gap-2">
                             {STAGES.map(s => { const k = (leads || []).filter(l => (l.stage || 'NEW') === s.id).length; return k ? <span key={s.id} className="flex items-center gap-1.5"><Chip stage={s.id} /><b className="tabular-nums text-[13px]">{ic(k)}</b></span> : null; })}

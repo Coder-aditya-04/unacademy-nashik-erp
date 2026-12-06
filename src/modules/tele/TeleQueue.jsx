@@ -14,11 +14,11 @@ import { CallRecording } from '../../components/j/CallRecording';
 import { getCounsellorsByCenter } from '../../services/userService';
 import { inApp, dial as phoneDial, talkTimeFromLog, uploadRecording } from '../../services/phone';
 import { ratingText } from '../../utils/timeline';
-import { STAGE, STAGES, RESULTS, RESULT, resultOf } from './constants';
+import { STAGE, STAGES, RESULTS, RESULT, resultOf, groupOf } from './constants';
 import { workTime } from './workTime.js';
 import TargetCard from '../perf/TargetCard';
 import { Ico, ic } from '../../components/Ico';
-import { useLeadOptions } from '../../utils/leadOptions';
+import { useLeadOptions, lostReasons } from '../../utils/leadOptions';
 
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
@@ -72,6 +72,7 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
     const [day, setDay] = useState('');
     const [time, setTime] = useState('');
     const [note, setNote] = useState('');
+    const [reason, setReason] = useState(lead.lostReason || 'Unknown Reason');
     const [busy, setBusy] = useState(false);
     const [team, setTeam] = useState([]);
     const [cn, setCn] = useState(lead.counsellorUid || '');
@@ -93,6 +94,7 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
             const r = await logCall(lead, {
                 result, stage, note: note.trim(), talkSeconds: result === 'CONNECTED' ? secs : 0, talkSource: source,
                 startedAt: started || Date.now(), nextFollowUp: day ? `${day}${time ? ` ${time}` : ''}` : null,
+                lostReason: groupOf(stage) === 'LOST' ? reason : null,
                 counsellor: toBoard && cn ? { uid: cn, name: team.find(u => u.uid === cn)?.name || lead.counsellorName || 'Counsellor' } : null,
             }, user);
             const who = toBoard && cn ? team.find(u => u.uid === cn)?.name : null;
@@ -128,6 +130,14 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
                     <div className="flex flex-wrap gap-1.5">
                         {STAGES.map(s => <button key={s.id} type="button" className={chip(stage === s.id)} style={{ padding: '6px 10px', fontSize: 12.5 }} onClick={() => setStage(s.id)}>{ic(s.label)}</button>)}
                     </div>
+                    {groupOf(stage) === 'LOST' && (
+                        <>
+                            <p className="text-[12px] font-bold mt-4 mb-1.5" style={{ color: 'var(--muted)' }}>WHY WAS IT LOST?</p>
+                            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Lost reason">
+                                {[...new Set([...lostReasons(), 'Unknown Reason'])].map(r => <button key={r} type="button" role="radio" aria-checked={reason === r} className={chip(reason === r)} style={{ padding: '6px 10px', fontSize: 12.5 }} onClick={() => setReason(r)}>{ic(r)}</button>)}
+                            </div>
+                        </>
+                    )}
                     {STAGE[stage]?.promote && !lead.promotedLeadId && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}><Ico e="🏫" /> Pick the counsellor who will meet the parents. Saving puts the lead on the Admissions board with them.</p>}
                     {toBoard && (
                         <label className="block mt-4 text-[12px] font-bold" style={{ color: 'var(--muted)' }}>COUNSELLOR FOR THE VISIT

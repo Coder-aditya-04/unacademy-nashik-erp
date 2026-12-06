@@ -16,6 +16,8 @@ const LeadOptionsEditor = ({ user }) => {
     const [stages, setStages] = useState(opts.closeStages);
     const [temps, setTemps] = useState(opts.temps.map(t => ({ id: t.id, label: t.label, emoji: t.emoji })));
     const [stars, setStars] = useState(opts.stars);
+    const [reasons, setReasons] = useState(opts.lostReasons);
+    const [newReason, setNewReason] = useState('');
     const [newStage, setNewStage] = useState('');
     const [busy, setBusy] = useState(false);
     const [dirty, setDirty] = useState(false);
@@ -25,6 +27,7 @@ const LeadOptionsEditor = ({ user }) => {
         setStages(opts.closeStages);
         setTemps(opts.temps.map(t => ({ id: t.id, label: t.label, emoji: t.emoji })));
         setStars(opts.stars);
+        setReasons(opts.lostReasons);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [opts.version, dirty]);
     const touch = (f) => (...a) => { setDirty(true); f(...a); };
@@ -42,7 +45,7 @@ const LeadOptionsEditor = ({ user }) => {
     const save = async () => {
         if (!temps.filter(t => t.label.trim()).length) { toast('⚠️', 'Keep at least one rating word.'); return; }
         setBusy(true);
-        try { await saveLeadOptions({ closeStages: stages, temps, stars }, user); setDirty(false); toast('✅', 'Saved. Everyone sees the new options now.'); }
+        try { await saveLeadOptions({ closeStages: stages, temps, stars, lostReasons: reasons }, user); setDirty(false); toast('✅', 'Saved. Everyone sees the new options now.'); }
         catch (e) { console.error(e); toast('⚠️', 'Could not save. Only the Director or a Manager can change these.'); }
         setBusy(false);
     };
@@ -68,6 +71,20 @@ const LeadOptionsEditor = ({ user }) => {
                     <button type="button" className="jb-act jb-act-ink" onClick={addStage} disabled={!newStage.trim()}><Ico e="➕" /> Add stage</button>
                 </div>
                 <p className="text-[12px] mt-2" style={{ color: 'var(--muted)' }}>Removing a stage does not change leads already in it. They keep showing its name.</p>
+            </Card>
+
+            <Card title="Lost reasons" sub="Asked when a caller sets a lead to Lost (or another ending stage), like TeleCRM. The campaign report counts them.">
+                <div className="flex flex-wrap gap-2">
+                    {reasons.map((r, i) => (
+                        <span key={r} className="jb-tag jb-tag-soft flex items-center gap-1.5">{ic(r)}
+                            <button type="button" aria-label={`Remove ${r}`} onClick={touch(() => setReasons(x => x.filter((_, j) => j !== i)))} style={{ background: 'none' }}><Ico e="✕" /></button>
+                        </span>
+                    ))}
+                </div>
+                <div className="flex gap-2 mt-3">
+                    <input className="jb-input flex-1" placeholder="New reason, e.g. Distance too far" value={newReason} maxLength={60} onChange={e => setNewReason(e.target.value)} aria-label="New lost reason" />
+                    <button type="button" className="jb-act jb-act-ink" disabled={!newReason.trim() || reasons.includes(newReason.trim())} onClick={touch(() => { setReasons(x => [...x, newReason.trim()]); setNewReason(''); })}><Ico e="➕" /> Add reason</button>
+                </div>
             </Card>
 
             <Card title="Lead rating" sub="The words shown next to every lead (Hot, Warm, Cold by default) and the stars.">

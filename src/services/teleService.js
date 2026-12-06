@@ -158,6 +158,7 @@ export const logCall = async (lead, c0, user) => {
         by: user?.name || 'Team', byUid: user?.uid, startedAt, talkSeconds: Math.max(0, Math.round(c.talkSeconds || 0)),
         talkSource: c.talkSource || 'estimate', result: c.result, stageBefore: lead.stage || 'NEW', stage: c.stage,
         note: (c.note || '').slice(0, 500), nextFollowUp: c.nextFollowUp || null, recordingPath: null,
+        ...(c.lostReason ? { lostReason: c.lostReason } : {}),
         ...(lead.campaignId ? { campaignId: lead.campaignId } : {}),
         createdAt: serverTimestamp(),
     };
@@ -171,9 +172,10 @@ export const logCall = async (lead, c0, user) => {
     const update = {
         stage: c.stage, lastResult: c.result, lastCallAt: startedAt, callCount: increment(visit ? 0 : 1),
         nextFollowUp: c.nextFollowUp || null, lastNote: call.note,
-        activity: arrayUnion({ type: visit ? 'VISIT' : 'CALL', role: visit ? 'Manager' : 'Telecaller', callId: ref.id, result: c.result, stage: c.stage, note: call.note, talkSeconds: call.talkSeconds, at: startedAt, by: call.by }),
+        ...(c.lostReason ? { lostReason: c.lostReason } : {}),
+        activity: arrayUnion({ type: visit ? 'VISIT' : 'CALL', role: visit ? 'Manager' : 'Telecaller', callId: ref.id, result: c.result, stage: c.stage, note: call.note, ...(c.lostReason ? { lostReason: c.lostReason } : {}), ...(c.nextFollowUp ? { nextFollowUp: c.nextFollowUp } : {}), talkSeconds: call.talkSeconds, at: startedAt, by: call.by }),
     };
-    const leadEntry = { type: visit ? 'VISIT' : 'CALL', ...(ref.id ? { callId: ref.id } : {}), result: `${STAGE[c.stage]?.label || c.stage}`, note: call.note, date: startedAt, by: call.by, byId: call.byUid || 'unknown', role: visit ? 'Manager' : 'Telecaller', ...(call.talkSeconds ? { talkSeconds: call.talkSeconds } : {}) };
+    const leadEntry = { type: visit ? 'VISIT' : 'CALL', ...(ref.id ? { callId: ref.id } : {}), result: `${STAGE[c.stage]?.label || c.stage}${c.lostReason ? ` (${c.lostReason})` : ''}`, note: call.note, date: startedAt, by: call.by, byId: call.byUid || 'unknown', role: visit ? 'Manager' : 'Telecaller', ...(call.talkSeconds ? { talkSeconds: call.talkSeconds } : {}) };
     const earlier = fromTeleActivity(lead.activity || [], (s) => STAGE[s]?.label || s);
     // Counsellor picked by the telecaller, who meets the parents on the visit.
     // Or the one picked earlier, when the visit was booked.
@@ -432,6 +434,10 @@ export const campaignStats = (leads) => {
             if (a.result === 'CONNECTED') { tot.connected += 1; p.connected += 1; }
             tot.talk += a.talkSeconds || 0; p.talk += a.talkSeconds || 0;
         });
+        // Calls made in TeleCRM before the move (imported counts, no call records).
+        const here = (l.activity || []).filter(a => a.type === 'CALL').length;
+        const old = Math.max(0, (Number(l.callCount) || 0) - here);
+        if (old) { tot.calls += old; tot.connected += Math.min(old, Number(l.connectedCalls) || 0); tot.talk += Number(l.oldTalkSeconds) || 0; }
         const last = [...(l.activity || [])].reverse().find(a => a.type === 'CALL');
         if (last && st.hot) person(last.by || 'Team').hot += 1;
         if (last && VISITED.includes(l.stage)) person(last.by || 'Team').visited += 1;

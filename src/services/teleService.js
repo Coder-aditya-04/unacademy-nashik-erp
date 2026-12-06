@@ -37,7 +37,11 @@ export const ownerMatch = (owner, people = []) => {
         || people.find(p => String(p.name || '').trim().toLowerCase().split(/\s+/)[0] === o.split(/\s+/)[0]) || null;
 };
 
-export const importLeads = async ({ leads, fileName, uploadName, centerId, user, skipped, people = [] }, onProgress = () => {}) => {
+export const importLeads = async ({ leads, fileName, uploadName, centerId, user, skipped, people = [], campaign = null }, onProgress = () => {}) => {
+    // campaign = {id, name, team, total}: leads with no old caller are shared
+    // out equally to the campaign's team straight away (Aditya, 6 Dec 2026).
+    const team = campaign?.team || [];
+    let turn = Number(campaign?.total) || 0;
     const up = await addDoc(collection(db, UPLOADS), {
         fileName, name: uploadName || fileName, centerId, total: leads.length, saved: 0,
         duplicates: skipped?.dupes || 0, invalid: skipped?.bad || 0,
@@ -47,12 +51,14 @@ export const importLeads = async ({ leads, fileName, uploadName, centerId, user,
     for (let i = 0; i < leads.length; i += CHUNK) {
         const batch = writeBatch(db);
         leads.slice(i, i + CHUNK).forEach(l => {
-            const who = ownerMatch(l.owner, people);
+            let who = ownerMatch(l.owner, people);
             if (who) matched += 1;
+            else if (team.length) { who = team[turn % team.length]; turn += 1; }
             const { owner, ...rest } = l;
             batch.set(doc(collection(db, TELE)), {
                 callCount: 0, lastCallAt: null, nextFollowUp: null,
                 ...rest, centerId, uploadId: up.id, uploadName: uploadName || fileName,
+                ...(campaign ? { campaignId: campaign.id, campaignName: campaign.name } : {}),
                 ...(owner ? { oldOwner: owner } : {}),
                 assignedTo: who ? who.uid : null, assignedToName: who ? who.name : '',
                 ...(who ? { allocatedAt: serverTimestamp(), allocatedBy: user?.name || 'Team' } : {}),
@@ -63,8 +69,9 @@ export const importLeads = async ({ leads, fileName, uploadName, centerId, user,
         saved += Math.min(CHUNK, leads.length - i);
         onProgress(saved);
     }
-    await updateDoc(up, { saved, matched, status: 'DONE' });
-    return { id: up.id, saved, matched };
+    await updateDoc(up, { saved, matched, status: 'DONE', ...(campaign ? { campaignId: campaign.id } : {}) });
+    if (campaign) await updateDoc(doc(db, CAMPAIGNS, campaign.id), { total: increment(saved), uploadIds: arrayUnion(up.id) });
+    return { id: up.id, saved, matched, shared: campaign ? saved - matched : 0 };
 };
 
 export const subscribeUploads = (centerId, cb) => onSnapshot(
@@ -271,6 +278,58 @@ export const createCampaign = async ({ name, centerId, team, leads, uploadIds = 
 };
 
 export const setCampaignStatus = (id, status) => updateDoc(doc(db, CAMPAIGNS, id), { status });
+
+// More leads for a running campaign: shared out to its team, carrying on the
+// round robin where it stopped so everyone stays even.
+export const addToCampaign = async (c, leads, user) => {
+    const team = c.team || [];
+    if (!team.length) throw new Error('This campaign has no callers. Edit it and pick the team first.');
+    const at = Timestamp.now();
+    let turn = Number(c.total) || 0;
+    for (let i = 0; i < leads.length; i += CHUNK) {
+        const batch = writeBatch(db);
+        leads.slice(i, i + CHUNK).forEach(l => {
+            const t = team[turn % team.length]; turn += 1;
+            batch.update(doc(db, TELE, l.id), {
+                campaignId: c.id, campaignName: c.name, assignedTo: t.uid, assignedToName: t.name,
+                allocatedAt: at, allocatedBy: user?.name || 'Team',
+            });
+        });
+        await batch.commit();
+    }
+    await updateDoc(doc(db, CAMPAIGNS, c.id), { total: increment(leads.length) });
+    return leads.length;
+};
+
+// Rename a campaign or change its team. With reshare, the leads nobody has
+// called yet are shared out again among the new team.
+export const updateCampaign = async (c, { name, team, reshare = false }, user) => {
+    const n = String(name || '').trim().slice(0, 80);
+    if (!n) throw new Error('Give the campaign a name.');
+    if (!team.length) throw new Error('Pick at least one caller for the team.');
+    await updateDoc(doc(db, CAMPAIGNS, c.id), { name: n, team: team.map(t => ({ uid: t.uid, name: t.name })), editedBy: user?.name || 'Team', editedAt: serverTimestamp() });
+    const leads = (n !== c.name || reshare) ? await fetchCampaignLeads(c.id) : [];
+    const at = Timestamp.now();
+    let turn = 0; let moved = 0;
+    for (let i = 0; i < leads.length; i += CHUNK) {
+        const batch = writeBatch(db);
+        leads.slice(i, i + CHUNK).forEach(l => {
+            const up = n !== c.name ? { campaignName: n } : {};
+            if (reshare && !(l.callCount > 0) && !l.promotedLeadId) {
+                const t = team[turn % team.length]; turn += 1;
+                if (t.uid !== l.assignedTo) { Object.assign(up, { assignedTo: t.uid, assignedToName: t.name, allocatedAt: at, allocatedBy: user?.name || 'Team' }); moved += 1; }
+            }
+            if (Object.keys(up).length) batch.update(doc(db, TELE, l.id), up);
+        });
+        await batch.commit();
+    }
+    return { moved };
+};
+
+// Every call made on one telecalling lead, oldest first (the lead's history).
+// The centre is part of the query so a Manager's read passes the rules.
+export const fetchLeadCalls = async (teleLeadId, centerId = '') => rows(await getDocs(query(collection(db, CALLS), where('teleLeadId', '==', teleLeadId), where('centerId', '==', centerId || ''))))
+    .sort((a, b) => (a.startedAt?.seconds || 0) - (b.startedAt?.seconds || 0));
 
 export const fetchCampaignLeads = async (campaignId) => rows(await getDocs(query(collection(db, TELE), where('campaignId', '==', campaignId))));
 

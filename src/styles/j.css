@@ -354,3 +354,10 @@
 .kap .led-filter .jb-pick { box-shadow: none !important; background-color: transparent !important; padding-left: 6px !important; }
 .kap .led-refresh { width: 40px; height: 40px; border-radius: 999px; border: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line); transition: transform .3s cubic-bezier(.22,1,.36,1); }
 .kap .led-refresh:hover { transform: rotate(-30deg); }
+/* Watermark with the signed-in person's name (screenshots leave a trace)
+   and no text selection outside input boxes. Not printed. */
+.kap-watermark { position: fixed; inset: 0; z-index: 9999; pointer-events: none; background-repeat: repeat; }
+.kap[data-theme="dark"] .kap-watermark { filter: invert(1); }
+.kap { -webkit-user-select: none; user-select: none; }
+.kap :is(input, textarea, select, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; }
+@media print { .kap-watermark { display: none !important; } }

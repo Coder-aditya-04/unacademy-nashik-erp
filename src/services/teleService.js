@@ -37,7 +37,11 @@ export const ownerMatch = (owner, people = []) => {
         || people.find(p => String(p.name || '').trim().toLowerCase().split(/\s+/)[0] === o.split(/\s+/)[0]) || null;
 };
 
-export const importLeads = async ({ leads, fileName, uploadName, centerId, user, skipped, people = [] }, onProgress = () => {}) => {
+export const importLeads = async ({ leads, fileName, uploadName, centerId, user, skipped, people = [], campaign = null }, onProgress = () => {}) => {
+    // campaign = {id, name, team, total}: leads with no old caller are shared
+    // out equally to the campaign's team straight away (Aditya, 6 Dec 2026).
+    const team = campaign?.team || [];
+    let turn = Number(campaign?.total) || 0;
     const up = await addDoc(collection(db, UPLOADS), {
         fileName, name: uploadName || fileName, centerId, total: leads.length, saved: 0,
         duplicates: skipped?.dupes || 0, invalid: skipped?.bad || 0,
@@ -47,12 +51,14 @@ export const importLeads = async ({ leads, fileName, uploadName, centerId, user,
     for (let i = 0; i < leads.length; i += CHUNK) {
         const batch = writeBatch(db);
         leads.slice(i, i + CHUNK).forEach(l => {
-            const who = ownerMatch(l.owner, people);
+            let who = ownerMatch(l.owner, people);
             if (who) matched += 1;
+            else if (team.length) { who = team[turn % team.length]; turn += 1; }
             const { owner, ...rest } = l;
             batch.set(doc(collection(db, TELE)), {
                 callCount: 0, lastCallAt: null, nextFollowUp: null,
                 ...rest, centerId, uploadId: up.id, uploadName: uploadName || fileName,
+                ...(campaign ? { campaignId: campaign.id, campaignName: campaign.name } : {}),
                 ...(owner ? { oldOwner: owner } : {}),
                 assignedTo: who ? who.uid : null, assignedToName: who ? who.name : '',
                 ...(who ? { allocatedAt: serverTimestamp(), allocatedBy: user?.name || 'Team' } : {}),
@@ -63,8 +69,9 @@ export const importLeads = async ({ leads, fileName, uploadName, centerId, user,
         saved += Math.min(CHUNK, leads.length - i);
         onProgress(saved);
     }
-    await updateDoc(up, { saved, matched, status: 'DONE' });
-    return { id: up.id, saved, matched };
+    await updateDoc(up, { saved, matched, status: 'DONE', ...(campaign ? { campaignId: campaign.id } : {}) });
+    if (campaign) await updateDoc(doc(db, CAMPAIGNS, campaign.id), { total: increment(saved), uploadIds: arrayUnion(up.id) });
+    return { id: up.id, saved, matched, shared: campaign ? saved - matched : 0 };
 };
 
 export const subscribeUploads = (centerId, cb) => onSnapshot(
@@ -118,7 +125,33 @@ export const subscribeCalls = (centerId, since, cb, byUid = null) => {
 
 // One finished call: the call record, the lead's history, and if the lead is
 // now warm enough, a copy on the Admissions board.
-export const logCall = async (lead, c, user) => {
+// Automatic rules on every telecalling call (Aditya, 6 Dec 2026). They are
+// listed for the Manager on Telecalling › Automatic rules (AUTO_RULES).
+const UNANSWERED = ['NO_ANSWER', 'NUMBER_BUSY', 'SWITCHED_OFF'];
+const tomorrowKey = (ms) => { const d = new Date(ms + 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const applyCallRules = (lead, c) => {
+    const out = { ...c };
+    const notes = [];
+    if (UNANSWERED.includes(c.result)) {
+        // 1. Not answered and no call-back date: call again tomorrow.
+        if (!c.nextFollowUp) { out.nextFollowUp = tomorrowKey(c.startedAt || Date.now()); notes.push('Auto: call again tomorrow'); }
+        // 2. Third unanswered call in a row on a new lead: mark it DNP (did not pick up).
+        const past = (lead.activity || []).filter(a => a.type === 'CALL').slice(-2);
+        if ((c.stage || 'NEW') === 'NEW' && past.length === 2 && past.every(a => UNANSWERED.includes(a.result))) { out.stage = 'DNP'; notes.push('Auto: 3 calls not answered, marked DNP'); }
+    }
+    if (notes.length) out.note = [c.note, ...notes].filter(Boolean).join(' · ');
+    return out;
+};
+export const AUTO_RULES = [
+    ['⏰', 'No answer, busy or switched off', 'If the telecaller sets no call-back date, the lead comes back in their queue tomorrow.'],
+    ['📵', 'Three unanswered calls in a row', 'A new lead that did not pick up three times moves to DNP, so the queue shows fresh leads first.'],
+    ['🏫', 'Visit booked', 'The lead moves to the Admissions board with the counsellor the telecaller picked, and that counsellor gets an alert.'],
+    ['🔔', 'A parent\'s call was missed', 'The person whose phone it was gets an alert after 30 minutes if nobody has called back; the Manager sees it on Missed calls.'],
+    ['🔁', 'Admissions stage changes', 'The telecalling stage follows it (visit done, agreed to pay, enrolled), so both pages always match.'],
+];
+
+export const logCall = async (lead, c0, user) => {
+    const c = c0.result === 'VISITED' ? c0 : applyCallRules(lead, c0);
     const startedAt = Timestamp.fromMillis(c.startedAt || Date.now());
     const call = {
         teleLeadId: lead.id, phone: lead.phone, studentName: lead.studentName || '', centerId: lead.centerId || '',
@@ -272,6 +305,61 @@ export const createCampaign = async ({ name, centerId, team, leads, uploadIds = 
 
 export const setCampaignStatus = (id, status) => updateDoc(doc(db, CAMPAIGNS, id), { status });
 
+// More leads for a running campaign: shared out to its team, carrying on the
+// round robin where it stopped so everyone stays even.
+export const addToCampaign = async (c, leads, user) => {
+    const team = c.team || [];
+    if (!team.length) throw new Error('This campaign has no callers. Edit it and pick the team first.');
+    const at = Timestamp.now();
+    let turn = Number(c.total) || 0;
+    for (let i = 0; i < leads.length; i += CHUNK) {
+        const batch = writeBatch(db);
+        leads.slice(i, i + CHUNK).forEach(l => {
+            const t = team[turn % team.length]; turn += 1;
+            batch.update(doc(db, TELE, l.id), {
+                campaignId: c.id, campaignName: c.name, assignedTo: t.uid, assignedToName: t.name,
+                allocatedAt: at, allocatedBy: user?.name || 'Team',
+            });
+        });
+        await batch.commit();
+    }
+    await updateDoc(doc(db, CAMPAIGNS, c.id), { total: increment(leads.length) });
+    return leads.length;
+};
+
+// Rename a campaign or change its team. With reshare, the leads nobody has
+// called yet are shared out again among the new team.
+export const updateCampaign = async (c, { name, team, reshare = false }, user) => {
+    const n = String(name || '').trim().slice(0, 80);
+    if (!n) throw new Error('Give the campaign a name.');
+    if (!team.length) throw new Error('Pick at least one caller for the team.');
+    await updateDoc(doc(db, CAMPAIGNS, c.id), { name: n, team: team.map(t => ({ uid: t.uid, name: t.name })), editedBy: user?.name || 'Team', editedAt: serverTimestamp() });
+    const leads = (n !== c.name || reshare) ? await fetchCampaignLeads(c.id) : [];
+    const at = Timestamp.now();
+    let turn = 0; let moved = 0;
+    for (let i = 0; i < leads.length; i += CHUNK) {
+        const batch = writeBatch(db);
+        leads.slice(i, i + CHUNK).forEach(l => {
+            const up = n !== c.name ? { campaignName: n } : {};
+            if (reshare && !(l.callCount > 0) && !l.promotedLeadId) {
+                const t = team[turn % team.length]; turn += 1;
+                if (t.uid !== l.assignedTo) { Object.assign(up, { assignedTo: t.uid, assignedToName: t.name, allocatedAt: at, allocatedBy: user?.name || 'Team' }); moved += 1; }
+            }
+            if (Object.keys(up).length) batch.update(doc(db, TELE, l.id), up);
+        });
+        await batch.commit();
+    }
+    return { moved };
+};
+
+// Record on the telecalling lead which counsellor meets the parents.
+export const updateTeleCounsellor = (teleLeadId, cn) => updateDoc(doc(db, TELE, teleLeadId), { counsellorUid: cn.uid, counsellorName: cn.name });
+
+// Every call made on one telecalling lead, oldest first (the lead's history).
+// The centre is part of the query so a Manager's read passes the rules.
+export const fetchLeadCalls = async (teleLeadId, centerId = '') => rows(await getDocs(query(collection(db, CALLS), where('teleLeadId', '==', teleLeadId), where('centerId', '==', centerId || ''))))
+    .sort((a, b) => (a.startedAt?.seconds || 0) - (b.startedAt?.seconds || 0));
+
 export const fetchCampaignLeads = async (campaignId) => rows(await getDocs(query(collection(db, TELE), where('campaignId', '==', campaignId))));
 
 // The telecalling CRM list: one centre, narrowed by caller / stage / campaign.
@@ -313,10 +401,15 @@ export const handOver = async (leads, { to = null, rotate = null }, user) => {
 
 // The Manager marks that the parents came to the centre: the lead moves to
 // the Admissions board (same path as a telecaller's "Visit done").
-export const markVisited = (lead, user) => logCall(lead, {
-    result: 'VISITED', stage: lead.stage === 'VISIT_AGREED' ? 'VISIT_AGREED' : 'VISIT_PENDING', talkSeconds: 0, talkSource: 'none',
-    note: 'Parents visited the centre (marked by the Manager)', noPerf: true,
-}, user);
+// A counsellor of the lead's centre must be picked (Aditya, 6 Dec 2026):
+// no lead reaches the Admissions board without one.
+export const markVisited = (lead, user, counsellor) => {
+    if (!counsellor?.uid && !lead.counsellorUid) throw new Error('Pick the counsellor who met the parents.');
+    return logCall(lead, {
+        result: 'VISITED', stage: lead.stage === 'VISIT_AGREED' ? 'VISIT_AGREED' : 'VISIT_PENDING', talkSeconds: 0, talkSource: 'none',
+        note: 'Parents visited the centre (marked by the Manager)', noPerf: true, counsellor: counsellor?.uid ? counsellor : null,
+    }, user);
+};
 
 // Numbers for one campaign, overall and per caller, from its leads.
 export const campaignStats = (leads) => {

@@ -16,14 +16,14 @@ import {
 import { FIELDS, guessMapping, parseCsv, buildLeads, splitLeads } from './sheet';
 import { STAGE, STAGES, RESULT, resultOf } from './constants';
 import { TeleLeads, Campaigns } from './TeleCrm';
-import { subscribeCampaigns } from '../../services/teleService';
+import { subscribeCampaigns, createCampaign, AUTO_RULES } from '../../services/teleService';
 import { Ico, ic } from '../../components/Ico';
 
 const SAMPLE = 'data:text/csv;charset=utf-8,' + encodeURIComponent('Student name,Phone,Parent phone,Class,Course,School,Board,UNSAT score,Rank,Area,Lead source,Collected by\nRiya Patil,9876543210,9876500000,11,NEET 2 year,KN Kela School,State,142,15,College Road,School camp,Vivek Patil\n');
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
 
 /* ---------------- Upload ---------------- */
-const Upload = ({ centre, user, onDone }) => {
+const Upload = ({ centre, user, onDone, campaigns = [], people = [] }) => {
     const toast = useToast();
     const [file, setFile] = useState(null);
     const [sheet, setSheet] = useState(null); // { headers, rows }
@@ -33,6 +33,9 @@ const Upload = ({ centre, user, onDone }) => {
     const [busy, setBusy] = useState(false);
     const [saved, setSaved] = useState(0);
     const [err, setErr] = useState('');
+    // Which campaign these leads go into. '' = keep in the pool and allocate later.
+    const [into, setInto] = useState('');
+    const [team, setTeam] = useState([]);
 
     const read = async (f) => {
         setErr(''); setSheet(null); setFile(f); setName(f.name.replace(/\.(csv|xlsx)$/i, ''));
@@ -58,10 +61,20 @@ const Upload = ({ centre, user, onDone }) => {
     const save = async () => {
         setBusy(true); setSaved(0);
         try {
-            const people = map.owner != null ? await fetchTelecallers(centre).catch(() => []) : [];
-            const r = await importLeads({ leads: result.good, fileName: file.name, uploadName: name.trim() || file.name, centerId: centre, user, people, skipped: { dupes: result.dupes.length, bad: result.bad.length } }, setSaved);
-            toast?.('📥', r.matched ? `${r.saved} leads saved. ${r.matched} went straight to their old telecaller; allocate the rest.` : `${r.saved} leads saved. Allocate them next.`);
-            setSheet(null); setFile(null); onDone(r.id);
+            const owners = map.owner != null ? await fetchTelecallers(centre).catch(() => []) : [];
+            const label = name.trim() || file.name;
+            let campaign = null;
+            if (into === 'NEW') {
+                const crew = people.filter(p => team.includes(p.uid));
+                if (!crew.length) throw new Error('Pick the callers for the new campaign.');
+                const c = await createCampaign({ name: label, centerId: centre, team: crew, leads: [], user });
+                campaign = { id: c.id, name: label.slice(0, 80), team: crew, total: 0 };
+            } else if (into) campaign = campaigns.find(c => c.id === into) || null;
+            const r = await importLeads({ leads: result.good, fileName: file.name, uploadName: label, centerId: centre, user, people: owners, campaign, skipped: { dupes: result.dupes.length, bad: result.bad.length } }, setSaved);
+            toast?.('📥', campaign
+                ? `${r.saved} leads added to ${campaign.name}${r.matched ? `: ${r.matched} kept their old telecaller,` : ','} ${r.shared} shared equally among ${campaign.team.length} callers.`
+                : r.matched ? `${r.saved} leads saved. ${r.matched} went straight to their old telecaller; allocate the rest.` : `${r.saved} leads saved. Allocate them next.`);
+            setSheet(null); setFile(null); onDone(r.id, campaign?.id || null);
         } catch (e) { setErr(e.message); }
         setBusy(false);
     };
@@ -119,6 +132,26 @@ const Upload = ({ centre, user, onDone }) => {
                         </>
                     )}
 
+                    <div className="rounded-2xl p-3 mt-4" style={{ background: 'var(--cream)' }}>
+                        <label className="flex flex-wrap items-center gap-2 text-[13px] font-bold">Put these leads into
+                            <select value={into} onChange={e => setInto(e.target.value)} className="jb-input !w-auto !py-1.5" aria-label="Campaign">
+                                <option value="">No campaign: keep them waiting, I'll allocate later</option>
+                                {campaigns.filter(c => c.status !== 'DONE').map(c => <option key={c.id} value={c.id}>{`${c.name} (${(c.team || []).length} callers)`}</option>)}
+                                <option value="NEW">A new campaign named after this upload…</option>
+                            </select>
+                        </label>
+                        {into === 'NEW' && (
+                            <div className="flex flex-wrap gap-1.5 mt-2">
+                                {people.length === 0 ? <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>No telecallers at this centre yet.</span> : people.map(p => (
+                                    <button key={p.uid} type="button" aria-pressed={team.includes(p.uid)} onClick={() => setTeam(x => (x.includes(p.uid) ? x.filter(y => y !== p.uid) : [...x, p.uid]))}
+                                        className={`jb-act ${team.includes(p.uid) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(team.includes(p.uid) ? '✓ ' : '')}{ic(p.name)}</button>
+                                ))}
+                            </div>
+                        )}
+                        <p className="text-[12.5px] mt-1.5" style={{ color: 'var(--muted)' }}>{ic(into
+                            ? `They are shared out equally to the campaign's callers as soon as they are saved${map.owner != null ? ' (leads whose old TeleCRM caller matches a telecaller keep that caller)' : ''}. You can still move any of them later in Allocate.`
+                            : 'They wait in the pool until you allocate them or add them to a campaign.')}</p>
+                    </div>
                     <div className="flex flex-wrap items-center gap-3 mt-4">
                         <input value={name} onChange={e => setName(e.target.value)} placeholder="Name this upload, e.g. School camp Nov 26" maxLength={80}
                             className="flex-1 min-w-[220px] rounded-xl px-3 py-2 text-[13.5px]" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }} />
@@ -378,15 +411,27 @@ const TeleHome = ({ userProfile }) => {
                 <div className="flex flex-wrap gap-2">
                     {isDir && <Seg size="sm" label="Centre" options={CENTRES.filter(c => c.value !== 'ALL')} value={centre} onChange={setCentre} />}
                     <Seg size="sm" label="View" value={tab} onChange={setTab} pillBg="var(--ink)" onInk="var(--on-ink)"
-                        options={[{ value: 'LEADS', label: '📋 Leads' }, { value: 'CAMPAIGNS', label: '📣 Campaigns' }, { value: 'UPLOAD', label: '📥 Upload' }, { value: 'ALLOCATE', label: '🎧 Allocate' }, { value: 'CALLS', label: '📞 Calls & recordings' }]} />
+                        options={[{ value: 'LEADS', label: '📋 Leads' }, { value: 'CAMPAIGNS', label: '📣 Campaigns' }, { value: 'UPLOAD', label: '📥 Upload' }, { value: 'ALLOCATE', label: '🎧 Allocate' }, { value: 'CALLS', label: '📞 Calls & recordings' }, { value: 'RULES', label: '⚙️ Automatic rules' }]} />
                 </div>
             </div>
 
+            {tab === 'RULES' && (
+                <Card title="Automatic rules" sub="These run by themselves on every call, so no lead is forgotten. Tell us any new rule you want and it is added here.">
+                    <ul className="flex flex-col gap-2">
+                        {AUTO_RULES.map(([e, when, then]) => (
+                            <li key={when} className="flex items-start gap-3 rounded-2xl px-3.5 py-3" style={{ background: 'var(--cream)' }}>
+                                <span aria-hidden="true" className="text-[18px] mt-0.5"><Ico e={e} /></span>
+                                <span><b className="block text-[14px]">{ic(`When: ${when}`)}</b><span className="text-[13.5px]">{ic(`Then: ${then}`)}</span></span>
+                            </li>
+                        ))}
+                    </ul>
+                </Card>
+            )}
             {tab === 'LEADS' && <TeleLeads centre={centre} user={userProfile} people={people} campaigns={campaigns} />}
             {tab === 'CAMPAIGNS' && <Campaigns centre={centre} user={userProfile} people={people} uploads={uploads} />}
             {tab === 'UPLOAD' && (
                 <>
-                    <Upload centre={centre} user={userProfile} onDone={(id) => { setUploadId(id); setTab('ALLOCATE'); }} />
+                    <Upload centre={centre} user={userProfile} campaigns={campaigns} people={people} onDone={(id, cid) => { setUploadId(id); setTab(cid ? 'CAMPAIGNS' : 'ALLOCATE'); }} />
                     <Card title="Upload history" sub={`${uploads.length} files for ${CENTRE_NAME[centre]}`}>
                         {uploads.length === 0 ? <Empty emoji="🗂️">No uploads yet.</Empty> : (
                             <table className="w-full text-[13px] block sm:table overflow-x-auto">

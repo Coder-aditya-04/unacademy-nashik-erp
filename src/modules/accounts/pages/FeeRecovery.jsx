@@ -1,3 +1,4 @@
+import { canExport } from '../../../utils/canExport';
 import React, { useState, useEffect } from 'react';
 import { getCachedAdmissions } from '../../../services/cacheService';
 import { Download } from 'lucide-react';
@@ -261,7 +262,7 @@ const FeeRecovery = ({ userProfile }) => {
                     <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{ic(loading ? 'Working out who owes what…' : `${filtered.length} students · ${showUpcomingOnly ? 'late or due in the next 7 days' : 'everyone with a balance'}`)}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={exportToCSV} className="jb-act jb-act-soft"><Download className="w-4 h-4" /> Export</button>
+                    {canExport(userProfile) && <button type="button" onClick={exportToCSV} className="jb-act jb-act-soft"><Download className="w-4 h-4" /> Export</button>}
                 </div>
             </div>
 

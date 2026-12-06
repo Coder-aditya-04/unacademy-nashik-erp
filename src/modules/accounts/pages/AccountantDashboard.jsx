@@ -1,3 +1,4 @@
+import { canExport } from '../../../utils/canExport';
 import React, { useEffect, useState } from 'react';
 import { db } from '../../../firebase';
 import { doc, getDoc, updateDoc, arrayUnion, increment, Timestamp, deleteDoc, serverTimestamp, runTransaction } from 'firebase/firestore';
@@ -996,9 +997,11 @@ const AccountantDashboard = ({ userProfile }) => {
                                     Showing <span className="text-indigo-600">{Math.min(activeList.length, limitCount)}</span> of <span className="text-slate-800">{ic(activeList.length)}</span>
                                 </div>
                             </div>
+                            {canExport(userProfile) && (
                             <button onClick={() => exportToCSV(activeList, "Fee_Collection")} className="flex items-center gap-2 px-4 py-2 bg-white text-emerald-700 border border-emerald-200 rounded-lg text-sm font-bold hover:bg-emerald-50 transition shadow-sm hover:scale-105 active:scale-95">
                                 <Download className="w-4 h-4" /> Export CSV
                             </button>
+                            )}
                         </div>
 
                         <div className="rounded-xl border border-slate-200 overflow-hidden">

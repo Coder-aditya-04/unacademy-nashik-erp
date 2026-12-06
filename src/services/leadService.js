@@ -1,5 +1,10 @@
+import { centreIds } from './scope';
+import { syncTeleStage } from './teleService';
 import { db } from '../firebase';
 import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, arrayUnion, Timestamp, getDoc, deleteDoc, limit } from 'firebase/firestore';
+import { diffChanges } from '../utils/timeline';
+import { isCounsellor, ymdLocal } from '../utils/targets';
+import { addSession } from './perfService';
 
 
 const LEADS_COLLECTION = "leads";
@@ -30,6 +35,7 @@ export const createLead = async (leadData, createdBy) => {
             board: leadData.board || "",
             currentStandard: leadData.currentStandard || "",
             address: leadData.address || "",
+            city: (leadData.city || "").trim(),
             remarks: leadData.remarks || "",
 
             // System Data
@@ -46,7 +52,8 @@ export const createLead = async (leadData, createdBy) => {
             // AUTO-ASSIGN Logic: If "assignedTo" is not provided, assign it to the CREATOR (Self-Assign)
             // This ensures Directors/Managers see their own leads in "My Dashboard"
             assignedTo: leadData.assignedTo || createdBy.uid,
-            assignedByName: leadData.assignedByName || createdBy.name,
+            assignedByName: leadData.assignedByName || createdBy.name || "",
+            assignedToName: leadData.assignedByName || createdBy.name || "",
 
             // Timeline (The History Log)
             timeline: [
@@ -57,6 +64,9 @@ export const createLead = async (leadData, createdBy) => {
                     by: createdBy?.name || "System"
                 }
             ],
+
+            // Extra fields some screens add (front desk: walk-in queue, parent name, hostel).
+            ...(leadData.extra || {}),
 
             createdAt: serverTimestamp(),
             lastUpdated: serverTimestamp()
@@ -71,6 +81,33 @@ export const createLead = async (leadData, createdBy) => {
 };
 
 // 1.5 CHECK DUPLICATE LEAD
+// Strict duplicate check (Aditya, 21 Nov 2026): a number may already be an
+// enquiry (student or parent phone), an admission, or a telecalling lead
+// that has not visited yet. Small lookups (limit 5) are allowed across
+// centres by the rules. Each part fails quietly, so one refusal never hides
+// the others. Returns { lead, adm, tele } (each null when not found).
+const DEAD_ADMISSION = ['REFUNDED', 'CANCELLED', 'REJECTED'];
+export const findPhoneEverywhere = async (value) => {
+    const p = String(value || '').replace(/\D/g, '').slice(-10);
+    if (p.length !== 10) return { lead: null, adm: null, tele: null };
+    const rows = (q) => getDocs(q).then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => []);
+    const leads = collection(db, LEADS_COLLECTION);
+    const tele = collection(db, 'tele_leads');
+    const [a, b, c, d, e] = await Promise.all([
+        rows(query(leads, where('phone', '==', p), limit(5))),
+        rows(query(leads, where('parentPhone', '==', p), limit(5))),
+        rows(query(collection(db, 'admissions'), where('phone', '==', p), limit(5))),
+        rows(query(tele, where('phone', '==', p), limit(5))),
+        rows(query(tele, where('parentPhone', '==', p), limit(5))),
+    ]);
+    return {
+        lead: a[0] || b[0] || null,
+        adm: c.find(x => !DEAD_ADMISSION.includes(String(x.status || '').toUpperCase())) || null,
+        // A telecalling lead that already moved to Admissions shows up as its enquiry.
+        tele: [...d, ...e].find(x => !x.promotedLeadId) || null,
+    };
+};
+
 export const checkLeadExists = async (value, type = 'PHONE') => {
     try {
         if (!value) return { exists: false };
@@ -87,7 +124,16 @@ export const checkLeadExists = async (value, type = 'PHONE') => {
             queryValue = String(value).trim();
         }
 
-        const q = query(collection(db, LEADS_COLLECTION), where(field, "==", queryValue));
+        if (type === 'PHONE') {
+            const hit = await findPhoneEverywhere(queryValue);
+            const t = hit.tele;
+            const found = hit.lead
+                || (hit.adm && { ...hit.adm, id: hit.adm.leadId || hit.adm.id, assignedByName: hit.adm.counsellorName, source: 'Admission' })
+                || (t && { ...t, assignedByName: t.assignedToName ? `${t.assignedToName} (telecalling)` : 'Telecalling', source: t.campaignName || t.uploadName || 'Telecalling', tele: true });
+            return found ? { exists: true, lead: found } : { exists: false };
+        }
+
+        const q = query(collection(db, LEADS_COLLECTION), where(field, "==", queryValue), limit(5));
 
         const snapshot = await getDocs(q);
         if (!snapshot.empty) {
@@ -123,7 +169,7 @@ export const fetchLeads = async (userProfile) => {
             // Manager: Can see ALL leads for their center
             const managerCenterId = (userProfile.centerId || "").trim().toUpperCase();
             if (managerCenterId) {
-                const q = query(leadsRef, where("centerId", "==", managerCenterId));
+                const q = query(leadsRef, where("centerId", "in", centreIds(String(managerCenterId).toUpperCase())));
                 const snapshot = await getDocs(q);
                 docs = snapshot.docs;
             } else {
@@ -337,7 +383,7 @@ export const subscribeToLeads = (userProfile, onUpdate) => {
     if (role === 'MANAGER' && userProfile.centerId) {
         const q = query(
             collection(db, LEADS_COLLECTION),
-            where("centerId", "==", userProfile.centerId)
+            where("centerId", "in", centreIds(String(userProfile.centerId).toUpperCase()))
         );
         return onSnapshot(q, (snapshot) => {
             const leads = snapshot.docs.map(doc => ({
@@ -428,6 +474,7 @@ export const updateLead = async (leadId, updates, userProfile) => {
             board: updates.board,
             currentStandard: updates.currentStandard,
             address: updates.address,
+            ...(updates.city !== undefined && { city: String(updates.city || '').trim() }),
             remarks: updates.remarks,
 
             // Source Update Logic (Only if provided)
@@ -440,7 +487,17 @@ export const updateLead = async (leadId, updates, userProfile) => {
         // Remove undefined keys
         Object.keys(cleanUpdates).forEach(key => cleanUpdates[key] === undefined && delete cleanUpdates[key]);
 
+        // Everyone sees who changed what: log real edits to the timeline.
+        const changes = diffChanges(leadData || {}, cleanUpdates);
+        if (changes.length) {
+            cleanUpdates.timeline = arrayUnion({
+                type: 'CHANGE', changes, date: Timestamp.now(),
+                by: userProfile?.name || 'Team', byId: userProfile?.uid || 'unknown', role: userProfile?.role || '',
+            });
+        }
+
         await updateDoc(leadRef, cleanUpdates);
+        if (cleanUpdates.status && leadData?.teleLeadId && cleanUpdates.status !== leadData.status) syncTeleStage(leadData, cleanUpdates.status, userProfile);
 
         // SYNC ADMISSION IF PRESENT
         if (leadData && leadData.admissionId) {
@@ -494,6 +551,18 @@ export const updateLead = async (leadId, updates, userProfile) => {
         console.error("Error updating lead:", error);
         return { success: false, error: error.message };
     }
+};
+
+// Hot / Warm / Cold and 1-5 stars, like TeleCRM. The change is logged.
+export const setLeadRating = async (leadId, rating, before, userProfile) => {
+    const to = { temperature: rating.temperature || null, stars: Number(rating.stars) || 0 };
+    await updateDoc(doc(db, LEADS_COLLECTION, leadId), {
+        temperature: to.temperature, stars: to.stars, lastUpdated: serverTimestamp(),
+        timeline: arrayUnion({
+            type: 'RATING', to, from: { temperature: before?.temperature || null, stars: Number(before?.stars) || 0 },
+            date: Timestamp.now(), by: userProfile?.name || 'Team', byId: userProfile?.uid || 'unknown', role: userProfile?.role || '',
+        }),
+    });
 };
 
 // 4. ASSIGN LEAD TO STAFF
@@ -610,7 +679,8 @@ export const addInteraction = async (leadId, interactionData, userProfile) => {
             note: interactionData.note || "",
             date: Timestamp.now(),
             by: userProfile?.name || "Team",
-            byId: userProfile?.uid || "unknown"
+            byId: userProfile?.uid || "unknown",
+            role: userProfile?.role || ""
         };
 
         // Update Lead Status if provided (e.g., change from NEW to VISITED)
@@ -630,6 +700,10 @@ export const addInteraction = async (leadId, interactionData, userProfile) => {
         }
 
         await updateDoc(leadRef, updatePayload);
+        // The telecalling copy follows a stage change (Lost, Duplicate, Visited…).
+        if (interactionData.newStatus) {
+            getDoc(leadRef).then(s => { if (s.exists() && s.data().teleLeadId) syncTeleStage(s.data(), interactionData.newStatus, userProfile); }).catch(() => {});
+        }
         return { success: true };
 
     } catch (error) {
@@ -661,7 +735,7 @@ export const fetchTodaysTasks = async (userProfile) => {
         else if (userProfile.role?.toUpperCase() === 'MANAGER') {
             const managerCenterId = (userProfile.centerId || "").trim().toUpperCase();
             if (managerCenterId) {
-                const q = query(leadsRef, where("centerId", "==", managerCenterId));
+                const q = query(leadsRef, where("centerId", "in", centreIds(String(managerCenterId).toUpperCase())));
                 const snapshot = await getDocs(q);
                 docs = snapshot.docs;
             }
@@ -828,27 +902,36 @@ export const fetchCounsellorStats = async (userProfile) => {
 };
 
 // 7. SAVE QUOTE TO TIMELINE
+// Saving a quote is how counselling is marked done (Manager, 5 Dec 2026): the
+// first quote of the day on an enquiry also adds "Parents counselled" and
+// counts one session for a counsellor. A quote needs an existing enquiry.
 export const saveQuoteToHistory = async (leadId, quoteData, userProfile) => {
     try {
+        if (!leadId) return { success: false, error: 'Add the enquiry first.' };
         const leadRef = doc(db, "leads", leadId);
-
-        // Create a special timeline entry for the quote
-        const newEntry = {
+        const snap = await getDoc(leadRef);
+        if (!snap.exists()) return { success: false, error: 'Enquiry not found.' };
+        const today = ymdLocal();
+        const already = snap.data().counselledOn === today;
+        const entries = [{
             type: "QUOTE",
-            result: `Quoted ₹${quoteData.finalFee.toLocaleString()}`,
+            result: `Quoted ₹${Number(quoteData.finalFee || 0).toLocaleString('en-IN')}`,
             note: `Discount: ${quoteData.discount}%, Plan: ${quoteData.plan}`,
-            amount: quoteData.finalFee, // Store raw number for reports later
+            amount: quoteData.finalFee,
             date: Timestamp.now(),
             by: userProfile?.name || "Team"
-        };
-
+        }];
+        if (!already) entries.push({ type: 'VISIT', result: 'Parents counselled (fee quote given)', note: '', date: Timestamp.now(), by: userProfile?.name || 'Counsellor', byId: userProfile?.uid || 'unknown', role: 'Counsellor' });
         await updateDoc(leadRef, {
-            timeline: arrayUnion(newEntry),
-            budgetQuoted: quoteData.finalFee, // Update main field for filtering
+            timeline: arrayUnion(...entries),
+            budgetQuoted: quoteData.finalFee,
+            counselledOn: today,
+            ...(['NEW', 'ASSIGNED', 'CONTACTED', 'INTERESTED', ''].includes(String(snap.data().status || '').toUpperCase()) ? { status: 'COUNSELLING_DONE' } : {}),
             lastUpdated: serverTimestamp()
         });
-
-        return { success: true };
+        if (!already && isCounsellor(userProfile?.role)) await addSession(userProfile, 1).catch(e => console.warn('session', e));
+        if (snap.data().teleLeadId) syncTeleStage(snap.data(), 'COUNSELLING_DONE', userProfile);
+        return { success: true, counselled: !already };
     } catch (error) {
         console.error("Error saving quote:", error);
         return { success: false, error: error.message };

@@ -13,7 +13,29 @@ const loadImage = (url) => {
 };
 
 // 1. ADMISSION QUOTE (Redesigned)
-export const generateAdmissionPDF = async (studentDetails, feeResult, schedule, centerInfo, refunds) => {
+
+// One parent signature, right after the refund policy (Aditya, 5 Dec 2026).
+// Returns the y below it.
+const parentSignature = (doc, y, pageHeight) => {
+    let yy = y + 18;
+    if (yy + 12 > pageHeight - 22) { doc.addPage(); yy = 34; }
+    doc.setDrawColor(90);
+    doc.setLineWidth(0.3);
+    doc.line(14, yy, 84, yy);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(0);
+    doc.text("Parent's signature", 14, yy + 5);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7);
+    doc.setTextColor(100);
+    doc.text("I have read and agree to the refund policy above.", 14, yy + 9);
+    return yy + 10;
+};
+// opts.blob: return a blob URL to show on screen instead of downloading.
+const finish = (doc, name, opts) => (opts && opts.blob ? doc.output('bloburl') : doc.save(name));
+
+export const generateAdmissionPDF = async (studentDetails, feeResult, schedule, centerInfo, refunds, opts = {}) => {
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.width;
     const pageHeight = doc.internal.pageSize.height;
@@ -185,6 +207,7 @@ export const generateAdmissionPDF = async (studentDetails, feeResult, schedule, 
         });
         finalY = doc.lastAutoTable.finalY;
     }
+    parentSignature(doc, finalY, pageHeight);
 
     // --- 6. FOOTER ---
     const footerY = pageHeight - 15;
@@ -194,14 +217,13 @@ export const generateAdmissionPDF = async (studentDetails, feeResult, schedule, 
     doc.setFontSize(7);
     doc.setTextColor(120);
     doc.text("This is not an original receipt. It is just a quote of the fee.", 14, footerY + 5);
-    doc.text("This is a computer-generated document. No signature is required.", 14, footerY + 9);
-    doc.text(`Generated on: ${new Date().toLocaleString()}`, pageWidth - 14, footerY + 5, { align: "right" });
+    doc.text(`Generated on: ${new Date().toLocaleString('en-IN')}`, pageWidth - 14, footerY + 5, { align: "right" });
 
     doc.setFontSize(8);
     doc.setTextColor(centerInfo.color[0], centerInfo.color[1], centerInfo.color[2]);
     doc.text(centerInfo.name, 14, footerY + 13);
 
-    doc.save(`${studentDetails.name || 'Student'}_Quote.pdf`);
+    return finish(doc, `${studentDetails.name || 'Student'}_Quote.pdf`, opts);
 };
 
 // 2. TOKEN RECEIPT (Premium Redesign)
@@ -307,7 +329,7 @@ export const generateTokenReceipt = async (studentData) => {
     doc.setFontSize(7);
     doc.setTextColor(120);
     doc.text("* Registration fees are non-refundable.", 14, footerY + 5);
-    doc.text(`Generated on: ${new Date().toLocaleString()}`, pageWidth - 14, footerY + 5, { align: "right" });
+    doc.text(`Generated on: ${new Date().toLocaleString('en-IN')}`, pageWidth - 14, footerY + 5, { align: "right" });
 
     doc.save(`${studentData.studentName}_TokenReceipt.pdf`);
 };
@@ -315,7 +337,7 @@ export const generateTokenReceipt = async (studentData) => {
 // HELPER: Find Next Due Date
 
 // 4. FINAL PROFESSIONAL INVOICE (Premium Redesign - COMPACT, SINGLE PAGE OPTIMIZED)
-export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedule, refunds) => {
+export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedule, refunds, opts = {}) => {
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.width;
     const pageHeight = doc.internal.pageSize.height;
@@ -345,8 +367,8 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
     doc.line(14, 35, pageWidth - 14, 35); // 40 -> 35
 
     // --- 2. META DATA (Compact) ---
-    const invNo = `INV-${Date.now().toString().slice(-6)}`;
-    const dateStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+    const invNo = opts.invoiceNo || `INV-${Date.now().toString().slice(-6)}`;
+    const dateStr = (opts.paidOn || new Date()).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
 
     doc.setFontSize(14); // Reduced from 18
     doc.setTextColor(30);
@@ -537,10 +559,12 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
         }
     });
 
+    const signedY = parentSignature(doc, doc.lastAutoTable.finalY, pageHeight);
+
     // --- 7. FOOTER ---
     let finalFooterY = pageHeight - 15;
-    // Overlap check - only if table bleeds into footer area
-    if (doc.lastAutoTable.finalY > finalFooterY - 10) {
+    // Overlap check - only if the table or the signature bleeds into the footer area
+    if (signedY > finalFooterY - 10) {
         doc.addPage();
         finalFooterY = pageHeight - 20;
     }
@@ -552,7 +576,7 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
     doc.setTextColor(100);
     doc.text(`For ${centerInfo.name}`, pageWidth - 40, finalFooterY, { align: 'center' });
 
-    doc.text(`Generated on: ${new Date().toLocaleString()}`, 14, finalFooterY);
+    doc.text(`Generated on: ${new Date().toLocaleString('en-IN')}`, 14, finalFooterY);
 
-    doc.save(`${student.studentName}_Invoice.pdf`);
+    return finish(doc, `${student.studentName}_Invoice.pdf`, opts);
 };

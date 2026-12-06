@@ -1,0 +1,617 @@
+// Telecalling CRM and campaigns (Aditya after the manager meeting, 5 Dec 2026).
+// - Every telecalling lead lives here. It moves to the Admissions board only
+//   once the parents have visited the centre.
+// - A campaign is a named set of leads given to a team of telecallers. The
+//   Manager can give leads to a different caller for a fresh call, and sees
+//   each campaign's numbers, centre by centre.
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Card, Empty, Tile, Count, Avatar, Layer, Contact } from '../../components/j';
+import { RecordingPlayer } from '../../components/j/CallRecording';
+import { RESULT } from './constants';
+import { getCounsellorsByCenter } from '../../services/userService';
+import { assignLead } from '../../services/leadService';
+import { useToast } from '../../components/j/context';
+import { ago, dateLabel } from '../j/data';
+import { toMs } from '../../components/j/util';
+import { subscribeLeads } from '../../services/cacheService';
+import {
+    subscribeCampaigns, campaignPool, createCampaign, setCampaignStatus, fetchCampaignLeads,
+    fetchTeleLeads, handOver, markVisited, campaignStats, addToCampaign, updateCampaign, fetchLeadCalls, updateTeleCounsellor,
+} from '../../services/teleService';
+import { STAGE, STAGES } from './constants';
+import { Ico, ic } from '../../components/Ico';
+import { useLeadOptions } from '../../utils/leadOptions';
+import { GroupTotals, BarList, CallingProgress, FollowUps } from './Reports';
+import { lostReasonRows, resultRows } from './reportData';
+import { groupOf } from './constants';
+
+const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round((s || 0) / 60)}m`);
+const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
+const JOINED = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'];
+// Leads worth a fresh call by someone else: called, but not interested yet.
+const RECALL = ['NEW', 'NATC', 'DNP', 'COLD', 'WARM'];
+
+const Chip = ({ stage }) => {
+    const s = STAGE[stage || 'NEW'] || STAGE.NEW;
+    return <span className="inline-block rounded-full px-2 py-0.5 text-[11.5px] font-bold whitespace-nowrap" style={{ background: `${s.tone}26`, color: 'var(--ink)', boxShadow: `inset 0 0 0 1px ${s.tone}66` }}>{ic(s.label)}</span>;
+};
+
+// Which campaign leads became admissions, from the Admissions board copies.
+const useAdmitted = (centre) => {
+    const [board, setBoard] = useState(null);
+    useEffect(() => subscribeLeads(centre, (d) => setBoard(d || [])), [centre]);
+    return useMemo(() => {
+        const m = new Map();
+        (board || []).forEach(l => { if (l.teleLeadId) m.set(l.teleLeadId, !!(l.admissionId || JOINED.includes(l.status))); });
+        return m;
+    }, [board]);
+};
+
+
+/* ---------------- One lead's full history (owner view) ---------------- */
+// Every call on the lead: who called, when, how long, what the parent said,
+// the stage it moved to, the recording, and whether the call was made on the
+// follow-up day that was promised or late.
+const dayKey = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const stamp = (ms) => new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+export const LeadHistory = ({ lead, onClose }) => {
+    const [calls, setCalls] = useState(null);
+    useEffect(() => {
+        let live = true;
+        fetchLeadCalls(lead.id, lead.centerId || '').then(r => live && setCalls(r)).catch(e => { console.error(e); if (live) setCalls([]); });
+        return () => { live = false; };
+    }, [lead.id, lead.centerId]);
+    const events = useMemo(() => {
+        const out = [];
+        let due = null;
+        (calls || []).forEach(c => {
+            const ms = toMs(c.startedAt) || 0;
+            const late = due && dayKey(ms) > due ? Math.round((new Date(dayKey(ms)) - new Date(due)) / 864e5) : 0;
+            out.push({ kind: 'CALL', ms, c, late, due });
+            due = c.nextFollowUp ? String(c.nextFollowUp).slice(0, 10) : null;
+        });
+        (lead.activity || []).forEach(a => {
+            // Calls, stage changes and tasks brought over from TeleCRM.
+            if (a.old && a.type === 'CALL') out.push({ kind: 'CALL', ms: toMs(a.at) || 0, c: { ...a, startedAt: a.at, by: `${a.by} (TeleCRM)` } });
+            if (a.old && a.type === 'STAGE') out.push({ kind: 'OLDSTAGE', ms: toMs(a.at) || 0, a });
+            if (a.old && a.type === 'TASK') out.push({ kind: 'TASK', ms: toMs(a.at) || 0, a });
+            if (a.old && a.type === 'NOTE') out.push({ kind: 'NOTE', ms: toMs(a.at) || 0, a });
+            if (a.type === 'HANDOVER') out.push({ kind: 'HANDOVER', ms: toMs(a.at) || 0, a });
+            if (a.type === 'VISIT') out.push({ kind: 'VISIT', ms: toMs(a.at) || 0, a });
+        });
+        if (toMs(lead.allocatedAt)) out.push({ kind: 'GIVEN', ms: toMs(lead.allocatedAt), a: { to: lead.assignedToName, by: lead.allocatedBy } });
+        if (toMs(lead.createdAt)) out.push({ kind: 'ADDED', ms: toMs(lead.createdAt), a: { up: lead.uploadName } });
+        return out.sort((x, y) => y.ms - x.ms);
+    }, [calls, lead]);
+    const pending = lead.nextFollowUp && String(lead.nextFollowUp).slice(0, 10) < dayKey(Date.now());
+    return (
+        <Layer>
+            <div className="fixed inset-0 z-[70] flex justify-end shell-fade" style={{ background: 'rgba(17,25,21,.4)' }} onClick={onClose}>
+                <aside className="w-full max-w-[560px] h-full overflow-y-auto p-5 sm:p-6" style={{ background: 'var(--bg, var(--cream))' }} onClick={e => e.stopPropagation()} role="dialog" aria-label={`History of ${lead.studentName || lead.phone}`}>
+                    <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                            <h2 className="jb-h text-[22px] leading-tight">{ic(lead.studentName || 'No name')}</h2>
+                            <p className="text-[13px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic([lead.phone, lead.school, lead.currentClass].filter(Boolean).join(' · '))}</p>
+                        </div>
+                        <button type="button" className="jb-act jb-act-line !px-3" onClick={onClose} aria-label="Close">✕</button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 mt-3">
+                        <Chip stage={lead.stage} />
+                        <span className="text-[12.5px]">Caller: <b>{ic(lead.assignedToName || 'Not given')}</b></span>
+                        {lead.campaignName && <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>· {ic(lead.campaignName)}</span>}
+                        <span className="ml-auto"><Contact name={lead.studentName} phone={lead.phone} size="sm" /></span>
+                    </div>
+                    {lead.nextFollowUp && (
+                        <p className="text-[13px] font-semibold rounded-2xl px-3 py-2 mt-3" style={{ background: pending ? 'var(--t-coral)' : 'var(--t-butter)' }}>
+                            <Ico e="⏰" /> {ic(`Next call promised for ${dateLabel(new Date(String(lead.nextFollowUp).slice(0, 10)).getTime())}${pending ? ': overdue, not called yet' : ''}`)}
+                        </p>
+                    )}
+                    {lead.promotedLeadId && <Link to={`/staff/leads/${lead.promotedLeadId}`} className="jb-act jb-act-ink mt-3 inline-flex">Open on the Admissions board ›</Link>}
+                    {lead.oldRemarks && !(lead.activity || []).some(a => a.old && a.type === 'NOTE') && (
+                        <div className="rounded-2xl px-3.5 py-2.5 mt-3" style={{ background: 'var(--cream2)' }}>
+                            <p className="text-[12px] font-bold mb-1" style={{ color: 'var(--muted)' }}>REMARKS FROM TELECRM</p>
+                            {String(lead.oldRemarks).split(' | ').map((r, i) => <p key={i} className="text-[13px]">{ic(r)}</p>)}
+                        </div>
+                    )}
+                    <h3 className="text-[13px] font-bold mt-5 mb-2" style={{ color: 'var(--muted)' }}>{ic(`TIMELINE · ${events.filter(x => x.kind === 'CALL').length} calls`)}</h3>
+                    {calls === null ? <div className="jb-sk h-40 rounded-2xl" /> : events.length === 0 ? <Empty emoji="📭">Nothing has happened on this lead yet.</Empty> : (
+                        <ol className="flex flex-col gap-2">
+                            {events.map((e, i) => (
+                                <li key={i} className="rounded-2xl px-3.5 py-2.5" style={{ background: 'var(--panel)', boxShadow: 'inset 0 0 0 1px var(--line)' }}>
+                                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                                        <b className="text-[13.5px]">
+                                            {e.kind === 'CALL' ? ic(`${e.c.direction === 'IN' ? (e.c.result === 'MISSED' ? '📵 Missed call from them' : '📲 They called') : `${RESULT[e.c.result]?.e || '📞'} ${RESULT[e.c.result]?.label || 'Call'}`} · ${e.c.by || 'Telecaller'}`)
+                                                : e.kind === 'HANDOVER' ? ic(`🔁 Given from ${e.a.from} to ${e.a.to}`)
+                                                : e.kind === 'VISIT' ? ic('🏫 Parents visited the centre')
+                                                : e.kind === 'GIVEN' ? ic(`👤 Given to ${e.a.to || 'a caller'}${e.a.by ? ` by ${e.a.by}` : ''}`)
+                                                : e.kind === 'OLDSTAGE' ? ic(`🔀 ${STAGE[e.a.stage]?.label || e.a.stage}${e.a.lostReason ? ` (${e.a.lostReason})` : ''} · ${e.a.by} (TeleCRM)`)
+                                                : e.kind === 'TASK' ? ic(`📅 Follow-up task${e.a.due ? ` for ${stamp(e.a.due)}` : ''} · ${e.a.by} (TeleCRM)`)
+                                                : e.kind === 'NOTE' ? ic(`📝 Remark · ${e.a.by} (TeleCRM)`)
+                                                : ic(`📥 Added${e.a.up ? ` from ${e.a.up}` : ''}`)}
+                                        </b>
+                                        <span className="text-[12px] tabular-nums" style={{ color: 'var(--muted)' }}>{stamp(e.ms)}</span>
+                                    </div>
+                                    {e.kind === 'CALL' && (
+                                        <>
+                                            <div className="flex flex-wrap items-center gap-2 mt-1 text-[12.5px]">
+                                                {e.c.stage && <Chip stage={e.c.stage} />}
+                                                <span>{ic(e.c.talkSeconds ? `${mins(e.c.talkSeconds)} talk` : 'No talk')}</span>
+                                                {e.late > 0 && <span className="font-bold px-2 py-0.5 rounded-full" style={{ background: 'var(--t-coral)' }}>{ic(`${e.late} ${e.late === 1 ? 'day' : 'days'} late`)}</span>}
+                                                {e.due && !e.late && <span className="px-2 py-0.5 rounded-full" style={{ background: 'var(--okbg)' }}>On time</span>}
+                                                {e.c.nextFollowUp && <span style={{ color: 'var(--muted)' }}>{ic(`Next call: ${dateLabel(new Date(String(e.c.nextFollowUp).slice(0, 10)).getTime())}`)}</span>}
+                                            </div>
+                                            {e.c.note && <p className="text-[13px] mt-1">“{ic(e.c.note)}”</p>}
+                                            {e.c.recordingPath && <div className="mt-1.5"><RecordingPlayer path={e.c.recordingPath} compact /></div>}
+                                        </>
+                                    )}
+                                    {['VISIT', 'NOTE', 'OLDSTAGE'].includes(e.kind) && e.a.note && <p className="text-[13px] mt-1">{ic(e.a.note)}</p>}
+                                </li>
+                            ))}
+                        </ol>
+                    )}
+                </aside>
+            </div>
+        </Layer>
+    );
+};
+
+
+// The counsellor who meets the parents: only counsellors of the lead's centre.
+const useCentreCounsellors = (centre) => {
+    const [list, setList] = useState([]);
+    useEffect(() => {
+        let live = true;
+        getCounsellorsByCenter(centre || '').then(l => live && setList((l || []).filter(u => ['COUNSELLOR', 'COUNSELOR', 'MANAGER'].includes(String(u.role || '').toUpperCase()) && u.verified !== false)
+            .map(u => ({ uid: u.uid || u.id, name: u.name || u.email })).sort((a, b) => String(a.name).localeCompare(String(b.name))))).catch(() => live && setList([]));
+        return () => { live = false; };
+    }, [centre]);
+    return list;
+};
+const PickCounsellor = ({ counsellors, label, busy, onPick, onCancel }) => {
+    const [who, setWho] = useState('');
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1.5 justify-end">
+            <select value={who} onChange={e => setWho(e.target.value)} className="jb-input !w-auto !py-1 text-[12px]" aria-label="Counsellor">
+                <option value="">Pick the counsellor</option>
+                {counsellors.map(c => <option key={c.uid} value={c.uid}>{c.name}</option>)}
+            </select>
+            <button type="button" disabled={!who || busy} className="jb-act jb-act-ink !py-1 !px-2.5 text-[12px]" onClick={() => onPick(counsellors.find(c => c.uid === who))}>{busy ? 'Saving…' : label}</button>
+            <button type="button" className="jb-act jb-act-line !py-1 !px-2 text-[12px]" onClick={onCancel} aria-label="Cancel">✕</button>
+        </span>
+    );
+};
+
+/* ---------------- Telecalling leads (the CRM list) ---------------- */
+export const TeleLeads = ({ centre, user, people, campaigns }) => {
+    useLeadOptions();
+    const toast = useToast();
+    const [f, setF] = useState({ campaignId: '', assignedTo: '', stage: '', phone: '' });
+    const [rows, setRows] = useState(null);
+    const [sel, setSel] = useState([]);
+    const [to, setTo] = useState('');
+    const [busy, setBusy] = useState('');
+    const [tick, setTick] = useState(0);
+    const [q, setQ] = useState('');
+    const [grp, setGrp] = useState('');
+    const [hist, setHist] = useState(null);
+    const [picking, setPicking] = useState(null); // { id, kind: 'VISIT' | 'ASSIGN' }
+    const counsellors = useCentreCounsellors(centre);
+
+    useEffect(() => {
+        let live = true;
+        setRows(null); setSel([]);
+        const phone = f.phone.replace(/\D/g, '').slice(-10);
+        fetchTeleLeads({ centerId: centre, ...f, phone: phone.length === 10 ? phone : '' })
+            .then(r => live && setRows(r.sort((a, b) => (toMs(b.lastCallAt) || toMs(b.createdAt) || 0) - (toMs(a.lastCallAt) || toMs(a.createdAt) || 0))))
+            .catch(e => { console.error(e); if (live) setRows([]); });
+        return () => { live = false; };
+    }, [centre, f, tick]);
+
+    const shown = useMemo(() => {
+        const t = q.trim().toLowerCase();
+        return (rows || []).filter(l => (!grp || groupOf(l.stage) === grp) && (!t || String(l.studentName || '').toLowerCase().includes(t) || String(l.school || '').toLowerCase().includes(t)));
+    }, [rows, q, grp]);
+    const byStage = useMemo(() => {
+        const m = {};
+        (rows || []).forEach(l => { const s = l.stage || 'NEW'; m[s] = (m[s] || 0) + 1; });
+        return m;
+    }, [rows]);
+    const set = (k) => (e) => setF(x => ({ ...x, [k]: e.target.value }));
+    const all = shown.length > 0 && shown.slice(0, 300).every(l => sel.includes(l.id));
+
+    const give = async () => {
+        const p = people.find(x => x.uid === to);
+        if (!p) { toast?.('👤', 'Pick the caller to give them to'); return; }
+        setBusy('give');
+        try { const n = await handOver(shown.filter(l => sel.includes(l.id)), { to: p }, user); toast?.('🔁', `${n} leads given to ${p.name} for a fresh call`); setTick(t => t + 1); }
+        catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not hand over'); }
+        setBusy('');
+    };
+    const visited = async (l, cn) => {
+        setBusy(l.id);
+        try { await markVisited(l, user, cn); toast?.('🏫', `${l.studentName || l.phone} visited: now on the Admissions board with ${cn?.name || l.counsellorName}`); setPicking(null); setTick(t => t + 1); }
+        catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not save'); }
+        setBusy('');
+    };
+    // A lead already on Admissions with nobody to meet the parents.
+    const giveCounsellor = async (l, cn) => {
+        setBusy(l.id);
+        try {
+            await assignLead(l.promotedLeadId, { uid: cn.uid, name: cn.name }, user?.name || 'Manager');
+            await updateTeleCounsellor(l.id, cn);
+            toast?.('🧑‍🏫', `${l.studentName || l.phone} given to ${cn.name}`); setPicking(null); setTick(t => t + 1);
+        } catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not save'); }
+        setBusy('');
+    };
+
+    return (
+        <div className="space-y-4">
+            {hist && <LeadHistory lead={hist} onClose={() => setHist(null)} />}
+            <Card title="Telecalling leads" sub="Tap a student's name to see every call, remark, recording and late follow-up. When the parents visit, the lead moves to the Admissions board.">
+                <div className="flex flex-wrap gap-2">
+                    <select value={f.campaignId} onChange={set('campaignId')} className="jb-input !w-auto" aria-label="Campaign">
+                        <option value="">All campaigns</option>
+                        {campaigns.map(c => <option key={c.id} value={c.id}>{ic(c.name)}</option>)}
+                    </select>
+                    <select value={f.assignedTo} onChange={set('assignedTo')} className="jb-input !w-auto" aria-label="Caller">
+                        <option value="">Every caller</option>
+                        <option value="NONE">Not given to anyone</option>
+                        {people.map(p => <option key={p.uid} value={p.uid}>{ic(p.name)}</option>)}
+                    </select>
+                    <select value={f.stage} onChange={set('stage')} className="jb-input !w-auto" aria-label="Stage">
+                        <option value="">Every stage</option>
+                        {STAGES.map(s => <option key={s.id} value={s.id}>{ic(s.label)}{ic(byStage[s.id] && !f.stage ? ` · ${byStage[s.id]}` : '')}</option>)}
+                    </select>
+                    <input value={f.phone} onChange={set('phone')} placeholder="Phone number" inputMode="numeric" className="jb-input !w-[150px]" aria-label="Phone number" />
+                    <input value={q} onChange={e => setQ(e.target.value)} placeholder="Name or school" className="jb-input !w-[170px]" aria-label="Name or school" />
+                </div>
+                {rows !== null && (
+                    <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>
+                        {shown.length.toLocaleString('en-IN')} leads{ic(rows.length >= 1500 ? ' (first 1,500: narrow the filters to see the rest)' : '')}
+                    </p>
+                )}
+                {rows !== null && rows.length > 0 && <div className="mt-3"><GroupTotals leads={rows} picked={grp} onPick={setGrp} /></div>}
+            </Card>
+            {rows !== null && rows.length > 0 && (
+                <div className="jb-grid21">
+                    <Card title="Follow-ups" sub="Call-backs promised, per caller. Done = called on or after the promised day.">
+                        <FollowUps leads={rows} />
+                    </Card>
+                    <Card title="Why leads were lost" sub="Reason picked when a lead was set to Lost">
+                        <BarList rows={lostReasonRows(rows)} empty="No lost leads here." />
+                    </Card>
+                </div>
+            )}
+
+            {sel.length > 0 && (
+                <div className="jb-rise flex flex-wrap items-center gap-2 rounded-2xl px-4 py-3" style={{ background: 'var(--t-blue)' }}>
+                    <b className="text-[13.5px]">{ic(sel.length)} picked</b>
+                    <span className="text-[13px]">Give them to</span>
+                    <select value={to} onChange={e => setTo(e.target.value)} className="jb-input !w-auto !py-1.5" aria-label="New caller">
+                        <option value="">Pick a caller</option>
+                        {people.map(p => <option key={p.uid} value={p.uid}>{ic(p.name)}</option>)}
+                    </select>
+                    <button type="button" className="jb-act jb-act-ink !py-1.5" disabled={busy === 'give'} onClick={give}>{ic(busy === 'give' ? 'Saving…' : 'Give for a fresh call')}</button>
+                    <button type="button" className="jb-act jb-act-line !py-1.5" onClick={() => setSel([])}>Clear</button>
+                </div>
+            )}
+
+            <Card>
+                {rows === null ? <div className="jb-sk h-[260px] rounded-2xl" /> : shown.length === 0 ? <Empty emoji="📭">No telecalling leads match.</Empty> : (
+                    <div className="overflow-x-auto -mx-2">
+                        <table className="w-full text-[13px]" style={{ minWidth: 820 }}>
+                            <thead>
+                                <tr className="text-left text-[12px]" style={{ color: 'var(--muted)' }}>
+                                    <th className="px-2 py-2 w-8"><input type="checkbox" aria-label="Pick all shown" checked={all} onChange={() => setSel(all ? [] : shown.slice(0, 300).map(l => l.id))} /></th>
+                                    <th className="px-2 py-2">Student</th><th className="px-2 py-2">Stage</th><th className="px-2 py-2">Caller</th>
+                                    <th className="px-2 py-2 text-right">Calls</th><th className="px-2 py-2">Last call</th><th className="px-2 py-2">Campaign</th><th className="px-2 py-2" />
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {shown.slice(0, 300).map(l => (
+                                    <tr key={l.id} style={{ borderTop: '1px solid var(--line)' }}>
+                                        <td className="px-2 py-2"><input type="checkbox" aria-label={`Pick ${l.studentName || l.phone}`} checked={sel.includes(l.id)} onChange={() => setSel(x => (x.includes(l.id) ? x.filter(y => y !== l.id) : [...x, l.id]))} /></td>
+                                        <td className="px-2 py-2"><button type="button" className="block text-left font-bold hover:underline" onClick={() => setHist(l)} title="See every call, remark and recording">{ic(l.studentName || 'No name')}</button><span className="text-[12px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic(l.phone)}{ic(l.school ? ` · ${l.school}` : '')}</span></td>
+                                        <td className="px-2 py-2"><Chip stage={l.stage} /></td>
+                                        <td className="px-2 py-2">{l.assignedToName || <span style={{ color: 'var(--muted)' }}>Not given</span>}
+                                            {(l.prevCallers || []).length > 0 && <span className="block text-[11.5px]" style={{ color: 'var(--muted)' }}>before: {l.prevCallers.map(p => p.name).join(', ')}</span>}</td>
+                                        <td className="px-2 py-2 text-right tabular-nums">{ic(l.callCount || 0)}</td>
+                                        <td className="px-2 py-2" style={{ color: 'var(--muted)' }}>{ic(toMs(l.lastCallAt) ? ago(toMs(l.lastCallAt)) : 'Not called')}</td>
+                                        <td className="px-2 py-2" style={{ color: 'var(--muted)' }}>{ic(l.campaignName || l.uploadName || '')}</td>
+                                        <td className="px-2 py-2 text-right whitespace-nowrap">
+                                            {picking?.id === l.id
+                                                ? <PickCounsellor counsellors={counsellors} busy={busy === l.id} label={picking.kind === 'VISIT' ? 'Visited' : 'Give'} onCancel={() => setPicking(null)} onPick={(cn) => (picking.kind === 'VISIT' ? visited(l, cn) : giveCounsellor(l, cn))} />
+                                                : l.promotedLeadId
+                                                ? <span className="inline-flex gap-1.5">
+                                                    {!l.counsellorUid && <button type="button" className="jb-act !py-1 !px-2.5 text-[12px]" style={{ background: 'var(--t-coral)' }} onClick={() => setPicking({ id: l.id, kind: 'ASSIGN' })}>No counsellor: pick</button>}
+                                                    <Link to={`/staff/leads/${l.promotedLeadId}`} className="jb-act jb-act-line !py-1 !px-2.5 text-[12px]">On Admissions ›</Link>
+                                                </span>
+                                                : STAGE[l.stage || 'NEW']?.open !== false && <button type="button" disabled={busy === l.id} className="jb-act jb-act-line !py-1 !px-2.5 text-[12px]" onClick={() => (l.counsellorUid ? visited(l, null) : setPicking({ id: l.id, kind: 'VISIT' }))}>{ic(busy === l.id ? 'Saving…' : '🏫 Visited')}</button>}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                        {shown.length > 300 && <p className="text-[12.5px] px-2 pt-3" style={{ color: 'var(--muted)' }}>Showing 300 of {shown.length.toLocaleString('en-IN')}. Narrow the filters to see the rest.</p>}
+                    </div>
+                )}
+            </Card>
+        </div>
+    );
+};
+
+/* ---------------- Campaigns ---------------- */
+const NewCampaign = ({ centre, user, people, uploads, onDone }) => {
+    const toast = useToast();
+    const [name, setName] = useState('');
+    const [files, setFiles] = useState([]);
+    const [stages, setStages] = useState(['NEW']);
+    const [team, setTeam] = useState([]);
+    const [howMany, setHowMany] = useState('');
+    const [pool, setPool] = useState(null);
+    const [busy, setBusy] = useState(false);
+
+    useEffect(() => {
+        let live = true;
+        setPool(null);
+        campaignPool(centre, files, stages).then(p => live && setPool(p)).catch(e => { console.error(e); if (live) setPool([]); });
+        return () => { live = false; };
+    }, [centre, files, stages]);
+    const n = Math.min((pool || []).length, Number(howMany) > 0 ? Number(howMany) : (pool || []).length);
+    const toggle = (setter, v) => setter(x => (x.includes(v) ? x.filter(y => y !== v) : [...x, v]));
+
+    const go = async () => {
+        setBusy(true);
+        try {
+            const r = await createCampaign({ name, centerId: centre, team: people.filter(p => team.includes(p.uid)), leads: (pool || []).slice(0, n), uploadIds: files, stages, user });
+            toast?.('📣', `Campaign started with ${r.total} leads`);
+            setName(''); setTeam([]); setHowMany('');
+            onDone(r.id);
+        } catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not start the campaign'); }
+        setBusy(false);
+    };
+
+    return (
+        <Card title="New campaign" sub="Name it, pick the leads and the team. Leads are shared out equally.">
+            <div className="space-y-4">
+                <input value={name} onChange={e => setName(e.target.value)} maxLength={80} placeholder="Campaign name, e.g. Class 10 results, Dec" className="jb-input" aria-label="Campaign name" />
+                <div>
+                    <p className="text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>LEADS FROM</p>
+                    <div className="flex flex-wrap gap-1.5">
+                        <button type="button" aria-pressed={!files.length} onClick={() => setFiles([])} className={`jb-act ${!files.length ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>Every upload</button>
+                        {uploads.map(u => <button key={u.id} type="button" aria-pressed={files.includes(u.id)} onClick={() => toggle(setFiles, u.id)} className={`jb-act ${files.includes(u.id) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(u.name)}</button>)}
+                    </div>
+                </div>
+                <div>
+                    <p className="text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>STAGES</p>
+                    <div className="flex flex-wrap gap-1.5">
+                        {STAGES.filter(s => s.open && !s.promote).map(s => <button key={s.id} type="button" aria-pressed={stages.includes(s.id)} onClick={() => toggle(setStages, s.id)} className={`jb-act ${stages.includes(s.id) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(s.label)}</button>)}
+                    </div>
+                </div>
+                <div>
+                    <p className="text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>TEAM</p>
+                    {people.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No telecallers at this centre yet.</p> : (
+                        <div className="flex flex-wrap gap-1.5">
+                            {people.map(p => <button key={p.uid} type="button" aria-pressed={team.includes(p.uid)} onClick={() => toggle(setTeam, p.uid)} className={`jb-act ${team.includes(p.uid) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(team.includes(p.uid) ? '✓ ' : '')}{ic(p.name)}</button>)}
+                        </div>
+                    )}
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-[13px]" style={{ color: 'var(--muted)' }}>{ic(pool === null ? 'Counting…' : `${pool.length.toLocaleString('en-IN')} waiting leads match`)}</span>
+                    <label className="text-[13px] font-bold flex items-center gap-2">How many
+                        <input type="number" min={1} value={howMany} onChange={e => setHowMany(e.target.value)} placeholder={String((pool || []).length)} className="jb-input !w-24 !py-1.5" />
+                    </label>
+                </div>
+                {team.length > 0 && n > 0 && <p className="text-[13px] rounded-2xl px-3 py-2" style={{ background: 'var(--okbg)' }}>Each of the {ic(team.length)} callers gets about {Math.ceil(n / team.length)} leads.</p>}
+                <button type="button" className="jb-act jb-act-ink" disabled={busy || !name.trim() || !team.length || !n} onClick={go}>{ic(busy ? 'Starting…' : `Start campaign with ${n.toLocaleString('en-IN')} leads`)}</button>
+            </div>
+        </Card>
+    );
+};
+
+
+// Rename a campaign or change its team (and optionally re-share the leads
+// nobody has called yet among the new team).
+const EditCampaign = ({ c, people, user, onDone }) => {
+    const toast = useToast();
+    const [name, setName] = useState(c.name || '');
+    const [team, setTeam] = useState((c.team || []).map(t => t.uid));
+    const [reshare, setReshare] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const all = [...people, ...(c.team || []).filter(t => !people.some(p => p.uid === t.uid))];
+    const save = async () => {
+        setBusy(true);
+        try {
+            const r = await updateCampaign(c, { name, team: all.filter(p => team.includes(p.uid)), reshare }, user);
+            toast?.('✏️', reshare ? `Saved. ${r.moved} uncalled leads shared again among the team.` : 'Campaign saved');
+            onDone();
+        } catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not save'); }
+        setBusy(false);
+    };
+    return (
+        <Card title="Edit campaign" sub="Change the name or the team. New leads always go to the team shown here.">
+            <div className="space-y-3">
+                <input value={name} onChange={e => setName(e.target.value)} maxLength={80} className="jb-input" aria-label="Campaign name" />
+                <div className="flex flex-wrap gap-1.5">
+                    {all.map(p => <button key={p.uid} type="button" aria-pressed={team.includes(p.uid)} onClick={() => setTeam(x => (x.includes(p.uid) ? x.filter(y => y !== p.uid) : [...x, p.uid]))} className={`jb-act ${team.includes(p.uid) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(team.includes(p.uid) ? '✓ ' : '')}{ic(p.name)}</button>)}
+                </div>
+                <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={reshare} onChange={e => setReshare(e.target.checked)} /> Share the leads nobody has called yet again among this team</label>
+                <div className="flex gap-2">
+                    <button type="button" className="jb-act jb-act-ink" disabled={busy || !name.trim() || !team.length} onClick={save}>{ic(busy ? 'Saving…' : 'Save campaign')}</button>
+                    <button type="button" className="jb-act jb-act-line" onClick={onDone}>Cancel</button>
+                </div>
+            </div>
+        </Card>
+    );
+};
+
+// More leads for a running campaign, from the waiting pool, shared out equally.
+const AddLeads = ({ c, uploads, user, onDone }) => {
+    const toast = useToast();
+    const [files, setFiles] = useState([]);
+    const [howMany, setHowMany] = useState('');
+    const [pool, setPool] = useState(null);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => {
+        let live = true;
+        setPool(null);
+        campaignPool(c.centerId, files, ['NEW']).then(p => live && setPool(p)).catch(e => { console.error(e); if (live) setPool([]); });
+        return () => { live = false; };
+    }, [c.centerId, files]);
+    const n = Math.min((pool || []).length, Number(howMany) > 0 ? Number(howMany) : (pool || []).length);
+    const go = async () => {
+        setBusy(true);
+        try { const k = await addToCampaign(c, (pool || []).slice(0, n), user); toast?.('📥', `${k} leads added and shared among ${(c.team || []).length} callers`); onDone(); }
+        catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not add the leads'); }
+        setBusy(false);
+    };
+    return (
+        <Card title="Add leads to this campaign" sub="Pick an upload. New leads are shared out equally to the team. To bring in a new file, use Upload and choose this campaign there.">
+            <div className="space-y-3">
+                <div className="flex flex-wrap gap-1.5">
+                    <button type="button" aria-pressed={!files.length} onClick={() => setFiles([])} className={`jb-act ${!files.length ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>Every upload</button>
+                    {uploads.map(u => <button key={u.id} type="button" aria-pressed={files.includes(u.id)} onClick={() => setFiles(x => (x.includes(u.id) ? x.filter(y => y !== u.id) : [...x, u.id]))} className={`jb-act ${files.includes(u.id) ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(u.name)}</button>)}
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-[13px]" style={{ color: 'var(--muted)' }}>{ic(pool === null ? 'Counting…' : `${pool.length.toLocaleString('en-IN')} new leads waiting`)}</span>
+                    <label className="text-[13px] font-bold flex items-center gap-2">How many
+                        <input type="number" min={1} value={howMany} onChange={e => setHowMany(e.target.value)} placeholder={String((pool || []).length)} className="jb-input !w-24 !py-1.5" />
+                    </label>
+                </div>
+                <div className="flex gap-2">
+                    <button type="button" className="jb-act jb-act-ink" disabled={busy || !n} onClick={go}>{ic(busy ? 'Adding…' : `Add ${n.toLocaleString('en-IN')} leads`)}</button>
+                    <button type="button" className="jb-act jb-act-line" onClick={onDone}>Cancel</button>
+                </div>
+            </div>
+        </Card>
+    );
+};
+
+const CampaignReport = ({ c, user, admitted, onBack, people, uploads }) => {
+    const toast = useToast();
+    const [leads, setLeads] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [tick, setTick] = useState(0);
+    const [panel, setPanel] = useState('');
+    useEffect(() => { let live = true; setLeads(null); fetchCampaignLeads(c.id).then(r => live && setLeads(r)).catch(() => live && setLeads([])); return () => { live = false; }; }, [c.id, tick]);
+    const v = useMemo(() => {
+        const list = (leads || []).map(l => ({ ...l, admitted: l.stage === 'ENROLLED' || admitted.get(l.id) === true }));
+        return campaignStats(list);
+    }, [leads, admitted]);
+    // Called by their caller since the last hand-over, and still not interested.
+    const recall = (leads || []).filter(l => (l.callCount || 0) > 0 && RECALL.includes(l.stage || 'NEW') && (l.activity || []).slice(-1)[0]?.type === 'CALL');
+    const t = v.tot;
+
+    const rotate = async () => {
+        if ((c.team || []).length < 2) { toast?.('👥', 'The team needs two or more callers to swap leads'); return; }
+        setBusy(true);
+        try { const n = await handOver(recall, { rotate: c.team }, user); toast?.('🔁', `${n} leads swapped to a different caller for a fresh call`); setTick(x => x + 1); }
+        catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not swap'); }
+        setBusy(false);
+    };
+
+    return (
+        <div className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <button type="button" className="text-[13px] font-bold" style={{ color: 'var(--muted)' }} onClick={onBack}>‹ All campaigns</button>
+                    <h2 className="jb-h text-[22px]"><Ico e="📣" /> {ic(c.name)}</h2>
+                    <p className="text-[13px]" style={{ color: 'var(--muted)' }}>Team: {(c.team || []).map(x => x.name).join(', ')} · started {dateLabel(toMs(c.createdAt))} by {ic(c.by)}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    <button type="button" className="jb-act jb-act-ink" onClick={() => setPanel(p => (p === 'ADD' ? '' : 'ADD'))}><Ico e="📥" /> Add leads</button>
+                    <button type="button" className="jb-act jb-act-line" onClick={() => setPanel(p => (p === 'EDIT' ? '' : 'EDIT'))}><Ico e="✏️" /> Edit</button>
+                    <button type="button" className="jb-act jb-act-line" disabled={busy || !recall.length} onClick={rotate}>{ic(busy ? 'Swapping…' : `🔁 Second call by another caller (${recall.length})`)}</button>
+                    <button type="button" className="jb-act jb-act-line" onClick={() => setCampaignStatus(c.id, c.status === 'DONE' ? 'ACTIVE' : 'DONE')}>{ic(c.status === 'DONE' ? 'Open again' : 'Mark finished')}</button>
+                </div>
+            </div>
+            {panel === 'EDIT' && <EditCampaign c={c} people={people} user={user} onDone={() => { setPanel(''); setTick(x => x + 1); }} />}
+            {panel === 'ADD' && <AddLeads c={c} uploads={uploads} user={user} onDone={() => { setPanel(''); setTick(x => x + 1); }} />}
+            {leads === null ? <div className="jb-sk h-[300px] rounded-3xl" /> : (
+                <>
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        <Tile tone="blue" emoji="👥" title="Leads" value={<Count value={t.leads} />} sub={`${t.called} called (${pct(t.called, t.leads)}%)`} />
+                        <Tile tone="lilac" emoji="📞" title="Calls" value={<Count value={t.calls} />} sub={`${t.connected} connected · ${mins(t.talk)} talk`} delay={60} />
+                        <Tile tone="butter" emoji="🔥" title="Interested" value={<Count value={t.hot} />} sub={`${pct(t.hot, t.called)}% of called · ${t.visited} visited`} delay={120} />
+                        <Tile tone="sage" emoji="🎓" title="Admissions" value={<Count value={t.admitted} />} sub={`${pct(t.admitted, t.leads)}% of leads`} delay={180} />
+                    </div>
+                    <Card title="By caller" sub="Calls and results for each telecaller in this campaign">
+                        {v.people.length === 0 ? <Empty emoji="🎧">No calls yet.</Empty> : (
+                            <div className="overflow-x-auto -mx-2">
+                                <table className="w-full text-[13px]" style={{ minWidth: 560 }}>
+                                    <thead><tr className="text-left text-[12px]" style={{ color: 'var(--muted)' }}>{['Caller', 'Leads now', 'Calls', 'Connected', 'Talk', 'Interested', 'Visited'].map(h => <th key={h} className="px-2 py-2">{ic(h)}</th>)}</tr></thead>
+                                    <tbody>{v.people.map(p => (
+                                        <tr key={p.name} style={{ borderTop: '1px solid var(--line)' }}>
+                                            <td className="px-2 py-2"><span className="flex items-center gap-2"><Avatar name={p.name} size={26} /><b>{ic(p.name)}</b></span></td>
+                                            <td className="px-2 py-2 tabular-nums">{ic(p.leads)}</td><td className="px-2 py-2 tabular-nums">{ic(p.calls)}</td>
+                                            <td className="px-2 py-2 tabular-nums">{ic(p.connected)} <span style={{ color: 'var(--muted)' }}>({pct(p.connected, p.calls)}%)</span></td>
+                                            <td className="px-2 py-2 tabular-nums">{mins(p.talk)}</td><td className="px-2 py-2 tabular-nums">{ic(p.hot)}</td><td className="px-2 py-2 tabular-nums">{ic(p.visited)}</td>
+                                        </tr>))}</tbody>
+                                </table>
+                            </div>
+                        )}
+                    </Card>
+                    <GroupTotals leads={leads} />
+                    <div className="jb-grid21">
+                        <Card title="Calling progress" sub="Leads connected, tried or not called yet"><CallingProgress leads={leads} /></Card>
+                        <Card title="Call results" sub="Every call in this campaign"><BarList rows={resultRows(leads)} empty="No calls yet." /></Card>
+                    </div>
+                    <Card title="Why leads were lost" sub="Lost reasons in this campaign"><BarList rows={lostReasonRows(leads)} empty="No lost leads in this campaign." /></Card>
+                    <Card title="Follow-ups" sub="Call-backs promised in this campaign, per caller"><FollowUps leads={leads} /></Card>
+                    <Card title="Where the leads are" sub="Stage of every lead in this campaign">
+                        <div className="flex flex-wrap gap-2">
+                            {STAGES.map(s => { const k = (leads || []).filter(l => (l.stage || 'NEW') === s.id).length; return k ? <span key={s.id} className="flex items-center gap-1.5"><Chip stage={s.id} /><b className="tabular-nums text-[13px]">{ic(k)}</b></span> : null; })}
+                        </div>
+                    </Card>
+                </>
+            )}
+        </div>
+    );
+};
+
+export const Campaigns = ({ centre, user, people, uploads }) => {
+    const [list, setList] = useState(null);
+    const [open, setOpen] = useState(null);
+    const [adding, setAdding] = useState(false);
+    const admitted = useAdmitted(centre);
+    const [nums, setNums] = useState({});
+    useEffect(() => { setOpen(null); return subscribeCampaigns(centre, setList); }, [centre]);
+    // Headline numbers for every campaign card.
+    useEffect(() => {
+        let live = true;
+        Promise.all((list || []).map(async c => [c.id, campaignStats((await fetchCampaignLeads(c.id).catch(() => [])).map(l => ({ ...l, admitted: l.stage === 'ENROLLED' || admitted.get(l.id) === true }))).tot]))
+            .then(r => live && setNums(Object.fromEntries(r)));
+        return () => { live = false; };
+    }, [list, admitted]);
+
+    const c = (list || []).find(x => x.id === open);
+    if (c) return <CampaignReport c={c} user={user} admitted={admitted} people={people} uploads={uploads} onBack={() => setOpen(null)} />;
+    return (
+        <div className="space-y-4">
+            <div className="flex justify-end"><button type="button" className="jb-act jb-act-ink" onClick={() => setAdding(a => !a)}>{ic(adding ? 'Close' : '+ New campaign')}</button></div>
+            {adding && <NewCampaign centre={centre} user={user} people={people} uploads={uploads} onDone={(id) => { setAdding(false); setOpen(id); }} />}
+            {list === null ? <div className="jb-sk h-[200px] rounded-3xl" /> : list.length === 0 ? <Card><Empty emoji="📣">No campaigns at this centre yet. Start one to give a set of leads to a team.</Empty></Card> : (
+                <div className="grid md:grid-cols-2 gap-4">
+                    {list.map((x, i) => {
+                        const t = nums[x.id];
+                        return (
+                            <button key={x.id} type="button" onClick={() => setOpen(x.id)} className="jb-card jb-rise jb-lift text-left p-5" style={{ animationDelay: `${i * 50}ms` }}>
+                                <span className="flex items-start justify-between gap-2">
+                                    <b className="text-[16px]"><Ico e="📣" /> {ic(x.name)}</b>
+                                    <span className="text-[11.5px] font-bold rounded-full px-2 py-0.5" style={{ background: x.status === 'DONE' ? 'var(--cream2)' : 'var(--okbg)' }}>{ic(x.status === 'DONE' ? 'Finished' : 'Running')}</span>
+                                </span>
+                                <span className="block text-[12.5px] mt-0.5" style={{ color: 'var(--muted)' }}>{(x.team || []).map(m => m.name).join(', ')} · {dateLabel(toMs(x.createdAt))}</span>
+                                <span className="grid grid-cols-4 gap-2 mt-3 text-[12px]">
+                                    {[['Leads', t?.leads], ['Called', t?.called], ['Interested', t?.hot], ['Admissions', t?.admitted]].map(([k, n]) => (
+                                        <span key={k} className="rounded-xl px-2 py-1.5" style={{ background: 'var(--cream)' }}><b className="block text-[16px] tabular-nums">{ic(n ?? '…')}</b>{ic(k)}</span>
+                                    ))}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+        </div>
+    );
+};

@@ -8,7 +8,6 @@ import { ThemeProvider, ThemeSwitch, ToastProvider } from '../j';
 import { useTheme } from '../j/context';
 import KapLogo from '../KapLogo';
 import GlobalSearch from './GlobalSearch';
-import { readRecent, RECENT_EVENT } from '../../utils/recent';
 import { startPlanReminders } from '../../services/planReminders';
 import { setCallUser } from '../../services/callTracker';
 import AlertsBell from '../../modules/perf/AlertsBell';
@@ -21,8 +20,6 @@ const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map(
 // Sidebar. A white pill slides to the active page: the leading edge moves
 // first and the trailing edge catches up, as in the J design.
 const ROLE_SHORT = { DIRECTOR: 'Director', MANAGER: 'Manager', ACCOUNTANT: 'Accounts', COUNSELLOR: 'Counsellor', FRONT_DESK: 'Front desk', BDE: 'BDE', RECOVERY: 'Recovery', TELECALLER: 'Telecaller' };
-const RECENT_TONES = ['var(--t-lilac)', 'var(--t-coral)', 'var(--t-butter)'];
-const initialsOf = (n = '') => n.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
 
 const PageWait = () => (
     <div aria-label="Loading page" className="flex flex-col gap-4">
@@ -34,12 +31,6 @@ const PageWait = () => (
 
 const Sidebar = ({ groups, onNavigate, center, fold = false, onFold, role }) => {
     const { pathname } = useLocation();
-    const [recent, setRecent] = useState(readRecent);
-    useEffect(() => {
-        const on = () => setRecent(readRecent());
-        window.addEventListener(RECENT_EVENT, on);
-        return () => window.removeEventListener(RECENT_EVENT, on);
-    }, []);
     const box = useRef(null);
     const [pill, setPill] = useState(null);
     useLayoutEffect(() => {
@@ -104,17 +95,6 @@ const Sidebar = ({ groups, onNavigate, center, fold = false, onFold, role }) => 
                 </div>
             ))}
         </div>
-        {!fold && recent.length > 0 && (
-            <div className="jb-fade jb-recent mx-3 mb-2 rounded-[20px] px-4 py-3" style={{ background: 'var(--panel)' }}>
-                <p className="text-[11px] font-bold tracking-[.08em] uppercase mb-1" style={{ color: 'var(--muted)' }}>Recently opened</p>
-                {recent.map((r, i) => (
-                    <NavLink key={r.to} to={r.to} onClick={onNavigate} className="flex items-center gap-2.5 py-1.5" style={{ borderTop: i ? '1px solid var(--track)' : 'none' }}>
-                        <span aria-hidden="true" className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0" style={{ background: RECENT_TONES[i % 3], color: 'var(--ink)' }}>{initialsOf(r.name)}</span>
-                        <span className="min-w-0"><b className="block text-[12.5px] truncate" style={{ color: 'var(--ink)' }}>{ic(r.name)}</b>{r.sub && <span className="block text-[11px] truncate" style={{ color: 'var(--muted)' }}>{ic(r.sub)}</span>}</span>
-                    </NavLink>
-                ))}
-            </div>
-        )}
         {onFold ? (
             <div className={`pb-3 ${fold ? 'px-2' : 'px-3'}`}>
                 <button type="button" onClick={onFold} aria-expanded={!fold} aria-label={fold ? 'Show menu' : 'Hide menu'} title={`${fold ? 'Show' : 'Hide'} menu ( [ )`}

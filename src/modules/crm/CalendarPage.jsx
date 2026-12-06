@@ -55,6 +55,11 @@ const CalendarPage = ({ userProfile }) => {
     const [who, setWho] = useState('ALL');
     const [week, setWeek] = useState(() => mondayOf(Date.now()));
     const [sel, setSel] = useState(null);
+    const [allMissed, setAllMissed] = useState(false);
+    const openMissed = () => {
+        setAllMissed(true);
+        setTimeout(() => document.getElementById('cal-missed')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    };
 
     useEffect(() => subscribeToLeads(userProfile, (d) => setLeads(Array.isArray(d) ? d : [])), [userProfile]);
 
@@ -109,7 +114,7 @@ const CalendarPage = ({ userProfile }) => {
                 <Tile tone="sage" emoji="📞" title="Calls this week" value={<Count value={v.kinds[0].n} />} sub={v.days.find(d => d.today) ? `${v.days.find(d => d.today).evs.length} today` : 'In the week shown'} />
                 <Tile tone="blue" emoji="🤝" title="Walk-ins and meetings" value={<Count value={v.kinds[1].n} />} sub="Centre visits booked" delay={60} />
                 <Tile tone="butter" emoji="🧮" title="Fee quotes" value={<Count value={v.kinds[2].n} />} sub="Parents deciding on a quote" delay={120} />
-                <Tile tone="coral" emoji="⏰" title="Missed" value={<Count value={v.missed.length} />} sub={v.none ? `${v.none} more with no date set` : 'Date passed, still open'} delay={180} />
+                <Tile tone="coral" emoji="⏰" title="Missed" value={<Count value={v.missed.length} />} sub={v.missed.length ? 'Tap to see the list' : 'Date passed, still open'} delay={180} onClick={v.missed.length ? openMissed : undefined} />
             </div>
 
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -198,14 +203,25 @@ const CalendarPage = ({ userProfile }) => {
                             ))}
                         </ul>
                     </Card>
-                    <Card title="⏰ Missed" sub="Date passed, enquiry still open" delay={200}>
+                    <div id="cal-missed" style={{ scrollMarginTop: 80 }}>
+                    <Card title="⏰ Missed" sub={`Call-back date passed, enquiry still open${v.none ? ` · ${v.none} more have no date` : ''}`} delay={200}>
                         {v.missed.length === 0 ? <Empty>No missed call-backs.</Empty> : (
                             <div className="flex flex-col gap-1.5">
-                                {v.missed.slice(0, 8).map(e => <Block key={e.id} ev={e} on={cur?.id === e.id} onPick={setSel} />)}
-                                {v.missed.length > 8 && <p className="text-[12px] text-center" style={{ color: 'var(--muted)' }}>+{v.missed.length - 8} more</p>}
+                                {[...v.missed].sort((a, b) => a.key.localeCompare(b.key)).slice(0, allMissed ? undefined : 8).map(e => (
+                                    <div key={e.id}>
+                                        <Block ev={e} on={cur?.id === e.id} onPick={setSel} />
+                                        <span className="block text-[11px] px-2.5 pt-0.5" style={{ color: 'var(--muted)' }}>Was due {label(new Date(e.key).getTime(), { day: 'numeric', month: 'short' })}</span>
+                                    </div>
+                                ))}
+                                {v.missed.length > 8 && (
+                                    <button type="button" className="jb-act jb-act-soft self-center" onClick={() => setAllMissed(a => !a)}>
+                                        {allMissed ? 'Show fewer' : `Show all ${v.missed.length}`}
+                                    </button>
+                                )}
                             </div>
                         )}
                     </Card>
+                    </div>
                 </div>
             </div>
         </div>

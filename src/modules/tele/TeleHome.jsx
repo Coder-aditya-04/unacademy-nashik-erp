@@ -14,7 +14,7 @@ import {
     countAssigned, fetchAssignedTo, subscribeCalls,
 } from '../../services/teleService';
 import { FIELDS, guessMapping, parseCsv, buildLeads, splitLeads } from './sheet';
-import { STAGE, STAGES, RESULT } from './constants';
+import { STAGE, STAGES, RESULT, resultOf } from './constants';
 import { TeleLeads, Campaigns } from './TeleCrm';
 import { subscribeCampaigns } from '../../services/teleService';
 
@@ -264,6 +264,7 @@ const CallsToday = ({ centre, people }) => {
     const [range, setRange] = useState('TODAY');
     const [who, setWho] = useState('');
     const [recOnly, setRecOnly] = useState(false);
+    const [missedOnly, setMissedOnly] = useState(false);
     const [team, setTeam] = useState('TELE');
     const since = useMemo(() => dayStart(Date.now()) - ({ TODAY: 0, YESTERDAY: 1, WEEK: 6 }[range]) * 864e5, [range]);
     const until = range === 'YESTERDAY' ? dayStart(Date.now()) : Infinity;
@@ -280,9 +281,9 @@ const CallsToday = ({ centre, people }) => {
             r.first = r.first == null ? ms : Math.min(r.first, ms); r.last = r.last == null ? ms : Math.max(r.last, ms);
         });
         const hours = Array.from({ length: 13 }, (_, i) => ({ h: 8 + i, n: list.filter(c => new Date(toMs(c.startedAt)).getHours() === 8 + i).length }));
-        const shown = list.filter(c => (!who || c.byUid === who) && (!recOnly || c.recordingPath));
+        const shown = list.filter(c => (!who || c.byUid === who) && (!recOnly || c.recordingPath) && (!missedOnly || (c.direction === 'IN' && c.result === 'MISSED')));
         return { list, shown, recs: list.filter(c => c.recordingPath).length, rows: Object.entries(by).sort((a, b) => b[1].n - a[1].n), hours, n: list.length, conn: list.filter(c => c.result === 'CONNECTED').length, talk: list.reduce((s, c) => s + (c.talkSeconds || 0), 0), warm: list.filter(c => STAGE[c.stage]?.hot).length };
-    }, [calls, people, until, who, recOnly, team]);
+    }, [calls, people, until, who, recOnly, missedOnly, team]);
     if (calls === null) return <div className="jb-sk h-[360px] rounded-3xl" />;
     const peak = Math.max(1, ...v.hours.map(h => h.n));
     return (
@@ -330,14 +331,15 @@ const CallsToday = ({ centre, people }) => {
                         {v.rows.map(([uid, r]) => <option key={uid} value={uid}>{r.name}</option>)}
                     </select>
                     <button type="button" aria-pressed={recOnly} onClick={() => setRecOnly(x => !x)} className={`jb-act ${recOnly ? 'jb-act-ink' : 'jb-act-line'}`}>🎙️ Recorded only</button>
+                    <button type="button" aria-pressed={missedOnly} onClick={() => setMissedOnly(x => !x)} className={`jb-act ${missedOnly ? 'jb-act-ink' : 'jb-act-line'}`}>📵 Missed calls</button>
                 </div>}>
-                {v.shown.length === 0 ? <Empty emoji="☕">{recOnly ? 'No recorded calls here yet.' : 'No calls for this choice.'}</Empty> : (
+                {v.shown.length === 0 ? <Empty emoji="☕">{missedOnly ? 'No missed calls from parents in this time.' : recOnly ? 'No recorded calls here yet.' : 'No calls for this choice.'}</Empty> : (
                     <div className="space-y-1.5">
                         {v.shown.slice(0, 80).map(c => (
                             <div key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2" style={{ background: 'var(--cream)' }}>
                                 <span className="text-[12px] tabular-nums min-w-16" style={{ color: 'var(--muted)' }}>{range === 'TODAY' ? '' : `${dateLabel(toMs(c.startedAt))} `}{timeLabel(toMs(c.startedAt))}</span>
                                 <b className="text-[13px]">{c.studentName}</b>
-                                <span className="text-[12px]">{RESULT[c.result]?.e} {RESULT[c.result]?.label}</span>
+                                <span className="text-[12px]">{resultOf(c).e} {resultOf(c).label}</span>
                                 <span className="jb-tag jb-tag-soft">{STAGE[c.stage]?.label}</span>
                                 {c.note && <span className="text-[12px] truncate max-w-[340px]" style={{ color: 'var(--sub)' }}>“{c.note}”</span>}
                                 <span className="ml-auto text-[12px]" style={{ color: 'var(--muted)' }}>{c.by} · {c.talkSeconds ? mins(c.talkSeconds) : '0m'}</span>

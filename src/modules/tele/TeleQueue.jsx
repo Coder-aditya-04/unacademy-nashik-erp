@@ -14,7 +14,7 @@ import { CallRecording } from '../../components/j/CallRecording';
 import { getCounsellorsByCenter } from '../../services/userService';
 import { inApp, dial as phoneDial, talkTimeFromLog, uploadRecording } from '../../services/phone';
 import { ratingText } from '../../utils/timeline';
-import { STAGE, STAGES, RESULTS, RESULT } from './constants';
+import { STAGE, STAGES, RESULTS, RESULT, resultOf } from './constants';
 import { workTime } from './workTime.js';
 import TargetCard from '../perf/TargetCard';
 
@@ -389,7 +389,7 @@ const TeleQueue = ({ userProfile }) => {
                         {calls.slice().sort((a, b) => (toMs(b.startedAt) || 0) - (toMs(a.startedAt) || 0)).slice(0, 15).map(c => (
                             <div key={c.id} className="flex flex-wrap items-center gap-x-3 text-[13px] rounded-xl px-3 py-1.5" style={{ background: 'var(--cream)' }}>
                                 <span className="tabular-nums w-16 text-[12px]" style={{ color: 'var(--muted)' }}>{timeLabel(toMs(c.startedAt))}</span>
-                                <b>{c.studentName}</b><span>{RESULT[c.result]?.e} {RESULT[c.result]?.label}</span>
+                                <b>{c.studentName}</b><span>{resultOf(c).e} {resultOf(c).label}</span>
                                 <span className="jb-tag jb-tag-soft">{STAGE[c.stage]?.label}</span>
                                 {c.nextFollowUp && <span className="text-[12px]" style={{ color: 'var(--muted)' }}>⏰ {c.nextFollowUp.length > 10 ? c.nextFollowUp : dateLabel(new Date(c.nextFollowUp).getTime())}</span>}
                                 {c.result === 'CONNECTED' && <span className="ml-auto py-1"><CallRecording call={c} user={userProfile} compact /></span>}

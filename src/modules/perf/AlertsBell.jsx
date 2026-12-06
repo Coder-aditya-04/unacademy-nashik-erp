@@ -12,7 +12,7 @@ import { subscribeMyNewLeads } from '../../services/perfService';
 import { fetchUpcomingInstallments } from '../../services/paymentService';
 import { inApp } from '../../services/phone';
 import { CALL_LOGGED, CALL_PERMISSION, REC_MISSING } from '../../services/callTracker';
-import { CHAT_SEEN, chatRooms, chatSeenAt, subscribeLatest } from '../../services/chatService';
+import { CHAT_SEEN, chatRooms, chatSeenAt, dmOther, subscribeLatest, subscribeMyChats } from '../../services/chatService';
 import { buildAlerts, dur, isCaller, isCounsellor } from '../../utils/targets';
 
 const SEEN = {};
@@ -75,6 +75,7 @@ const AlertsBell = ({ userProfile, hero = false }) => {
     useEffect(() => {
         if (!uid) return undefined;
         const stops = rooms.map(r => subscribeLatest(r.id, (m) => setChat(c => ({ ...c, [r.id]: m }))));
+        stops.push(subscribeMyChats(uid, (list) => setChat(c => ({ ...c, __dms: list }))));
         const on = () => setChatTick(t => t + 1);
         window.addEventListener(CHAT_SEEN, on);
         return () => { stops.forEach(f => f()); window.removeEventListener(CHAT_SEEN, on); };
@@ -86,7 +87,11 @@ const AlertsBell = ({ userProfile, hero = false }) => {
             const ms = m?.createdAt?.toMillis ? m.createdAt.toMillis() : 0;
             if (!m || m.byUid === uid || !ms || ms <= chatSeenAt(uid, r.id)) return [];
             return [{ id: `chat-${r.id}-${m.id}`, emoji: '💬', tone: 'var(--t-blue)', title: `${m.by} in ${r.label.replace(/^\S+\s/, '')}`, body: m.text.length > 90 ? `${m.text.slice(0, 90)}…` : m.text, route: '/staff/chat' }];
-        });
+        }).concat((chat.__dms || []).flatMap(d => {
+            const ms = d.lastAt?.toMillis ? d.lastAt.toMillis() : 0;
+            if (d.lastBy === uid || !ms || ms <= chatSeenAt(uid, d.id)) return [];
+            return [{ id: `dm-${d.id}-${ms}`, emoji: '💬', tone: 'var(--t-lilac)', title: `${d.names?.[dmOther(d.id, uid)] || 'A colleague'} sent you a message`, body: d.lastText || '', route: '/staff/chat' }];
+        }));
     }, [chat, rooms, uid, chatTick]);
 
     const alerts = useMemo(() => {

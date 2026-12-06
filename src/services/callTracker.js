@@ -5,9 +5,9 @@
 // add it to today's talk-time target. Telecallers log calls in their queue,
 // so their calls are not tracked here. In a browser this does nothing.
 import { App } from '@capacitor/app';
-import { addDoc, collection, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { addDoc, arrayUnion, collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
-import { inApp, talkTimeFromLog, uploadRecording, ensurePermissions } from './phone';
+import { inApp, talkTimeFromLog, uploadRecording, ensurePermissions, recentIncoming } from './phone';
 import { bumpPerf } from './perfService';
 import { isCaller, isCounsellor } from '../utils/targets';
 
@@ -62,7 +62,8 @@ export const setCallUser = (profile) => {
     if (user?.uid) ensurePermissions().catch(e => console.warn('permissions', e));
     if (listening) return;
     listening = true;
-    App.addListener('appStateChange', ({ isActive }) => { if (isActive && pending) finish(); });
+    App.addListener('appStateChange', ({ isActive }) => { if (isActive && pending) finish(); if (isActive) syncIncoming(); });
+    setTimeout(syncIncoming, 4000);
     // Any tel: link anywhere in the app counts too, so no Call button is missed.
     document.addEventListener('click', (e) => {
         const a = e.target?.closest?.('a[href^="tel:"]');
@@ -80,4 +81,63 @@ export const noteCall = ({ phone, name }) => {
     // Two hooks may report the same tap; keep the one that has a name.
     if (pending && Date.now() - pending.at < 3000 && pending.phone.replace(/\D/g, '').slice(-10) === String(phone).replace(/\D/g, '').slice(-10)) { if (name && !pending.name) pending.name = name; return; }
     pending = { phone: String(phone), name, at: Date.now() };
+};
+
+// ---------------- Incoming calls (Aditya, 6 Dec 2026) ----------------
+// When a parent or student calls this phone, the call log has it. Each time
+// the app opens we read new incoming and missed calls, and save the ones from
+// a number the ERP knows (an enquiry, or a telecalling lead given to me), so
+// they show on that lead's timeline with talk time and recording. Calls from
+// other numbers (family, friends) are never saved.
+const SYNC_KEY = (uid) => `kap_incoming_${uid}`;
+let syncing = false;
+const lastSync = (uid) => { try { return Number(localStorage.getItem(SYNC_KEY(uid))) || 0; } catch { return 0; } };
+const setSync = (uid, ms) => { try { localStorage.setItem(SYNC_KEY(uid), String(ms)); } catch { /* storage blocked */ } };
+
+const findCaller = async (phone, u) => {
+    const one = async (q) => { try { const s = await getDocs(q); return s.empty ? null : { id: s.docs[0].id, ...s.docs[0].data() }; } catch { return null; } };
+    const tele = await one(query(collection(db, 'tele_leads'), where('assignedTo', '==', u.uid), where('phone', '==', phone), limit(1)));
+    if (tele) return { kind: 'tele', lead: tele };
+    const lead = await one(query(collection(db, 'leads'), where('phone', '==', phone), limit(5)))
+        || await one(query(collection(db, 'leads'), where('parentPhone', '==', phone), limit(5)));
+    return lead ? { kind: 'lead', lead } : null;
+};
+
+export const syncIncoming = async () => {
+    const u = user;
+    if (!inApp() || !u?.uid || syncing) return;
+    syncing = true;
+    try {
+        const now = Date.now();
+        // First run on this phone: only the last 12 hours, not the whole history.
+        const since = Math.max(lastSync(u.uid), now - 12 * 3600000);
+        const list = (await recentIncoming(since)).sort((a, b) => a.at - b.at);
+        for (const c of list) {
+            const id = `in_${u.uid}_${c.at}`;
+            const ref = doc(db, 'calls', id);
+            if ((await getDoc(ref).catch(() => null))?.exists()) continue;
+            const hit = await findCaller(c.number, u);
+            if (!hit) continue;
+            const talk = Math.max(0, Math.round(c.talkSeconds || 0));
+            const at = Timestamp.fromMillis(c.at);
+            await setDoc(ref, {
+                kind: String(u.role || '').toUpperCase() === 'TELECALLER' ? 'TELE' : isCounsellor(u.role) ? 'COUNSELLOR' : 'STAFF',
+                role: String(u.role || '').toUpperCase(), direction: 'IN', phone: c.number, studentName: hit.lead.studentName || '',
+                centerId: hit.lead.centerId || u.centerId || '', by: u.name || 'Staff', byUid: u.uid,
+                ...(hit.kind === 'tele' ? { teleLeadId: hit.lead.id } : { leadId: hit.lead.id }),
+                startedAt: at, talkSeconds: talk, talkSource: 'calllog', result: talk > 0 ? 'CONNECTED' : 'MISSED',
+                note: talk > 0 ? 'Incoming call' : 'Missed call', recordingPath: null, createdAt: serverTimestamp(),
+            });
+            if (hit.kind === 'tele') {
+                updateDoc(doc(db, 'tele_leads', hit.lead.id), {
+                    lastCallAt: at, activity: arrayUnion({ type: 'CALL', role: 'Telecaller', callId: id, result: talk > 0 ? 'CONNECTED' : 'MISSED', stage: hit.lead.stage || 'NEW', note: talk > 0 ? 'Incoming call' : 'Missed call', talkSeconds: talk, at, by: u.name || 'Telecaller' }),
+                }).catch(e => console.warn('incoming tele', e));
+            }
+            if (talk > 0 && isCaller(u.role)) bumpPerf(u, { talkSeconds: talk, connected: true, at: c.at }).catch(e => console.error('perf', e));
+            if (talk > 0) uploadRecording({ callId: id, number: c.number, since: c.at, uid: u.uid, talkSeconds: talk }).catch(e => console.error('recording', e));
+            window.dispatchEvent(new CustomEvent(CALL_LOGGED, { detail: { name: hit.lead.studentName, talkSeconds: talk, incoming: true } }));
+        }
+        setSync(u.uid, list.length ? Math.max(since, ...list.map(c => c.at)) : now - 60000);
+    } catch (e) { console.error('incoming calls', e); }
+    syncing = false;
 };

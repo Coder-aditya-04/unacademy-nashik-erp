@@ -84,6 +84,7 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
 
     const save = async () => {
         if (needsDate && !day) { toast('📅', 'Pick the call-back or visit date'); return; }
+        if (STAGE[stage]?.promote && !lead.promotedLeadId && !cn && !lead.counsellorUid) { toast('🧑‍🏫', 'Pick the counsellor who will meet the parents'); return; }
         setBusy(true);
         try {
             const r = await logCall(lead, {
@@ -124,11 +125,11 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
                     <div className="flex flex-wrap gap-1.5">
                         {STAGES.map(s => <button key={s.id} type="button" className={chip(stage === s.id)} style={{ padding: '6px 10px', fontSize: 12.5 }} onClick={() => setStage(s.id)}>{s.label}</button>)}
                     </div>
-                    {STAGE[stage]?.promote && !lead.promotedLeadId && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}>🏫 The parents have visited, so saving this moves the lead to the Admissions board for the counsellor.</p>}
+                    {STAGE[stage]?.promote && !lead.promotedLeadId && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}>🏫 Pick the counsellor who will meet the parents. Saving puts the lead on the Admissions board with them.</p>}
                     {toBoard && (
                         <label className="block mt-4 text-[12px] font-bold" style={{ color: 'var(--muted)' }}>COUNSELLOR FOR THE VISIT
                             <select value={cn} onChange={e => setCn(e.target.value)} className="mt-1 w-full rounded-xl px-3 py-2.5 text-[14px] font-semibold" style={{ background: 'var(--panel)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
-                                <option value="">Let the manager decide</option>
+                                <option value="">Pick a counsellor</option>
                                 {team.map(u => <option key={u.uid} value={u.uid}>{u.name}{String(u.role).toUpperCase() === 'MANAGER' ? ' (Manager)' : ''}</option>)}
                             </select>
                             <span className="block font-normal text-[12px] mt-1">They see the student's profile and your call notes on their screen when the parents come.</span>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { syncTeleStage } from '../../../services/teleService';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { db } from '../../../firebase';
 import { doc, setDoc, updateDoc, Timestamp, arrayUnion, collection, query, where, getDocs, limit } from 'firebase/firestore';
@@ -439,6 +440,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                     admissionId: admissionId,
                     timeline: arrayUnion(timelineEntry)
                 });
+                if (leadData?.teleLeadId) syncTeleStage(leadData, 'UNDER_VERIFICATION', userProfile);
             }
 
             await ask({ tone: 'ok', emoji: '✅', title: 'Sent to Accounts', body: 'They will verify the payment and give the roll number.' });

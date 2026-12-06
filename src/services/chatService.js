@@ -1,7 +1,8 @@
-// Team chat inside the ERP: one room for the whole team and one per centre.
+// Team chat inside the ERP: one room for the whole team, one per centre, and
+// one-to-one chats (room dm__{uidA}__{uidB}, uids sorted; Aditya, 6 Dec 2026).
 // Messages live in chat_rooms/{room}/messages; rules let each person write
 // only as themselves and only in rooms of their own centre.
-import { addDoc, collection, limit, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore';
+import { addDoc, collection, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { CENTERS } from '../utils/centers';
 import { share } from './perfService';
@@ -35,4 +36,35 @@ export const chatSeenAt = (uid, room) => { try { return Number(localStorage.getI
 export const markChatSeen = (uid, room, ms = Date.now()) => {
     try { localStorage.setItem(seenKey(uid, room), String(ms)); } catch { /* storage blocked */ }
     window.dispatchEvent(new CustomEvent(CHAT_SEEN, { detail: { room } }));
+};
+
+// ---------------- One-to-one chats ----------------
+export const dmRoom = (a, b) => `dm__${[a, b].sort().join('__')}`;
+export const isDm = (room) => String(room).startsWith('dm__');
+export const dmOther = (room, me) => String(room).split('__').slice(1).find(u => u !== me) || '';
+
+// Everyone I can message: verified staff, newest names first.
+export const fetchPeople = async (meUid) => {
+    const s = await getDocs(query(collection(db, 'users'), where('verified', '==', true)));
+    return s.docs.map(d => ({ uid: d.data().uid || d.id, name: d.data().name || d.data().email || 'Staff', role: String(d.data().role || '').toUpperCase(), centerId: d.data().centerId || '' }))
+        .filter(p => p.uid !== meUid && p.uid && !p.uid.startsWith('metadata') && p.role && !['STUDENT', 'PARENT'].includes(p.role))
+        .sort((a, b) => a.name.localeCompare(b.name));
+};
+
+// My one-to-one chats, newest first (chat_threads/{room}).
+export const subscribeMyChats = (uid, cb) => share(`dms:${uid}`, (emit) => onSnapshot(
+    query(collection(db, 'chat_threads'), where('members', 'array-contains', uid)),
+    (s) => emit(s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })).sort((a, b) => (b.lastAt?.toMillis?.() || 0) - (a.lastAt?.toMillis?.() || 0))),
+    (e) => { console.error('dms', e); emit([]); }), cb);
+
+export const sendDm = async (room, profile, other, text) => {
+    const r = await sendChat(room, profile, text);
+    if (!r) return null;
+    const t = String(text || '').trim().slice(0, 1000);
+    await setDoc(doc(db, 'chat_threads', room), {
+        members: [profile.uid, other.uid].sort(),
+        names: { [profile.uid]: String(profile.name || 'Staff').slice(0, 80), [other.uid]: String(other.name || 'Staff').slice(0, 80) },
+        lastText: t.slice(0, 140), lastBy: profile.uid, lastAt: serverTimestamp(),
+    });
+    return r;
 };

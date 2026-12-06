@@ -181,13 +181,18 @@ service cloud.firestore {
 
     match /tele_leads/{id} {
       allow read: if isLeadBoss(resource.data.get('centerId', ''))
-                  || (isVerified() && resource.data.get('assignedTo', '') == request.auth.uid);
+                  || (isVerified() && resource.data.get('assignedTo', '') == request.auth.uid)
+                  || (isSalesStaff() && resource.data.get('promotedLeadId', null) != null && canAccessCenter(resource.data.get('centerId', '')));
       allow create: if isLeadBoss(request.resource.data.get('centerId', ''));
       allow delete: if isLeadBoss(resource.data.get('centerId', ''));
       allow update: if isLeadBoss(resource.data.get('centerId', ''))
                     || (isSalesStaff() && resource.data.get('assignedTo', '') == request.auth.uid
                         && request.resource.data.get('assignedTo', '') == request.auth.uid
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(teleCallFields()));
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(teleCallFields()))
+                    // The Admissions board moves the stage along (visited, admitted).
+                    || (isSalesStaff() && resource.data.get('promotedLeadId', null) != null
+                        && canAccessCenter(resource.data.get('centerId', ''))
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stage', 'activity']));
     }
 
     // Telecalling campaigns: a named set of leads and a team, per centre.
@@ -375,7 +380,20 @@ service cloud.firestore {
     // Team chat: one room for everyone ('ALL') and one per centre. People
     // write only as themselves; nobody edits; only the Director removes.
     function chatRoomOk(room) {
-      return room == 'ALL' || canAccessCenter(room);
+      return room == 'ALL' || (!room.matches('dm__.*') && canAccessCenter(room)) || dmMember(room);
+    }
+    // One-to-one chat: room dm__{uidA}__{uidB}; only those two.
+    function dmMember(room) {
+      return room.matches('dm__.+__.+') && (room.split('__')[1] == request.auth.uid || room.split('__')[2] == request.auth.uid);
+    }
+    match /chat_threads/{room} {
+      allow read: if isVerified() && request.auth.uid in resource.data.members;
+      allow create, update: if isVerified() && dmMember(room)
+                    && request.resource.data.keys().hasOnly(['members', 'names', 'lastText', 'lastBy', 'lastAt'])
+                    && request.resource.data.members == [room.split('__')[1], room.split('__')[2]]
+                    && request.resource.data.lastBy == request.auth.uid
+                    && request.resource.data.lastText is string && request.resource.data.lastText.size() <= 140;
+      allow delete: if false;
     }
     match /chat_rooms/{room}/messages/{id} {
       allow read: if isVerified() && chatRoomOk(room);

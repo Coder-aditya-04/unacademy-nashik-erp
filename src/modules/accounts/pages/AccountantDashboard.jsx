@@ -10,7 +10,7 @@ import {
     Smartphone, Banknote, FileSignature, QrCode, Landmark, Terminal, MoreHorizontal, CreditCard,
     Trash2, Edit, Save, X
 } from 'lucide-react';
-import { Tile, Seg } from '../../../components/j';
+import { Tile, Seg, Avatar } from '../../../components/j';
 import { useNavigate } from 'react-router-dom';
 import StudentManager from '../../../components/StudentManager';
 import StudentAcademicProfile from '../../../components/StudentAcademicProfile';
@@ -682,7 +682,7 @@ const AccountantDashboard = ({ userProfile }) => {
 
     // Board L2: the new Accounts overview first; the older ledger tools stay one click away.
     if (!fullTools) return <AccountsHome userProfile={userProfile} onFullTools={() => setFullTools(true)} />;
-    const accSel = 'jb-input !w-auto !py-2 !rounded-full text-[13px] font-semibold';
+    const accSel = 'jb-input jb-pick';
     const mismatches = allData.filter(student => (centerFilter === 'ALL' || student.centerId === centerFilter)).map(s => {
         const sumPayments = (Array.isArray(s.payments) ? s.payments : []).reduce((sum, p) => sum + Number(p.amount || 0), 0);
         const aggPaid = Number(s.totalPaid || 0);
@@ -704,9 +704,9 @@ const AccountantDashboard = ({ userProfile }) => {
                     <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>{ic(`Showing money received ${periodText(timeFilter, selectedDate)}, from ${yearSession === 'ALL' ? 'students of every session' : `students of session ${yearSession}`} (year picker at the top).`)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <select aria-label="Period" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)} className={accSel}>
+                    <label className="led-filter kap-tone-coral"><Calendar className="w-4 h-4" /><select aria-label="Period" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)} className={accSel}>
                         <option value="TODAY">Today</option><option value="MONTH">This month</option><option value="CUSTOM_MONTH">Pick a month</option><option value="YEAR">This session (Dec–Nov)</option>
-                    </select>
+                    </select></label>
                     {timeFilter === 'CUSTOM_MONTH' && (
                         <>
                             <select aria-label="Month" value={new Date(selectedDate || new Date()).getMonth()} onChange={(e) => { const d = new Date(selectedDate || new Date()); d.setMonth(parseInt(e.target.value, 10)); setSelectedDate(d); }} className={accSel}>
@@ -717,14 +717,14 @@ const AccountantDashboard = ({ userProfile }) => {
                             </select>
                         </>
                     )}
-                    <select aria-label="Centre" value={centerFilter} onChange={(e) => setCenterFilter(e.target.value)} className={accSel}>
-                        <option value="ALL">All centres</option>{Object.values(CENTERS).filter(c => c.id !== 'PRAYAS').map(c => <option key={c.id} value={c.id}>{ic(c.name)}</option>)}
-                    </select>
-                    <select aria-label="Payment mode" value={modeFilter} onChange={(e) => setModeFilter(e.target.value)} className={accSel}>
-                        <option value="ALL">All modes</option><option value="KAPONLINE">KAP Online (RTGS/NEFT)</option><option value="CASH">Cash</option><option value="CHEQUE">Cheque</option>
-                        <option value="KAPQR">KAP QR (Axis)</option><option value="UJJIVANQR">Ujjivan QR</option><option value="PosSHS">POS SHS</option><option value="SHSONLINE">SHS Online (RTGS/NEFT)</option><option value="OTHER">Other</option>
-                    </select>
-                    <button type="button" onClick={() => fetchData(true)} disabled={loading} className="jb-act jb-act-soft disabled:opacity-50" aria-label="Refresh">{ic(loading ? '…' : '↻')} Refresh</button>
+                    <label className="led-filter kap-tone-blue"><Building2 className="w-4 h-4" /><select aria-label="Centre" value={centerFilter} onChange={(e) => setCenterFilter(e.target.value)} className={accSel}>
+                        <option value="ALL">All centres</option>{Object.values(CENTERS).filter(c => c.id !== 'PRAYAS').map(c => <option key={c.id} value={c.id}>{({ UN_COLLEGE: 'College Road', UN_NASHIK_RD: 'Nashik Road' })[c.id] || c.name}</option>)}
+                    </select></label>
+                    <label className="led-filter kap-tone-sage"><Wallet className="w-4 h-4" /><select aria-label="Payment mode" value={modeFilter} onChange={(e) => setModeFilter(e.target.value)} className={accSel}>
+                        <option value="ALL">All modes</option><option value="KAPONLINE">KAP Online</option><option value="CASH">Cash</option><option value="CHEQUE">Cheque</option>
+                        <option value="KAPQR">KAP QR (Axis)</option><option value="UJJIVANQR">Ujjivan QR</option><option value="PosSHS">POS SHS</option><option value="SHSONLINE">SHS Online</option><option value="OTHER">Other</option>
+                    </select></label>
+                    <button type="button" onClick={() => fetchData(true)} disabled={loading} className="led-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={loading ? 'animate-spin' : ''}><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg></button>
                 </div>
             </div>
 
@@ -760,7 +760,7 @@ const AccountantDashboard = ({ userProfile }) => {
                 </details>
             )}
 
-            <div id="ledger-lists" className="sticky top-0 z-20 py-1" style={{ background: 'var(--bg)', scrollMarginTop: 80 }}>
+            <div id="ledger-lists" className="sticky top-0 z-20 py-1" style={{ background: 'var(--cream)', scrollMarginTop: 80 }}>
                 <div className="max-w-full overflow-x-auto jb-scroll">
                     <Seg label="Ledger section" value={activeTab} onChange={setActiveTab} options={[
                         { value: 'VERIFY', label: `Verify${stats.pendingCount ? ` · ${stats.pendingCount}` : ''}` },
@@ -773,7 +773,7 @@ const AccountantDashboard = ({ userProfile }) => {
                 </div>
             </div>
 
-            <div className="jb-card min-h-[500px] overflow-hidden" style={{ padding: 0 }}>
+            <div className="jb-card jb-ledger min-h-[500px] overflow-hidden" style={{ padding: 0 }}>
 
                 {/* TAB: VERIFICATIONS */}
                 {activeTab === 'VERIFY' && (
@@ -1005,7 +1005,7 @@ const AccountantDashboard = ({ userProfile }) => {
                             <table className="w-full text-left border-collapse">
                                 <thead className="bg-slate-50 border-b border-slate-100">
                                     <tr>
-                                        {['Roll No', 'Mode', 'Student', 'Center', 'Total Fee', 'Paid', 'Balance', 'Action'].map(h => (
+                                        {['Roll no', 'Student', 'Mode', 'Total fee', 'Paid', 'Still to pay', ''].map(h => (
                                             <th key={h} className="p-4 text-xs font-bold text-slate-500 uppercase tracking-wider">{ic(h)}</th>
                                         ))}
                                     </tr>
@@ -1014,42 +1014,34 @@ const AccountantDashboard = ({ userProfile }) => {
                                     {activeList.slice(0, limitCount).map(item => {
                                         const balance = (item.status === 'REFUNDED' || (item.refundAmount && item.refundAmount > 0)) ? 0 : ((item.amount || 0) - (item.totalPaid || 0));
                                         const isOnline = item.admissionMode === 'ONLINE';
+                                        const pct = item.amount ? Math.min(100, Math.round(((item.totalPaid || 0) / item.amount) * 100)) : 0;
                                         return (
-                                            <tr key={item.id} className={`transition-colors ${item.refundAmount > 0 ? 'bg-rose-50/40 hover:bg-rose-100/30' : 'hover:bg-slate-50'}`} style={item.refundAmount > 0 ? { borderLeft: '4px solid #F43F5E' } : {}}>
-                                                <td className="p-4 text-xs font-mono font-bold text-slate-500">{ic(item.rollNumber || 'PENDING')}</td>
-                                                <td className="p-4">
-                                                    <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wide border ${isOnline ? 'bg-purple-50 text-purple-600 border-purple-100' : 'bg-gray-100 text-gray-500 border-gray-200'}`}>
-                                                        {ic(item.admissionMode || 'OFFLINE')}
-                                                    </span>
-                                                </td>
-                                                <td className="p-4">
-                                                    <div className="flex flex-col">
-                                                        <span className="font-bold text-slate-700 text-sm flex items-center gap-2">
-                                                            {ic(item.studentName)}
-                                                            {isDuplicateAdmission(item) && (
-                                                                <span className="inline-flex items-center gap-1 bg-red-50 text-red-600 border border-red-100 px-2 py-0.5 rounded text-[10px] font-bold uppercase animate-pulse shadow-sm" title="Duplicate Profile (same name prefix, course, and phone)">
-                                                                    <AlertCircle className="w-3 h-3 text-red-500" /> Duplicate
-                                                                </span>
-                                                            )}
-                                                            {item.refundAmount > 0 && (
-                                                                <span className="inline-flex items-center gap-1 bg-rose-50 text-rose-600 border border-rose-100 px-2 py-0.5 rounded text-[10px] font-bold uppercase animate-pulse shadow-sm" title={`Refund Issued: ₹${item.refundAmount.toLocaleString()}`}>
-                                                                    <AlertCircle className="w-3 h-3 text-rose-500" /> Refunded
-                                                                </span>
-                                                            )}
-                                                        </span>
-                                                        <span className="text-xs text-slate-400">{ic(item.program || item.course || 'N/A')}</span>
+                                            <tr key={item.id} className={`led-row ${item.refundAmount > 0 ? 'is-refund' : ''}`} onClick={() => setSelectedStudent(item)} tabIndex={0}
+                                                onKeyDown={(e) => { if (e.key === 'Enter') setSelectedStudent(item); }} aria-label={`Open ${item.studentName}`}>
+                                                <td><span className="led-roll">{ic(item.rollNumber || 'Pending')}</span></td>
+                                                <td>
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <Avatar name={item.studentName} size={36} />
+                                                        <div className="min-w-0">
+                                                            <span className="font-bold text-[14px] flex items-center gap-2 flex-wrap">
+                                                                {ic(item.studentName)}
+                                                                {isDuplicateAdmission(item) && <span className="jb-tag jb-tag-late !text-[11px] !py-0.5" title="Same name start, course and phone as another admission"><AlertCircle className="w-3 h-3" /> Duplicate</span>}
+                                                                {item.refundAmount > 0 && <span className="jb-tag jb-tag-late !text-[11px] !py-0.5"><AlertCircle className="w-3 h-3" /> Refunded</span>}
+                                                            </span>
+                                                            <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{ic(item.program || item.course || 'N/A')} · {ic(({ UN_COLLEGE: 'College Road', UN_NASHIK_RD: 'Nashik Road', PRAYAS: 'Prayas' })[item.centerId] || item.centerId || '')}</span>
+                                                        </div>
                                                     </div>
                                                 </td>
-                                                <td className="p-4 text-xs font-bold text-slate-400">{ic(item.centerId)}</td>
-
-                                                <td className="p-4 text-sm font-medium text-slate-600">₹ {(item.amount || 0).toLocaleString()}</td>
-                                                <td className="p-4 text-sm font-bold text-emerald-600">₹ {(item.totalPaid || 0).toLocaleString()}</td>
-                                                <td className="p-4 text-sm font-bold">
-                                                    <span className={balance > 0 ? "text-rose-500" : "text-slate-300"}>₹ {balance.toLocaleString()}</span>
+                                                <td><span className={`jb-tag ${isOnline ? 'kap-tone-lilac' : 'kap-tone-sage'} led-mode`}>{isOnline ? 'Online' : 'Offline'}</span></td>
+                                                <td className="led-num" style={{ color: 'var(--sub)' }}>₹{(item.amount || 0).toLocaleString('en-IN')}</td>
+                                                <td className="led-num">
+                                                    <b style={{ color: 'var(--ok)' }}>₹{(item.totalPaid || 0).toLocaleString('en-IN')}</b>
+                                                    <span className="led-bar"><i style={{ width: `${pct}%` }} /></span>
                                                 </td>
-                                                <td className="p-4">
-                                                    <button onClick={() => setSelectedStudent(item)} className="p-2 bg-slate-100 hover:bg-slate-200 rounded text-slate-600 transition hover:scale-110">
-                                                        <FileText className="w-4 h-4" />
+                                                <td className="led-num"><b style={{ color: balance > 0 ? 'var(--late)' : 'var(--muted)' }}>{balance > 0 ? `₹${balance.toLocaleString('en-IN')}` : 'Cleared'}</b></td>
+                                                <td className="text-right">
+                                                    <button type="button" onClick={(e) => { e.stopPropagation(); setSelectedStudent(item); }} className="jb-act jb-act-line !py-1.5 inline-flex items-center gap-1.5">
+                                                        <FileText className="w-3.5 h-3.5" /> Open
                                                     </button>
                                                 </td>
                                             </tr>

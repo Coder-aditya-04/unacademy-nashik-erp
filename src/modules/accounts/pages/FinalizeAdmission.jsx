@@ -13,6 +13,9 @@ import { Ico, ic } from '../../../components/Ico';
 import { CENTERS } from '../../../utils/centers'; // Import centers
 import { shrinkImage } from '../../../utils/shrinkImage';
 
+// Same list as the admission form (Aditya, 5 Dec 2026), so the picked caste shows here.
+const CASTES = ['General (Open)', 'OBC', 'SC', 'ST', 'VJ / DT (NT-A)', 'NT-B', 'NT-C', 'NT-D', 'SBC', 'SEBC', 'EWS', 'Other'];
+
 const FinalizeAdmission = ({ userProfile }) => {
     const { id } = useParams(); // Admission ID
     const navigate = useNavigate();
@@ -57,6 +60,7 @@ const FinalizeAdmission = ({ userProfile }) => {
                     dob: data.dob || '',
                     gender: data.gender || 'Male',
                     category: data.category || 'General', // FIXED: Load Category
+                    caste: data.caste || '', // the admission form's caste (NT-B, VJ…)
                     aadhar: data.aadhar || '',             // FIXED: Load Aadhar
                     fatherName: data.fatherName || '',
                     fatherPhone: data.parentPhone || '',
@@ -286,8 +290,11 @@ const FinalizeAdmission = ({ userProfile }) => {
                             <input type="date" name="dob" value={formData.dob} onChange={handleChange} className="jb-input" /></label>
                         <label className="block"><span className="fa-lab">Gender</span>
                             <select name="gender" value={formData.gender} onChange={handleChange} className="jb-input"><option>Male</option><option>Female</option><option>Other</option></select></label>
-                        <label className="block"><span className="fa-lab">Category</span>
-                            <select name="category" value={formData.category} onChange={handleChange} className="jb-input"><option>General</option><option>OBC</option><option>SC/ST</option><option>EWS</option></select></label>
+                        <label className="block"><span className="fa-lab">Caste category</span>
+                            <select name="caste" value={formData.caste || ''} onChange={handleChange} className="jb-input">
+                                <option value="">Not given</option>
+                                {[...new Set([...CASTES, ...(formData.caste ? [formData.caste] : [])])].map(c => <option key={c} value={c}>{c}</option>)}
+                            </select></label>
                         <label className="block"><span className="fa-lab">Aadhaar number</span>
                             <input name="aadhar" value={formData.aadhar} onChange={handleChange} className="jb-input" placeholder="12 digits" /></label>
                     </div>

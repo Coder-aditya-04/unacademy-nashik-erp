@@ -52,6 +52,9 @@ export const dueInfo = (a, now = Date.now()) => {
         const created = toMillis(a.createdAt) ?? toMillis(a.enrollmentDate);
         if (created == null) return null;
         due = startOfDay(created + 30 * DAY);
+        // Old records with no plan: a payment moves the next due date to 30 days after it.
+        const paidAt = (a.payments || []).filter(p => Number(p.amount) > 0).map(p => toMillis(p.date)).filter(Boolean);
+        if (paidAt.length) due = Math.max(due, startOfDay(Math.max(...paidAt) + 30 * DAY));
     }
     const daysOverdue = Math.floor((startOfDay(now) - due) / DAY);
     const promised = parseDay(a.promisedDate);

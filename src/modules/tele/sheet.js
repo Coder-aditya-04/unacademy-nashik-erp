@@ -112,8 +112,10 @@ export const buildLeads = (rows, map, existingPhones = new Set()) => {
         const phone = tenDigits(get('phone'));
         const name = get('studentName');
         if (!phone || !name) { bad.push({ line: idx + 2, why: !name ? 'No name' : 'Phone is not a 10-digit mobile', raw: r }); return; }
-        if (existingPhones.has(phone) || seen.has(phone)) { dupes.push({ line: idx + 2, phone, name, where: existingPhones.has(phone) ? 'erp' : 'file' }); return; }
+        // A number counts once: a repeat in the file is a file repeat even when it is also in the ERP.
+        if (seen.has(phone)) { dupes.push({ line: idx + 2, phone, name, where: 'file' }); return; }
         seen.add(phone);
+        if (existingPhones.has(phone)) { dupes.push({ line: idx + 2, phone, name, where: 'erp' }); return; }
         const lead = { studentName: name, phone, stage: map.stage == null ? 'NEW' : stageFromText(get('stage')) };
         const parent = tenDigits(get('parentPhone'));
         if (parent && parent !== phone) lead.parentPhone = parent;

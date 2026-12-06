@@ -88,7 +88,7 @@ const ReceiptPage = ({ hostel = false }) => {
                         setPdfBusy(true);
                         try { await downloadOfficialReceipt(a, idx, feeStructures); } catch (e) { console.error(e); alert('Could not make the receipt PDF. ' + e.message); }
                         setPdfBusy(false);
-                    }}>{ic(pdfBusy ? 'Making PDF…' : '⬇️ Download receipt (PDF)')}</button>}
+                    }}>{pdfBusy ? 'Making PDF…' : <><Ico e="⬇️" /> Download receipt (PDF)</>}</button>}
                     {hostel ? <button type="button" className="jb-act jb-act-line" onClick={() => window.print()}><Ico e="🖨️" /> Print this page</button>
                         : pdfUrl && <a href={pdfUrl} target="_blank" rel="noreferrer" className="jb-act jb-act-line"><Ico e="🖨️" /> Open to print</a>}
                 </div>

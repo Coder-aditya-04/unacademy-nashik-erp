@@ -196,7 +196,7 @@ const BatchDetails = () => {
             <Card title={`Students · ${students.length}`} delay={160}
                 right={<div className="flex flex-wrap gap-2 justify-end">
                     <button type="button" onClick={handleDownloadContacts} className="jb-act" style={{ background: 'var(--wa-bg)', color: 'var(--wa)' }}><Ico e="💬" /> WhatsApp contacts</button>
-                    <button type="button" onClick={handleExport} className="jb-act jb-act-line">⬇️ Export</button>
+                    <button type="button" onClick={handleExport} className="jb-act jb-act-line"><Ico e="⬇️" /> Export</button>
                 </div>}>
                 <label className="flex items-center gap-2.5 rounded-full px-4 h-[44px] mb-3" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
                     <span aria-hidden="true"><Ico e="🔎" /></span>

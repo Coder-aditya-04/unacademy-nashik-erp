@@ -108,7 +108,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         admissionDate: new Date().toISOString().split('T')[0], // Default Today
 
         // Background Info
-        source: leadData.source || 'Walk-in',
+        source: leadData.source || (leadData.teleLeadId || leadData.campaignName ? 'Telecalling' : 'Walk-in'),
         referrer: leadData.referrer || leadData.bdeName || leadData.sourceDetails || '',
         previousSchool: leadData.school || '',
         currentGrade: leadData.currentGrade || '',

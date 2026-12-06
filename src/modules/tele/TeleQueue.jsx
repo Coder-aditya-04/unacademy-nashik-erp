@@ -129,7 +129,7 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
                     </div>
                     <p className="text-[12px] font-bold mt-4 mb-1.5" style={{ color: 'var(--muted)' }}>LEAD STAGE</p>
                     <div className="flex flex-wrap gap-1.5">
-                        {STAGES.map(s => <button key={s.id} type="button" className={chip(stage === s.id)} style={{ padding: '6px 10px', fontSize: 12.5 }} onClick={() => setStage(s.id)}>{ic(s.label)}</button>)}
+                        {STAGES.filter(s => s.id !== 'ENROLLED' || lead.stage === 'ENROLLED').map(s => <button key={s.id} type="button" className={chip(stage === s.id)} style={{ padding: '6px 10px', fontSize: 12.5 }} onClick={() => setStage(s.id)}>{ic(s.label)}</button>)}
                     </div>
                     {groupOf(stage) === 'LOST' && (
                         <>

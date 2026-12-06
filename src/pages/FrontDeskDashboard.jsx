@@ -85,7 +85,8 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
     // Enquiries created today at this centre.
     useEffect(() => {
         const start = new Date(); start.setHours(0, 0, 0, 0);
-        getDocs(query(collection(db, 'leads'), where('createdAt', '>=', Timestamp.fromDate(start))))
+        // A Manager may only list their own centre (rules), so filter by it (index: centerId + createdAt).
+        getDocs(query(collection(db, 'leads'), ...(managerCentre() ? [where('centerId', 'in', centreIds(managerCentre()))] : []), where('createdAt', '>=', Timestamp.fromDate(start))))
             .then(s => setTodayCount(s.docs.filter(d => (d.data().centerId || 'UN_COLLEGE') === centreId).length)).catch(() => setTodayCount(0));
     }, [centreId, queue.length]);
 

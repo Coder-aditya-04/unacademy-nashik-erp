@@ -15,7 +15,7 @@ import {
     ConciergeBell, Landmark, Paperclip, BriefcaseBusiness, Link, Star, Ban, Smartphone, Ticket, Compass, Hand, RefreshCw,
     Armchair, Medal, MailOpen, PenLine, Coffee, Zap, Lock, Snowflake, User, IdCard, Tag, Laptop, Banknote, CalendarRange,
     Sun, Sparkles, PhoneCall, Footprints, Megaphone, Pin, PhoneOff, CloudSun, TrendingDown, Wrench, Rocket, LockKeyhole,
-    Folder, BedDouble, ChartColumn, Save, ArrowRight, Clock3, Cake, TrendingUp, Mail, MessagesSquare, Notebook, CircleX,
+    Folder, Download, BedDouble, ChartColumn, Save, ArrowRight, Clock3, Cake, TrendingUp, Mail, MessagesSquare, Notebook, CircleX,
     Repeat, FileText, FolderOpen, Printer, Settings, Smile, HeartCrack, Target, Scale, Moon, Plus, Building2, Sofa, Send,
     TriangleAlert, UserRound, Award, Clock9, Baby, BicepsFlexed,
 } from 'lucide-react';
@@ -40,7 +40,7 @@ const MAP = {
     '💻': [Laptop], '💵': [Banknote], '💸': [Banknote], '☀': [Sun], '🌙': [Moon], '✨': [Sparkles], '☎': [PhoneCall],
     '🚶': [Footprints], '🎤': [Mic], '🗣': [Megaphone], '📣': [Megaphone], '📌': [Pin], '📵': [PhoneOff], '📴': [PhoneOff],
     '🌤': [CloudSun, '#D39A1E'], '📉': [TrendingDown], '📈': [TrendingUp], '🛠': [Wrench], '⚙': [Settings], '🚀': [Rocket],
-    '📁': [Folder], '📂': [FolderOpen], '🗂': [FolderOpen], '🏨': [BedDouble], '📊': [ChartColumn], '💾': [Save],
+    '⬇': [Download], '📁': [Folder], '📂': [FolderOpen], '🗂': [FolderOpen], '🏨': [BedDouble], '📊': [ChartColumn], '💾': [Save],
     '➡': [ArrowRight], '🕑': [Clock3], '🕘': [Clock9], '🎂': [Cake], '✉': [Mail], '📨': [Send], '📒': [Notebook],
     '📄': [FileText], '🖨': [Printer], '🙂': [Smile], '💔': [HeartCrack], '🎯': [Target], '⚖': [Scale], '➕': [Plus],
     '🏢': [Building2], '🏅️': [Award], '👶': [Baby], '💪': [BicepsFlexed],

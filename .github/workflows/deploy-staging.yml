@@ -89,7 +89,7 @@ jobs:
         if: env.HAS_KEY == 'true' && (github.event_name != 'workflow_dispatch' || inputs.deploy_app)
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
-        run: npx firebase deploy --project staging --only hosting:staging,firestore:rules,storage --non-interactive
+        run: npx firebase deploy --project staging --only hosting:staging,firestore:rules,firestore:indexes,storage --non-interactive
 
       - name: Reload sample data (only when asked)
         if: env.HAS_KEY == 'true' && github.event_name == 'workflow_dispatch' && inputs.reseed

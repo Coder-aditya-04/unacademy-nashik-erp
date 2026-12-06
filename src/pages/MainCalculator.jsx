@@ -209,7 +209,7 @@ const MainCalculator = ({ center, userProfile }) => {
         if (dmode === 'pct') setPct(Math.min(100, n)); else setAmt(Math.min(tuition || n, n));
     };
     const discValue = dmode === 'pct' ? pct : amt;
-    const quoteData = () => ({ finalFee: result.landingFee, discount: Math.round(discPct * 100) / 100, discountReason: reason, discountNote: note.trim(), plan, grandTotal: result.grandTotal, selectedProgram: key, standard: opt?.standard || '', batchId: batch?.id || '', batchName: batch?.name || '' });
+    const quoteData = () => ({ finalFee: result.landingFee, discount: Math.round(discPct * 100) / 100, discountReason: discPct > 0 ? reason : '', discountNote: note.trim(), plan, grandTotal: result.grandTotal, selectedProgram: key, standard: opt?.standard || '', batchId: batch?.id || '', batchName: batch?.name || '' });
     const planName = { FULL: 'One shot', INSTALLMENT: `${parts || ''} parts`.trim(), REG_ONLY: 'Registration first', LOAN: 'Loan EMI' }[plan];
     const courseLine = [opt?.label, batch?.name, planName].filter(Boolean).join(' · ');
 
@@ -457,7 +457,7 @@ const MainCalculator = ({ center, userProfile }) => {
                     <div className="grid grid-cols-2 gap-2.5">
                         <button type="button" disabled={!result} onClick={() => setView('parent')} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50"><Ico e="👨‍👩‍👧" /> Show parent view</button>
                         <button type="button" disabled={!canQuote} onClick={whatsapp} className="jb-act justify-center !py-3 disabled:opacity-50" style={{ background: '#63B868', color: '#FFFFFF' }}>Send on WhatsApp</button>
-                        <button type="button" disabled={!canQuote} onClick={pdf} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50">⬇️ Quote PDF</button>
+                        <button type="button" disabled={!canQuote} onClick={pdf} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50"><Ico e="⬇️" /> Quote PDF</button>
                         <button type="button" disabled={!canQuote || !leadId || saving} onClick={() => saveQuote()} title={leadId ? '' : 'Pick an enquiry to save the quote to it'} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50">{ic(saving ? 'Saving…' : '💾 Save to enquiry')}</button>
                         <button type="button" disabled={!canQuote} onClick={startAdmission} className="col-span-2 jb-act jb-act-ink justify-center !py-3.5 disabled:opacity-50">Start admission with this quote →</button>
                     </div>

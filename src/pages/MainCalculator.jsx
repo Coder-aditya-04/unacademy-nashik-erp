@@ -187,6 +187,32 @@ const MainCalculator = ({ center, userProfile }) => {
     const schedule = result ? (plan === 'FULL' ? [{ id: 'Full payment', dueDate: 'Today', amount: result.landingFee }] : scheduleFor(plan)) : [];
     const refunds = result ? calculateRefunds(result.landingFee, result.projectedFee, key, feeStructures) : [];
     const saved = result ? Math.max(0, result.originalTotal - result.landingFee) : 0;
+    // A Director's answer stays with the enquiry: coming back to the quote
+    // later (another day, another phone) finds the approval again instead of
+    // asking twice. Same course, and no more than the discount approved.
+    const overLimit = discPct > MAX_DISCOUNT_LIMIT;
+    useEffect(() => {
+        if (!overLimit || !leadId || approvalId) return undefined;
+        let live = true;
+        const prog = data?.name || key;
+        getDocs(query(collection(db, 'approvals'), where('leadId', '==', leadId))).then(s => {
+            if (!live) return;
+            const mine = s.docs.map(d => ({ id: d.id, ...d.data() }))
+                .filter(x => x.program === prog && Number(x.discountPercent) + 0.01 >= discPct);
+            const ok = mine.find(x => x.status === 'APPROVED');
+            const waiting = mine.find(x => x.status === 'PENDING');
+            if (ok) { setApprovalId(ok.id); setApproval('APPROVED'); }
+            else if (waiting) { setApprovalId(waiting.id); setApproval('SENT'); }
+        }).catch(() => {});
+        return () => { live = false; };
+    }, [overLimit, leadId, key, discPct, approvalId]); // eslint-disable-line react-hooks/exhaustive-deps
+    // A different course or a bigger discount needs a fresh answer.
+    const askedFor = useRef('');
+    useEffect(() => {
+        const now = `${key}|${Math.round(discPct * 100)}`;
+        if (askedFor.current && askedFor.current !== now && approval !== 'SENDING') { setApproval('IDLE'); setApprovalId(null); }
+        askedFor.current = now;
+    }, [key, discPct]); // eslint-disable-line react-hooks/exhaustive-deps
     const needsApproval = discPct > MAX_DISCOUNT_LIMIT && approval !== 'APPROVED';
     const needsNote = discPct > 0 && !note.trim();
     const canQuote = !!result && !needsApproval && !needsNote && name.trim() && !!leadId;
@@ -209,7 +235,7 @@ const MainCalculator = ({ center, userProfile }) => {
         if (dmode === 'pct') setPct(Math.min(100, n)); else setAmt(Math.min(tuition || n, n));
     };
     const discValue = dmode === 'pct' ? pct : amt;
-    const quoteData = () => ({ finalFee: result.landingFee, discount: Math.round(discPct * 100) / 100, discountReason: discPct > 0 ? reason : '', discountNote: note.trim(), plan, grandTotal: result.grandTotal, selectedProgram: key, standard: opt?.standard || '', batchId: batch?.id || '', batchName: batch?.name || '' });
+    const quoteData = () => ({ finalFee: result.landingFee, discount: Math.round(discPct * 100) / 100, discountReason: discPct > 0 ? reason : '', discountNote: note.trim(), plan, grandTotal: result.grandTotal, selectedProgram: key, standard: opt?.standard || '', batchId: batch?.id || '', batchName: batch?.name || '', ...(approval === 'APPROVED' && approvalId ? { approvalStatus: 'APPROVED', approvalId } : {}) });
     const planName = { FULL: 'One shot', INSTALLMENT: `${parts || ''} parts`.trim(), REG_ONLY: 'Registration first', LOAN: 'Loan EMI' }[plan];
     const courseLine = [opt?.label, batch?.name, planName].filter(Boolean).join(' · ');
 

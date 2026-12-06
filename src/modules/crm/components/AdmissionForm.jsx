@@ -20,7 +20,7 @@ const batchStart = (b, current) => {
     return /^\d{4}-\d{2}-\d{2}$/.test(v) && !enrolDateProblem(v) ? v : current;
 };
 import { HOSTEL_BILLING, hostelAmount } from '../../../utils/feeData';
-import { calculateInstallments } from '../../../utils/calculations';
+import { calculateInstallments, calculateFee } from '../../../utils/calculations';
 import { useHostelFees } from '../../../services/hostelService';
 import { HostelFeesSheet } from '../../../components/j/HostelFees';
 import { Ico, ic } from '../../../components/Ico';
@@ -467,11 +467,22 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         if (o) setFormData(prev => ({ ...prev, program: o.key, standard: o.standard, totalFee: prev.totalFee || feeStructures[o.key]?.total || '' }));
     }, [feeStructures, centerId]); // eslint-disable-line react-hooks/exhaustive-deps
     const optValue = formData.standard && options.some(o => o.value === `${formData.program}|${formData.standard}`) ? `${formData.program}|${formData.standard}` : formData.program;
+    // Discount guard (Director, 6 Dec 2026): above 65% off tuition needs the
+    // Director's OK. Typing a lower agreed fee here must not get round that:
+    // the floor is the 65% fee, or the Director-approved quote's fee.
+    const feeFloor = useMemo(() => {
+        if (['DIRECTOR', 'MANAGER', 'ACCOUNTANT'].includes(String(userProfile?.role || '').toUpperCase())) return 0;
+        if (!formData.program || !feeStructures?.[formData.program]) return 0;
+        const atLimit = calculateFee(formData.program, 65, 'NONE', feeStructures)?.landingFee || 0;
+        const approved = quoteData.approvalStatus === 'APPROVED' && quoteData.selectedProgram === formData.program ? Number(quoteData.finalFee) || 0 : 0;
+        return approved ? Math.min(approved, atLimit) : atLimit;
+    }, [formData.program, feeStructures, userProfile?.role]); // eslint-disable-line react-hooks/exhaustive-deps
+    const feeTooLow = feeFloor > 0 && Number(formData.totalFee) > 0 && Number(formData.totalFee) < feeFloor;
     const problems = [
         !formData.studentName.trim() ? 'Type the student\'s full name.' : (!leadData?.id && !formData.leadSource ? 'Pick how they heard of us, so this admission has a source.' : ''),
         !formData.fatherName.trim() || !formData.motherName.trim() ? 'Type both parents\' names.' : digits(formData.phone).length !== 10 ? 'Type the student\'s 10-digit phone number.' : '',
         !formData.program || !feeStructures?.[formData.program] ? 'Pick the course.' : '',
-        !(Number(formData.totalFee) > 0) ? 'Type the agreed fee.' : !(Number(formData.tokenAmount) > 0) ? 'Type the token paid now.' : !formData.proofImage ? 'Add the payment proof.' : !formData.enrollmentDate ? 'Pick the enrolment date.' : (enrolDateProblem(formData.enrollmentDate) || ''),
+        !(Number(formData.totalFee) > 0) ? 'Type the agreed fee.' : feeTooLow ? `The agreed fee is below ${inr(feeFloor)}, more than the 65% limit. Make a fee quote and ask the Director first.` : !(Number(formData.tokenAmount) > 0) ? 'Type the token paid now.' : !formData.proofImage ? 'Add the payment proof.' : !formData.enrollmentDate ? 'Pick the enrolment date.' : (enrolDateProblem(formData.enrollmentDate) || ''),
         '',
     ];
     const done = problems.map(p => !p);

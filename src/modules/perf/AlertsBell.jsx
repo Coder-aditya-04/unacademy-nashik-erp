@@ -2,6 +2,7 @@
 // where they stand against the team, fees due today on their students, new
 // enquiries given to them; for a Manager, who is behind). In the Android app a
 // new nudge also rings the phone once.
+import { subscribeVisibleCalls, missedWithCallBack } from '../../services/missedCalls';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -49,6 +50,15 @@ const AlertsBell = ({ userProfile, hero = false }) => {
     const [chat, setChat] = useState({}); // room -> latest message
     const [chatTick, setChatTick] = useState(0);
     const rooms = useMemo(() => chatRooms(userProfile), [userProfile]);
+    // Automatic rule: a parent's missed call not rung back within 30 minutes.
+    const [calls, setCalls] = useState([]);
+    const watchesCalls = caller || boss;
+    useEffect(() => (watchesCalls && uid ? subscribeVisibleCalls(userProfile, Date.now() - 2 * 864e5, setCalls) : undefined), [watchesCalls, uid, userProfile]);
+    const missedAlerts = useMemo(() => missedWithCallBack(calls)
+        .filter(c => !c.back && now.getTime() - c.ms > 30 * 60000 && (boss || c.byUid === uid))
+        .slice(0, 8)
+        .map(c => ({ id: `missed-${c.id}`, emoji: '📵', tone: 'var(--t-coral)', title: `${c.studentName || 'A parent'} called${boss && c.byUid !== uid ? ` ${c.by || 'staff'}` : ''} and nobody has called back`, body: `Missed at ${new Date(c.ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. Tap to call back.`, route: '/staff/missed-calls' })),
+    [calls, now, boss, uid]);
 
     useEffect(() => { const t = setInterval(() => setNow(new Date()), 120000); return () => clearInterval(t); }, []);
     useEffect(() => {
@@ -96,12 +106,12 @@ const AlertsBell = ({ userProfile, hero = false }) => {
     }, [chat, rooms, uid, chatTick]);
 
     const alerts = useMemo(() => {
-        if (!rows) return chatAlerts;
+        if (!rows) return [...missedAlerts, ...chatAlerts];
         const me = caller ? rows.find(r => r.uid === uid) || null : null;
         const team = me ? rows.filter(r => isCounsellor(r.role) === counsellor) : [];
         const behind = boss ? rows.filter(r => r.todayTarget > 0 && r.todayPct < 60) : [];
-        return [...chatAlerts, ...buildAlerts({ role, me, team, feesToday: fees, newLeads, behind, now })];
-    }, [rows, caller, counsellor, boss, uid, role, fees, newLeads, now, chatAlerts]);
+        return [...missedAlerts, ...chatAlerts, ...buildAlerts({ role, me, team, feesToday: fees, newLeads, behind, now })];
+    }, [rows, caller, counsellor, boss, uid, role, fees, newLeads, now, chatAlerts, missedAlerts]);
 
     const unread = alerts.filter(a => !seen.has(a.id));
 

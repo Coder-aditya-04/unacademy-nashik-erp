@@ -9,13 +9,15 @@ import { Link } from 'react-router-dom';
 import { Card, Empty, Tile, Count, Avatar, Layer, Contact } from '../../components/j';
 import { RecordingPlayer } from '../../components/j/CallRecording';
 import { RESULT } from './constants';
+import { getCounsellorsByCenter } from '../../services/userService';
+import { assignLead } from '../../services/leadService';
 import { useToast } from '../../components/j/context';
 import { ago, dateLabel } from '../j/data';
 import { toMs } from '../../components/j/util';
 import { subscribeLeads } from '../../services/cacheService';
 import {
     subscribeCampaigns, campaignPool, createCampaign, setCampaignStatus, fetchCampaignLeads,
-    fetchTeleLeads, handOver, markVisited, campaignStats, addToCampaign, updateCampaign, fetchLeadCalls,
+    fetchTeleLeads, handOver, markVisited, campaignStats, addToCampaign, updateCampaign, fetchLeadCalls, updateTeleCounsellor,
 } from '../../services/teleService';
 import { STAGE, STAGES } from './constants';
 import { Ico, ic } from '../../components/Ico';
@@ -136,6 +138,32 @@ export const LeadHistory = ({ lead, onClose }) => {
     );
 };
 
+
+// The counsellor who meets the parents: only counsellors of the lead's centre.
+const useCentreCounsellors = (centre) => {
+    const [list, setList] = useState([]);
+    useEffect(() => {
+        let live = true;
+        getCounsellorsByCenter(centre || '').then(l => live && setList((l || []).filter(u => ['COUNSELLOR', 'COUNSELOR', 'MANAGER'].includes(String(u.role || '').toUpperCase()) && u.verified !== false)
+            .map(u => ({ uid: u.uid || u.id, name: u.name || u.email })).sort((a, b) => String(a.name).localeCompare(String(b.name))))).catch(() => live && setList([]));
+        return () => { live = false; };
+    }, [centre]);
+    return list;
+};
+const PickCounsellor = ({ counsellors, label, busy, onPick, onCancel }) => {
+    const [who, setWho] = useState('');
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1.5 justify-end">
+            <select value={who} onChange={e => setWho(e.target.value)} className="jb-input !w-auto !py-1 text-[12px]" aria-label="Counsellor">
+                <option value="">Pick the counsellor</option>
+                {counsellors.map(c => <option key={c.uid} value={c.uid}>{c.name}</option>)}
+            </select>
+            <button type="button" disabled={!who || busy} className="jb-act jb-act-ink !py-1 !px-2.5 text-[12px]" onClick={() => onPick(counsellors.find(c => c.uid === who))}>{busy ? 'Saving…' : label}</button>
+            <button type="button" className="jb-act jb-act-line !py-1 !px-2 text-[12px]" onClick={onCancel} aria-label="Cancel">✕</button>
+        </span>
+    );
+};
+
 /* ---------------- Telecalling leads (the CRM list) ---------------- */
 export const TeleLeads = ({ centre, user, people, campaigns }) => {
     const toast = useToast();
@@ -147,6 +175,8 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
     const [tick, setTick] = useState(0);
     const [q, setQ] = useState('');
     const [hist, setHist] = useState(null);
+    const [picking, setPicking] = useState(null); // { id, kind: 'VISIT' | 'ASSIGN' }
+    const counsellors = useCentreCounsellors(centre);
 
     useEffect(() => {
         let live = true;
@@ -178,10 +208,20 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
         catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not hand over'); }
         setBusy('');
     };
-    const visited = async (l) => {
+    const visited = async (l, cn) => {
         setBusy(l.id);
-        try { await markVisited(l, user); toast?.('🏫', `${l.studentName || l.phone} visited: now on the Admissions board`); setTick(t => t + 1); }
+        try { await markVisited(l, user, cn); toast?.('🏫', `${l.studentName || l.phone} visited: now on the Admissions board with ${cn?.name || l.counsellorName}`); setPicking(null); setTick(t => t + 1); }
         catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not save'); }
+        setBusy('');
+    };
+    // A lead already on Admissions with nobody to meet the parents.
+    const giveCounsellor = async (l, cn) => {
+        setBusy(l.id);
+        try {
+            await assignLead(l.promotedLeadId, { uid: cn.uid, name: cn.name }, user?.name || 'Manager');
+            await updateTeleCounsellor(l.id, cn);
+            toast?.('🧑‍🏫', `${l.studentName || l.phone} given to ${cn.name}`); setPicking(null); setTick(t => t + 1);
+        } catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not save'); }
         setBusy('');
     };
 
@@ -249,9 +289,14 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                                         <td className="px-2 py-2" style={{ color: 'var(--muted)' }}>{ic(toMs(l.lastCallAt) ? ago(toMs(l.lastCallAt)) : 'Not called')}</td>
                                         <td className="px-2 py-2" style={{ color: 'var(--muted)' }}>{ic(l.campaignName || l.uploadName || '')}</td>
                                         <td className="px-2 py-2 text-right whitespace-nowrap">
-                                            {l.promotedLeadId
-                                                ? <Link to={`/staff/leads/${l.promotedLeadId}`} className="jb-act jb-act-line !py-1 !px-2.5 text-[12px]">On Admissions ›</Link>
-                                                : STAGE[l.stage || 'NEW']?.open !== false && <button type="button" disabled={busy === l.id} className="jb-act jb-act-line !py-1 !px-2.5 text-[12px]" onClick={() => visited(l)}>{ic(busy === l.id ? 'Saving…' : '🏫 Visited')}</button>}
+                                            {picking?.id === l.id
+                                                ? <PickCounsellor counsellors={counsellors} busy={busy === l.id} label={picking.kind === 'VISIT' ? 'Visited' : 'Give'} onCancel={() => setPicking(null)} onPick={(cn) => (picking.kind === 'VISIT' ? visited(l, cn) : giveCounsellor(l, cn))} />
+                                                : l.promotedLeadId
+                                                ? <span className="inline-flex gap-1.5">
+                                                    {!l.counsellorUid && <button type="button" className="jb-act !py-1 !px-2.5 text-[12px]" style={{ background: 'var(--t-coral)' }} onClick={() => setPicking({ id: l.id, kind: 'ASSIGN' })}>No counsellor: pick</button>}
+                                                    <Link to={`/staff/leads/${l.promotedLeadId}`} className="jb-act jb-act-line !py-1 !px-2.5 text-[12px]">On Admissions ›</Link>
+                                                </span>
+                                                : STAGE[l.stage || 'NEW']?.open !== false && <button type="button" disabled={busy === l.id} className="jb-act jb-act-line !py-1 !px-2.5 text-[12px]" onClick={() => (l.counsellorUid ? visited(l, null) : setPicking({ id: l.id, kind: 'VISIT' }))}>{ic(busy === l.id ? 'Saving…' : '🏫 Visited')}</button>}
                                         </td>
                                     </tr>
                                 ))}

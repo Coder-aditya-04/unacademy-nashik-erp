@@ -6,17 +6,14 @@
 // a Manager sees their centre; the Director sees everyone.
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { collection, onSnapshot, query, Timestamp, where } from 'firebase/firestore';
-import { db } from '../../firebase';
+import { subscribeVisibleCalls, missedWithCallBack } from '../../services/missedCalls';
 import { Card, Contact, Empty, Seg, Tile, Count, Avatar } from '../../components/j';
-import { DAY, dayStart, toMs } from '../../components/j/util';
+import { DAY, dayStart } from '../../components/j/util';
 import { Ico, ic } from '../../components/Ico';
 import { normaliseRole } from '../../utils/navItems';
-import { centreIds } from '../../services/scope';
 
 const RANGES = [{ value: '1', label: 'Today' }, { value: '3', label: '3 days' }, { value: '7', label: '7 days' }];
 const SHOW = [{ value: 'OPEN', label: 'Not called back' }, { value: 'ALL', label: 'All missed' }];
-const ten = (p) => String(p || '').replace(/\D/g, '').slice(-10);
 const when = (ms) => {
     const d = new Date(ms);
     const day = dayStart(ms) === dayStart() ? 'Today' : dayStart(ms) === dayStart() - DAY ? 'Yesterday' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
@@ -37,25 +34,11 @@ const MissedCalls = ({ userProfile }) => {
 
     useEffect(() => {
         setCalls(null);
-        const since = Timestamp.fromMillis(dayStart() - (Number(days) - 1) * DAY);
-        const parts = [where('startedAt', '>=', since)];
-        if (!boss) parts.push(where('byUid', '==', userProfile?.uid || '-'));
-        else if (role === 'MANAGER') parts.push(where('centerId', 'in', centreIds(String(userProfile?.centerId || 'UN_COLLEGE').toUpperCase())));
-        return onSnapshot(query(collection(db, 'calls'), ...parts),
-            (s) => setCalls(s.docs.map(d => ({ id: d.id, ...d.data() }))),
-            (e) => { console.error('missed calls', e); setCalls([]); });
-    }, [days, boss, role, userProfile?.uid, userProfile?.centerId]);
+        return subscribeVisibleCalls(userProfile, dayStart() - (Number(days) - 1) * DAY, setCalls);
+    }, [days, userProfile]);
 
     const v = useMemo(() => {
-        const all = (calls || []).map(c => ({ ...c, ms: toMs(c.startedAt) || 0, p: ten(c.phone) }));
-        const missed = all.filter(c => c.direction === 'IN' && c.result === 'MISSED')
-            .map(c => {
-                // Any later call with this number, by anyone we can see, counts as a call back.
-                const back = all.filter(o => o.p === c.p && o.ms > c.ms && !(o.direction === 'IN' && o.result === 'MISSED'))
-                    .sort((a, b) => a.ms - b.ms)[0] || null;
-                return { ...c, back };
-            })
-            .sort((a, b) => Number(!!a.back) - Number(!!b.back) || b.ms - a.ms);
+        const missed = missedWithCallBack(calls || []).sort((a, b) => Number(!!a.back) - Number(!!b.back) || b.ms - a.ms);
         const people = [...new Map(missed.map(c => [c.byUid, c.by || 'Staff'])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
         const open = missed.filter(c => !c.back);
         const shown = missed.filter(c => (show === 'ALL' || !c.back) && (!who || c.byUid === who));

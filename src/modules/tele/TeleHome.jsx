@@ -16,7 +16,7 @@ import {
 import { FIELDS, guessMapping, parseCsv, buildLeads, splitLeads } from './sheet';
 import { STAGE, STAGES, RESULT, resultOf } from './constants';
 import { TeleLeads, Campaigns } from './TeleCrm';
-import { subscribeCampaigns, createCampaign } from '../../services/teleService';
+import { subscribeCampaigns, createCampaign, AUTO_RULES } from '../../services/teleService';
 import { Ico, ic } from '../../components/Ico';
 
 const SAMPLE = 'data:text/csv;charset=utf-8,' + encodeURIComponent('Student name,Phone,Parent phone,Class,Course,School,Board,UNSAT score,Rank,Area,Lead source,Collected by\nRiya Patil,9876543210,9876500000,11,NEET 2 year,KN Kela School,State,142,15,College Road,School camp,Vivek Patil\n');
@@ -411,10 +411,22 @@ const TeleHome = ({ userProfile }) => {
                 <div className="flex flex-wrap gap-2">
                     {isDir && <Seg size="sm" label="Centre" options={CENTRES.filter(c => c.value !== 'ALL')} value={centre} onChange={setCentre} />}
                     <Seg size="sm" label="View" value={tab} onChange={setTab} pillBg="var(--ink)" onInk="var(--on-ink)"
-                        options={[{ value: 'LEADS', label: '📋 Leads' }, { value: 'CAMPAIGNS', label: '📣 Campaigns' }, { value: 'UPLOAD', label: '📥 Upload' }, { value: 'ALLOCATE', label: '🎧 Allocate' }, { value: 'CALLS', label: '📞 Calls & recordings' }]} />
+                        options={[{ value: 'LEADS', label: '📋 Leads' }, { value: 'CAMPAIGNS', label: '📣 Campaigns' }, { value: 'UPLOAD', label: '📥 Upload' }, { value: 'ALLOCATE', label: '🎧 Allocate' }, { value: 'CALLS', label: '📞 Calls & recordings' }, { value: 'RULES', label: '⚙️ Automatic rules' }]} />
                 </div>
             </div>
 
+            {tab === 'RULES' && (
+                <Card title="Automatic rules" sub="These run by themselves on every call, so no lead is forgotten. Tell us any new rule you want and it is added here.">
+                    <ul className="flex flex-col gap-2">
+                        {AUTO_RULES.map(([e, when, then]) => (
+                            <li key={when} className="flex items-start gap-3 rounded-2xl px-3.5 py-3" style={{ background: 'var(--cream)' }}>
+                                <span aria-hidden="true" className="text-[18px] mt-0.5"><Ico e={e} /></span>
+                                <span><b className="block text-[14px]">{ic(`When: ${when}`)}</b><span className="text-[13.5px]">{ic(`Then: ${then}`)}</span></span>
+                            </li>
+                        ))}
+                    </ul>
+                </Card>
+            )}
             {tab === 'LEADS' && <TeleLeads centre={centre} user={userProfile} people={people} campaigns={campaigns} />}
             {tab === 'CAMPAIGNS' && <Campaigns centre={centre} user={userProfile} people={people} uploads={uploads} />}
             {tab === 'UPLOAD' && (

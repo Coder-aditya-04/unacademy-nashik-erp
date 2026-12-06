@@ -125,7 +125,33 @@ export const subscribeCalls = (centerId, since, cb, byUid = null) => {
 
 // One finished call: the call record, the lead's history, and if the lead is
 // now warm enough, a copy on the Admissions board.
-export const logCall = async (lead, c, user) => {
+// Automatic rules on every telecalling call (Aditya, 6 Dec 2026). They are
+// listed for the Manager on Telecalling › Automatic rules (AUTO_RULES).
+const UNANSWERED = ['NO_ANSWER', 'NUMBER_BUSY', 'SWITCHED_OFF'];
+const tomorrowKey = (ms) => { const d = new Date(ms + 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const applyCallRules = (lead, c) => {
+    const out = { ...c };
+    const notes = [];
+    if (UNANSWERED.includes(c.result)) {
+        // 1. Not answered and no call-back date: call again tomorrow.
+        if (!c.nextFollowUp) { out.nextFollowUp = tomorrowKey(c.startedAt || Date.now()); notes.push('Auto: call again tomorrow'); }
+        // 2. Third unanswered call in a row on a new lead: mark it DNP (did not pick up).
+        const past = (lead.activity || []).filter(a => a.type === 'CALL').slice(-2);
+        if ((c.stage || 'NEW') === 'NEW' && past.length === 2 && past.every(a => UNANSWERED.includes(a.result))) { out.stage = 'DNP'; notes.push('Auto: 3 calls not answered, marked DNP'); }
+    }
+    if (notes.length) out.note = [c.note, ...notes].filter(Boolean).join(' · ');
+    return out;
+};
+export const AUTO_RULES = [
+    ['⏰', 'No answer, busy or switched off', 'If the telecaller sets no call-back date, the lead comes back in their queue tomorrow.'],
+    ['📵', 'Three unanswered calls in a row', 'A new lead that did not pick up three times moves to DNP, so the queue shows fresh leads first.'],
+    ['🏫', 'Visit booked', 'The lead moves to the Admissions board with the counsellor the telecaller picked, and that counsellor gets an alert.'],
+    ['🔔', 'A parent\'s call was missed', 'The person whose phone it was gets an alert after 30 minutes if nobody has called back; the Manager sees it on Missed calls.'],
+    ['🔁', 'Admissions stage changes', 'The telecalling stage follows it (visit done, agreed to pay, enrolled), so both pages always match.'],
+];
+
+export const logCall = async (lead, c0, user) => {
+    const c = c0.result === 'VISITED' ? c0 : applyCallRules(lead, c0);
     const startedAt = Timestamp.fromMillis(c.startedAt || Date.now());
     const call = {
         teleLeadId: lead.id, phone: lead.phone, studentName: lead.studentName || '', centerId: lead.centerId || '',
@@ -326,6 +352,9 @@ export const updateCampaign = async (c, { name, team, reshare = false }, user) =
     return { moved };
 };
 
+// Record on the telecalling lead which counsellor meets the parents.
+export const updateTeleCounsellor = (teleLeadId, cn) => updateDoc(doc(db, TELE, teleLeadId), { counsellorUid: cn.uid, counsellorName: cn.name });
+
 // Every call made on one telecalling lead, oldest first (the lead's history).
 // The centre is part of the query so a Manager's read passes the rules.
 export const fetchLeadCalls = async (teleLeadId, centerId = '') => rows(await getDocs(query(collection(db, CALLS), where('teleLeadId', '==', teleLeadId), where('centerId', '==', centerId || ''))))
@@ -372,10 +401,15 @@ export const handOver = async (leads, { to = null, rotate = null }, user) => {
 
 // The Manager marks that the parents came to the centre: the lead moves to
 // the Admissions board (same path as a telecaller's "Visit done").
-export const markVisited = (lead, user) => logCall(lead, {
-    result: 'VISITED', stage: lead.stage === 'VISIT_AGREED' ? 'VISIT_AGREED' : 'VISIT_PENDING', talkSeconds: 0, talkSource: 'none',
-    note: 'Parents visited the centre (marked by the Manager)', noPerf: true,
-}, user);
+// A counsellor of the lead's centre must be picked (Aditya, 6 Dec 2026):
+// no lead reaches the Admissions board without one.
+export const markVisited = (lead, user, counsellor) => {
+    if (!counsellor?.uid && !lead.counsellorUid) throw new Error('Pick the counsellor who met the parents.');
+    return logCall(lead, {
+        result: 'VISITED', stage: lead.stage === 'VISIT_AGREED' ? 'VISIT_AGREED' : 'VISIT_PENDING', talkSeconds: 0, talkSource: 'none',
+        note: 'Parents visited the centre (marked by the Manager)', noPerf: true, counsellor: counsellor?.uid ? counsellor : null,
+    }, user);
+};
 
 // Numbers for one campaign, overall and per caller, from its leads.
 export const campaignStats = (leads) => {

@@ -174,7 +174,7 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
                             </select>
                         )}
                         <select aria-label="City" value={city} onChange={(e) => setCity(e.target.value)} className={`${sel} max-w-[180px]`}>
-                            <option value="ALL"><Ico e="📍" /> All cities</option>
+                            <option value="ALL">All cities</option>
                             {cities.map(c => <option key={c}>{ic(c)}</option>)}
                         </select>
                         <select aria-label="Batch" value={filterBatch} onChange={(e) => setFilterBatch(e.target.value)} className={`${sel} max-w-[200px]`}>

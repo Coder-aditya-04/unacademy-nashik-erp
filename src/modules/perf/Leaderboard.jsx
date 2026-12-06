@@ -72,8 +72,9 @@ const MyStanding = ({ me, list, sort, sortLabel }) => {
     // On top (Aditya, 6 Dec): no one to catch, so the next goal is the century, 100% of the target.
     const left = Math.max(0, (me.target || 0) - (me.talk || 0));
     const top = !above;
-    const head = top ? (me.pct >= 100 ? '💯 Century done, and you are on top' : '🥇 You are on top') : title;
-    const line = top
+    const fresh = top && !(me[sort] > 0);
+    const head = fresh ? '🏁 The day is open' : top ? (me.pct >= 100 ? '💯 Century done, and you are on top' : '🥇 You are on top') : title;
+    const line = fresh ? 'Nobody has started yet. Make the first call and take the lead.' : top
         ? (me.pct >= 100 ? `You hit ${me.pct}% of your target. Every extra call makes the lead bigger.` : `Now go for your century: ${left ? `${dur(left)} more talk time` : 'a little more'} takes you to 100% of your target.`)
         : `You need ${fmtBy(sort, gap)} more ${sort === 'pct' ? 'of your target' : sortLabel.toLowerCase()} to move up to ${MEDAL[above.rank - 1] || `#${above.rank}`}.`;
     return (

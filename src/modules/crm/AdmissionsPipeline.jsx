@@ -193,12 +193,12 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                     <Seg label="Whose" value={mine} onChange={setMine} pillBg="var(--ink)" onInk="var(--on-ink)"
                         options={[{ value: 'MINE', label: 'Mine' }, { value: 'ALL', label: role === 'COUNSELLOR' ? 'Team' : 'Everyone' }]} />
                     <select value={city} onChange={e => setCity(e.target.value)} aria-label="City" className="jb-input !w-auto !rounded-full max-w-[170px]">
-                        <option value="ALL"><Ico e="📍" /> All cities</option>
+                        <option value="ALL">All cities</option>
                         {[...new Set((leads || []).map(cityOf).filter(Boolean))].sort().map(c => <option key={c}>{ic(c)}</option>)}
                     </select>
                     {bossView && (
                         <select value={person} onChange={e => setPerson(e.target.value)} aria-label="Counsellor or telecaller" className="jb-input !w-auto !rounded-full max-w-[220px]">
-                            <option value="ALL"><Ico e="👥" /> All counsellors and telecallers</option>
+                            <option value="ALL">All counsellors and telecallers</option>
                             {[...new Set((leads || []).flatMap(namesOf))].sort((a, b) => a.localeCompare(b)).map(n => <option key={n} value={n}>{n}</option>)}
                         </select>
                     )}

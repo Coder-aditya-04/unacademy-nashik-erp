@@ -18,6 +18,7 @@ import { STAGE, STAGES, RESULTS, RESULT, resultOf } from './constants';
 import { workTime } from './workTime.js';
 import TargetCard from '../perf/TargetCard';
 import { Ico, ic } from '../../components/Ico';
+import { useLeadOptions } from '../../utils/leadOptions';
 
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
@@ -50,6 +51,7 @@ const followGroups = (leads, now) => {
 };
 
 const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
+    useLeadOptions();
     const toast = useToast();
     const [secs, setSecs] = useState(() => (started ? Math.max(0, Math.round((Date.now() - started) / 1000) - 8) : 0));
     const [source, setSource] = useState('estimate'); // estimate | calllog
@@ -154,6 +156,7 @@ const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
 };
 
 const TeleQueue = ({ userProfile }) => {
+    useLeadOptions();
     const uid = userProfile?.uid;
     const toast = useToast();
     const [leads, setLeads] = useState(null);

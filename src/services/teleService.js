@@ -241,11 +241,13 @@ const STAGE_FOR_STATUS = {
     UNDER_VERIFICATION: 'VISIT_AGREED', TOKEN_PAID: 'VISIT_AGREED', PENDING_APPROVAL: 'VISIT_AGREED',
     CONVERTED: 'ENROLLED', ADMISSION_TAKEN: 'ENROLLED',
     NOT_INTERESTED: 'NOT_INTERESTED', LOST: 'LOST', REJECTED: 'NOT_INTERESTED',
+    DUPLICATE: 'DUPLICATE', WRONG_NUMBER: 'WRONG_NUMBER', JOINED_ELSEWHERE: 'JOINED_ELSEWHERE', NEXT_YEAR: 'NEXT_YEAR', NOT_ELIGIBLE: 'NOT_ELIGIBLE',
 };
 const ORDER = ['NEW', 'NATC', 'DNP', 'COLD', 'WARM', 'INTERESTED', 'VISIT_SCHEDULED', 'VISIT_RESCHEDULED', 'VISIT_PENDING', 'VISIT_AGREED', 'ENROLLED'];
 export const syncTeleStage = async (lead, status, user) => {
     const teleId = lead?.teleLeadId;
-    const stage = STAGE_FOR_STATUS[String(status || '').toUpperCase()];
+    const up = String(status || '').toUpperCase();
+    const stage = STAGE_FOR_STATUS[up] || (STAGE[up] && !STAGE[up].open ? up : undefined); // custom closed stages too
     if (!teleId || !stage) return;
     try {
         const ref = doc(db, TELE, teleId);

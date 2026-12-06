@@ -12,6 +12,7 @@ import { normaliseRole, ROLE_LABEL } from '../../utils/navItems';
 import { isLive, collectedIn, rangeFor, createdMs, inRange, overdueList, inCentre } from '../j/data';
 import { toMs } from '../../components/j/util';
 import { Ico, ic } from '../../components/Ico';
+import { isClosedStatus } from '../../utils/leadOptions';
 
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const toMin = (t) => { if (!t) return null; const [h, m] = String(t).split(':').map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : null; };
@@ -72,7 +73,7 @@ const useTargets = (role, userProfile) => {
             ];
             case 'COUNSELLOR': return [
                 ['Leads touched today', String(leads.filter(l => mine(l) && touchedToday(l)).length)],
-                ['Follow-ups due', String(leads.filter(l => mine(l) && l.nextFollowUp && l.nextFollowUp <= t && !['CONVERTED', 'NOT_INTERESTED'].includes(l.status)).length)],
+                ['Follow-ups due', String(leads.filter(l => mine(l) && l.nextFollowUp && l.nextFollowUp <= t && l.status !== 'CONVERTED' && !isClosedStatus(l.status)).length)],
                 ['My admissions this month', String(live.filter(a => a.counsellorId === userProfile?.uid && inRange(createdMs(a), month)).length)],
             ];
             case 'ACCOUNTANT': return [

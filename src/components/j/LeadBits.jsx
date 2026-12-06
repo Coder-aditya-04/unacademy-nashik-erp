@@ -1,12 +1,13 @@
 // Shared lead pieces: the full timeline everyone sees, and the TeleCRM-style
 // Hot / Warm / Cold + stars rating.
 import { useMemo, useState } from 'react';
-import { TEMPS, TEMP } from '../../utils/timeline';
+import { TEMP } from '../../utils/timeline';
 import { doc, getDoc } from 'firebase/firestore';
 import { usePhoneCalls, withCalls } from '../../utils/phoneCalls';
 import { db } from '../../firebase';
 import { RecordingPlayer, CallRecording } from './CallRecording';
 import { Ico, ic } from '../Ico';
+import { useLeadOptions } from '../../utils/leadOptions';
 
 // Recording of a telecaller call on the timeline: looks up the call first.
 const TimelineRecording = ({ callId }) => {
@@ -69,28 +70,30 @@ export const FullTimeline = ({ events: base = [], max = 60, phones, user }) => {
 };
 
 export const RatingPicker = ({ value = {}, onChange, disabled = false, compact = false }) => {
+    const { temps, stars } = useLeadOptions(); // the Director/Manager can change these
     const set = (patch) => !disabled && onChange?.({ temperature: value.temperature || null, stars: Number(value.stars) || 0, ...patch });
     return (
         <div className={`flex flex-wrap items-center ${compact ? 'gap-1.5' : 'gap-2'}`}>
             <div className="flex gap-1" role="radiogroup" aria-label="Lead temperature">
-                {TEMPS.map(t => (
+                {temps.map(t => (
                     <button key={t.id} type="button" role="radio" aria-checked={value.temperature === t.id} disabled={disabled}
                         className={`jb-act ${value.temperature === t.id ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: compact ? '4px 9px' : '6px 11px', fontSize: 12.5 }}
                         onClick={() => set({ temperature: value.temperature === t.id ? null : t.id })}>{ic(t.emoji)} {ic(t.label)}</button>
                 ))}
             </div>
-            <div className="flex" role="radiogroup" aria-label="Stars">
+            {stars && <div className="flex" role="radiogroup" aria-label="Stars">
                 {[1, 2, 3, 4, 5].map(n => (
                     <button key={n} type="button" role="radio" aria-checked={value.stars === n} aria-label={`${n} star${n > 1 ? 's' : ''}`} disabled={disabled}
                         className="jb-star press leading-none px-0.5" data-on={n <= (value.stars || 0) || undefined} style={{ background: 'none', transitionDelay: `${(n - 1) * 35}ms` }}
                         onClick={() => set({ stars: value.stars === n ? 0 : n })}><Ico n="Star" size={compact ? 18 : 21} /></button>
                 ))}
-            </div>
+            </div>}
         </div>
     );
 };
 
 export const RatingTag = ({ lead }) => {
+    useLeadOptions();
     if (!lead?.temperature && !lead?.stars) return null;
     const t = TEMP[lead.temperature];
     return <span className={`jb-tag ${t?.tag || 'jb-tag-soft'}`} style={{ fontSize: 11, padding: '1px 8px' }}>{ic(t ? `${t.emoji} ${t.label}` : '')}{lead.stars ? <span className="inline-flex items-center gap-px ml-1" aria-label={`${lead.stars} stars`}>{Array.from({ length: lead.stars }, (_, i) => <Ico key={i} n="Star" size={11} color="#E0A526" fill="currentColor" />)}</span> : null}</span>;

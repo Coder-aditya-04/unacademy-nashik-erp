@@ -664,6 +664,10 @@ export const addInteraction = async (leadId, interactionData, userProfile) => {
         }
 
         await updateDoc(leadRef, updatePayload);
+        // The telecalling copy follows a stage change (Lost, Duplicate, Visited…).
+        if (interactionData.newStatus) {
+            getDoc(leadRef).then(s => { if (s.exists() && s.data().teleLeadId) syncTeleStage(s.data(), interactionData.newStatus, userProfile); }).catch(() => {});
+        }
         return { success: true };
 
     } catch (error) {

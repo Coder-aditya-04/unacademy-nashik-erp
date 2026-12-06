@@ -13,8 +13,9 @@ import { DAY, dayStart, lakh } from '../../components/j/util';
 import { CENTRES, inCentre, programLabel } from '../j/data';
 import { normaliseRole } from '../../utils/navItems';
 import { ic } from '../../components/Ico';
+import { isClosedStatus } from '../../utils/leadOptions';
 
-const CLOSED = ['NOT_INTERESTED', 'REJECTED', 'LOST', 'CLOSED', 'REFUNDED', 'CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'];
+const CLOSED = { includes: (st) => isClosedStatus(st) || ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'].includes(st) }; // built-in and custom closed stages
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const mondayOf = (ms) => { const d = new Date(dayStart(ms)); const back = (d.getDay() + 6) % 7; return dayStart(d.getTime() - back * DAY); };
 const isHot = (l) => /hot/i.test(l.temperature || l.priority || '') || l.isHot === true;

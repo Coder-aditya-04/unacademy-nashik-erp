@@ -20,6 +20,12 @@ export const STAGES = [
     { id: 'INVALID', label: 'Invalid lead', tone: '#B7A99A', open: false },
     { id: 'ENROLLED', label: 'Enrolled', tone: '#2F7A55', open: false, hot: true, promote: true },
     { id: 'LOST', label: 'Lost', tone: '#B7A99A', open: false },
+    // More ways a lead ends (Aditya, 6 Dec 2026). Director/Manager can add their own in Stages & ratings.
+    { id: 'DUPLICATE', label: 'Duplicate', tone: '#B7A99A', open: false },
+    { id: 'WRONG_NUMBER', label: 'Wrong number', tone: '#B7A99A', open: false },
+    { id: 'JOINED_ELSEWHERE', label: 'Joined elsewhere', tone: '#B7A99A', open: false },
+    { id: 'NEXT_YEAR', label: 'Next year', tone: '#C9A646', open: false },
+    { id: 'NOT_ELIGIBLE', label: 'Not eligible', tone: '#B7A99A', open: false },
 ];
 export const VISITED = ['VISIT_AGREED', 'VISIT_PENDING', 'ENROLLED']; // visit done
 export const STAGE = Object.fromEntries(STAGES.map(s => [s.id, s]));
@@ -48,5 +54,12 @@ const STAGE_ALIASES = {
     'centre visit done - agree to pay': 'VISIT_AGREED', 'center visit done - agree to pay': 'VISIT_AGREED',
     'centre visit done - decision pending': 'VISIT_PENDING', 'center visit done - decision pending': 'VISIT_PENDING',
     'not interested': 'NOT_INTERESTED', 'invalid lead': 'INVALID', invalid: 'INVALID', enrolled: 'ENROLLED', lost: 'LOST',
+    duplicate: 'DUPLICATE', 'wrong number': 'WRONG_NUMBER', 'joined elsewhere': 'JOINED_ELSEWHERE', 'joined other institute': 'JOINED_ELSEWHERE',
+    'next year': 'NEXT_YEAR', 'not eligible': 'NOT_ELIGIBLE',
 };
-export const stageFromText = (t) => STAGE_ALIASES[String(t || '').trim().toLowerCase()] || 'NEW';
+export const stageFromText = (t) => {
+    const k = String(t || '').trim().toLowerCase();
+    if (STAGE_ALIASES[k]) return STAGE_ALIASES[k];
+    const own = STAGES.find(s => s.label.toLowerCase() === k); // a stage the Director added
+    return own ? own.id : 'NEW';
+};

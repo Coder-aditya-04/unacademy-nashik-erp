@@ -15,6 +15,7 @@ import AlertsBell from '../../modules/perf/AlertsBell';
 import SharedRecording from '../j/SharedRecording';
 import AllFilesPrompt from '../j/AllFilesPrompt';
 import { Ico, ic, toneOf } from '../Ico';
+import { startLeadOptions } from '../../utils/leadOptions';
 
 const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'U';
 
@@ -171,6 +172,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
     useEffect(() => { setDrawer(false); }, [pathname]);
     // Android app: ring the phone at each Plan my day task's time.
     useEffect(() => startPlanReminders(userProfile?.uid), [userProfile?.uid]);
+    useEffect(() => { if (userProfile?.uid) startLeadOptions(); }, [userProfile?.uid]); // custom stages and rating words
     // Android app: count a counsellor's calls from any Call button toward the talk-time target.
     useEffect(() => { setCallUser(userProfile); }, [userProfile]);
 

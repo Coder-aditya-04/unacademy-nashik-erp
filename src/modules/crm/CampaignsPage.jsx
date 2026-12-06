@@ -7,9 +7,10 @@ import { subscribeToLeads } from '../../services/leadService';
 import { Seg, Card, Empty, Contact, Tile, Count, Avatar } from '../../components/j';
 import { CENTRES, inCentre, createdMs, rangeFor, inRange, programLabel } from '../j/data';
 import { ic } from '../../components/Ico';
+import { isClosedStatus } from '../../utils/leadOptions';
 
 const JOINED = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'];
-const CLOSED = ['NOT_INTERESTED', 'REJECTED', 'LOST', 'CLOSED', 'REFUNDED'];
+const CLOSED = { includes: (st) => isClosedStatus(st) }; // built-in and custom closed stages
 const srcName = (l) => String(l.source || 'Other').replace(/_/g, ' ').toLowerCase().replace(/^\w/, x => x.toUpperCase());
 const joined = (l) => !!(l.admissionId || JOINED.includes(l.status));
 const visited = (l) => joined(l) || ['VISITED', 'COUNSELLING_DONE'].includes(l.status) || (l.timeline || []).some(t => t.type === 'VISIT');

@@ -11,12 +11,14 @@ import { Card, Empty, Contact, Layer } from '../../../components/j';
 import { CENTRE_NAME, centreOf, programLabel } from '../../j/data';
 import { Ico, ic } from '../../../components/Ico';
 import AddLead from './AddLead'; // Import logic-rich form
+import { isClosedStatus, closeLabel, useLeadOptions } from '../../../utils/leadOptions';
 
 const LeadDetails = ({ userProfile }) => {
     const { id } = useParams(); // Get Lead ID from URL
     const navigate = useNavigate();
 
     const [lead, setLead] = useState(null);
+    const { allClose } = useLeadOptions(); // Lost, Duplicate… plus the Director's own
     const [loading, setLoading] = useState(true);
     const [editingLead, setEditingLead] = useState(null); // Edit Mode State
 
@@ -168,7 +170,14 @@ const LeadDetails = ({ userProfile }) => {
     const isBde = userProfile?.role === 'BDE';
     const today = new Date().toISOString().split('T')[0];
     const due = lead.nextFollowUp && lead.nextFollowUp <= today;
-    const statusTone = ['CONVERTED', 'ADMISSION_TAKEN', 'TOKEN_PAID'].includes(lead.status) ? 'jb-tag-ok' : ['REFUNDED', 'REJECTED', 'NOT_INTERESTED', 'LOST'].includes(lead.status) ? 'jb-tag-late' : 'jb-tag-next';
+    const statusTone = ['CONVERTED', 'ADMISSION_TAKEN', 'TOKEN_PAID'].includes(lead.status) ? 'jb-tag-ok' : isClosedStatus(lead.status) ? 'jb-tag-late' : 'jb-tag-next';
+    const closed = isClosedStatus(lead.status);
+    const setStage = async (st) => {
+        if (!st || st === lead.status) return;
+        const label = st === 'FOLLOW_UP' ? 'Open again' : (closeLabel(st) || st);
+        const r = await addInteraction(id, { type: 'NOTE', result: st === 'FOLLOW_UP' ? 'Enquiry opened again' : `Stage: ${label}`, note: '', newStatus: st }, userProfile);
+        if (r.success) fetchLead(); else alert('Could not save the stage. Try again.');
+    };
     const about = [
         ['📞 Student phone', lead.phone], ['👪 Parent phone', lead.parentPhone], ['🎓 Course', programLabel(lead.courseInterest)],
         ['🏫 Class', lead.currentStandard || lead.currentClass], ['📚 Board', lead.board], ['🏠 Area', lead.address || lead.city],
@@ -206,7 +215,7 @@ const LeadDetails = ({ userProfile }) => {
                         <h1 className="text-[28px] sm:text-[36px] font-extrabold tracking-[-.025em] leading-[1.08] text-balance">{ic(lead.studentName)}</h1>
                         <p className="text-[14px] mt-0.5" style={{ color: 'var(--muted)' }}>{ic(programLabel(lead.courseInterest) || 'Course not set')} · {ic(CENTRE_NAME[centreOf(lead)] || 'Centre not set')}</p>
                         <div className="flex flex-wrap gap-2 mt-3">
-                            <span className={`jb-tag ${statusTone}`}>{String(lead.status || 'NEW').replace(/_/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase())}</span>
+                            <span className={`jb-tag ${statusTone}`}>{ic(closeLabel(lead.status) || String(lead.status || 'NEW').replace(/_/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase()))}</span>
                             <RatingTag lead={lead} />
                             {lead.nextFollowUp && <span className={`jb-tag ${due ? 'jb-tag-late' : 'jb-tag-soft'}`}><Ico e="⏰" /> Call back {new Date(lead.nextFollowUp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>}
                             {lead.source && <span className="jb-tag jb-tag-soft"><Ico e="📥" /> {String(lead.source).replace(/_/g, ' ').toLowerCase()}</span>}
@@ -228,6 +237,14 @@ const LeadDetails = ({ userProfile }) => {
                             catch (e) { console.error(e); alert('Could not save the rating. Try again.'); }
                             setRatingBusy(false);
                         }} />
+                        {canEdit && !lead.admissionId && (
+                            <label className="flex items-center gap-2 text-[12px] font-bold" style={{ color: 'var(--muted)' }}>STAGE
+                                <select className="jb-act jb-act-line" aria-label="Stage" value={closed ? lead.status : ''} onChange={(e) => setStage(e.target.value || 'FOLLOW_UP')} style={{ fontSize: 12.5, padding: '5px 10px' }}>
+                                    <option value="">Open (still working)</option>
+                                    {allClose.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                                </select>
+                            </label>
+                        )}
                     </div>
                     {!isBde && (
                         <div className="flex flex-wrap gap-2">

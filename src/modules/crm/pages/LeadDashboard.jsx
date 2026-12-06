@@ -10,6 +10,7 @@ import { Card, Tile, Count, Empty, Avatar, Contact, Seg, Layer } from '../../../
 import { programLabel } from '../../j/data';
 import { Ico, ic } from '../../../components/Ico';
 import AddLead from './AddLead'; // Import logic-rich form
+import { isClosedStatus } from '../../../utils/leadOptions';
 
 const LeadDashboard = ({ userProfile }) => {
     const navigate = useNavigate();
@@ -128,7 +129,7 @@ const LeadDashboard = ({ userProfile }) => {
                 // 1. Fix broken assigned statuses (Whitelist REFUNDED)
                 const corruptedLeads = leads.filter(l => 
                     l.admissionId && 
-                    !['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN', 'CLOSED', 'LOST', 'REJECTED', 'REFUNDED'].includes(l.status)
+                    !['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'].includes(l.status) && !isClosedStatus(l.status)
                 );
                 
                 if (corruptedLeads.length > 0) {
@@ -305,7 +306,7 @@ const LeadDashboard = ({ userProfile }) => {
 
         let matchesStatus = true;
         if (filterStatus === "PENDING_ALL") { // NEW: Special Filter for "Pending Follow Ups" Card
-            const isConverted = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN', 'CLOSED', 'LOST', 'REJECTED'].includes(l.status);
+            const isConverted = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'].includes(l.status) || isClosedStatus(l.status);
             if (isConverted) {
                 matchesStatus = false;
             } else {
@@ -455,7 +456,7 @@ const LeadDashboard = ({ userProfile }) => {
     const stats = {
         total: filteredLeads.length,
         followUps: filteredLeads.filter(l => {
-            const isConverted = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN', 'CLOSED', 'LOST', 'REJECTED'].includes(l.status);
+            const isConverted = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'].includes(l.status) || isClosedStatus(l.status);
             if (isConverted) return false; // Don't count converted/rejected leads as pending
 
             // Date Check (Local Date String Comparison)

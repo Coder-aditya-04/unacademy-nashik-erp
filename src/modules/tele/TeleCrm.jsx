@@ -21,6 +21,7 @@ import {
 } from '../../services/teleService';
 import { STAGE, STAGES } from './constants';
 import { Ico, ic } from '../../components/Ico';
+import { useLeadOptions } from '../../utils/leadOptions';
 
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round((s || 0) / 60)}m`);
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -166,6 +167,7 @@ const PickCounsellor = ({ counsellors, label, busy, onPick, onCancel }) => {
 
 /* ---------------- Telecalling leads (the CRM list) ---------------- */
 export const TeleLeads = ({ centre, user, people, campaigns }) => {
+    useLeadOptions();
     const toast = useToast();
     const [f, setF] = useState({ campaignId: '', assignedTo: '', stage: '', phone: '' });
     const [rows, setRows] = useState(null);

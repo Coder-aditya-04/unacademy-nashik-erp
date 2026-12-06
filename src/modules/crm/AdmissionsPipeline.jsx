@@ -14,6 +14,7 @@ import { normaliseRole } from '../../utils/navItems';
 import AddLead from './pages/AddLead';
 import { HostelFeesSheet } from '../../components/j/HostelFees';
 import { Ico, ic } from '../../components/Ico';
+import { isClosedStatus, useLeadOptions, closeLabel } from '../../utils/leadOptions';
 
 const COLS = [
     { id: 'ENQ', l: 'Enquiry', c: '#7E9BC0' },
@@ -22,7 +23,6 @@ const COLS = [
     { id: 'TOK', l: 'Token paid', c: '#D8734F' },
     { id: 'ADM', l: 'Admitted', c: '#8FAE7B' },
 ];
-const CLOSED = ['NOT_INTERESTED', 'REJECTED', 'LOST', 'CLOSED', 'REFUNDED'];
 const REASONS = ['Fees too high', 'Joined another institute', 'Distance or timing', 'Not ready this year', 'Could not reach', 'Other'];
 
 const stageOf = (l, adm) => {
@@ -56,25 +56,35 @@ const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 
 // Reason sheet for "Not joining": keeps the history, asks why.
 const NotJoining = ({ lead, onClose, onDone }) => {
-    const [why, setWhy] = useState(REASONS[0]);
+    const { allClose } = useLeadOptions();
+    const [stage, setStage] = useState('NOT_INTERESTED');
+    const [why, setWhy] = useState('');
     const [note, setNote] = useState('');
     return (
         <Layer>
             <button type="button" aria-label="Close" onClick={onClose} className="fixed inset-0 z-[70] shell-fade" style={{ background: 'rgba(17,25,21,.32)' }} />
-            <div role="dialog" aria-modal="true" aria-label="Not joining" className="fixed z-[71] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-32px)] max-w-[420px] rounded-[24px] p-6 shell-fade"
+            <div role="dialog" aria-modal="true" aria-label="Not joining" className="fixed z-[71] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-32px)] max-w-[440px] rounded-[24px] p-6 shell-fade"
                 style={{ background: 'var(--panel)', color: 'var(--ink)', boxShadow: '0 30px 70px rgba(29,42,34,.25)' }}>
                 <p className="text-[18px] font-extrabold"><Ico e="🗑️" /> {ic(lead.studentName)} is not joining</p>
                 <p className="text-[13px] mt-1" style={{ color: 'var(--muted)' }}>The enquiry and its history stay. You can bring it back later.</p>
-                <div className="flex flex-wrap gap-2 mt-4">
+                <p className="text-[12px] font-bold mt-4 mb-1.5" style={{ color: 'var(--muted)' }}>STAGE</p>
+                <div className="flex flex-wrap gap-2">
+                    {allClose.map(c => (
+                        <button key={c.id} type="button" aria-pressed={stage === c.id} onClick={() => setStage(c.id)} className="jb-act"
+                            style={{ background: stage === c.id ? 'var(--ink)' : 'var(--cream2)', color: stage === c.id ? 'var(--on-ink)' : 'var(--ink)' }}>{ic(c.label)}</button>
+                    ))}
+                </div>
+                <p className="text-[12px] font-bold mt-4 mb-1.5" style={{ color: 'var(--muted)' }}>WHY (OPTIONAL)</p>
+                <div className="flex flex-wrap gap-2">
                     {REASONS.map(r => (
-                        <button key={r} type="button" aria-pressed={why === r} onClick={() => setWhy(r)} className="jb-act"
-                            style={{ background: why === r ? 'var(--ink)' : 'var(--cream2)', color: why === r ? 'var(--on-ink)' : 'var(--ink)' }}>{ic(r)}</button>
+                        <button key={r} type="button" aria-pressed={why === r} onClick={() => setWhy(why === r ? '' : r)} className="jb-act jb-act-line"
+                            style={{ padding: '5px 10px', fontSize: 12.5, background: why === r ? 'var(--ink)' : undefined, color: why === r ? 'var(--on-ink)' : undefined }}>{ic(r)}</button>
                     ))}
                 </div>
                 <textarea rows={2} value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder="Note (optional)" aria-label="Note" className="w-full mt-3 px-3 py-2 rounded-xl border text-[14px]" />
                 <div className="flex gap-2 mt-3">
                     <button type="button" className="jb-act jb-act-line flex-1 justify-center" onClick={onClose}>Cancel</button>
-                    <button type="button" className="jb-act jb-act-ink flex-1 justify-center" onClick={() => onDone(why, note)}>Save</button>
+                    <button type="button" className="jb-act jb-act-ink flex-1 justify-center" onClick={() => onDone(stage, why, note)}>Save</button>
                 </div>
             </div>
         </Layer>
@@ -113,7 +123,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
         const admBy = {};
         admissions.forEach(a => { if (a.leadId) admBy[a.leadId] = a; });
         const all = (leads || []).filter(l => inCentre(l, centre) && (mine === 'ALL' || l.assignedTo === userProfile?.uid) && (person === 'ALL' || namesOf(l).includes(person)) && (city === 'ALL' || cityOf(l) === city));
-        const open = all.filter(l => !CLOSED.includes(l.status));
+        const open = all.filter(l => !isClosedStatus(l.status));
         const month = rangeFor('MONTH');
         const stageFull = (l) => stageOf(l, admBy[l.id] || (l.admissionId ? { status: l.status === 'CONVERTED' ? 'ACTIVE' : 'TOKEN_PAID' } : null));
         // Newest first: a just-added enquiry, or one that just moved, is at the top of its column.
@@ -138,7 +148,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
         const srcs = Object.values(srcMap).sort((x, y) => y.n - x.n).slice(0, 6);
         // Sent to me by a telecaller and not yet past the visit: shown on top so
         // the counsellor has the profile ready when the parents walk in.
-        const fromTele = (leads || []).filter(l => l.assignedTo === userProfile?.uid && l.teleLeadId && !CLOSED.includes(l.status) && ['ENQ', 'VIS'].includes(stageFull(l)))
+        const fromTele = (leads || []).filter(l => l.assignedTo === userProfile?.uid && l.teleLeadId && !isClosedStatus(l.status) && ['ENQ', 'VIS'].includes(stageFull(l)))
             .sort((x, y) => String(x.nextFollowUp || '9').localeCompare(String(y.nextFollowUp || '9'))).slice(0, 6);
         // Families the front desk says are waiting for me right now.
         const atDesk = (leads || []).filter(l => l.walkInDay === todayStr() && (l.walkIn?.counsellorUid || l.assignedTo) === userProfile?.uid && ['WAITING', 'WITH'].includes(l.walkIn?.status));
@@ -170,10 +180,11 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
         if (r.success) toast('✅', `${lead.studentName} moved to ${to === 'VIS' ? 'Visited' : 'Enquiry'}`);
         else { setMoved(m => { const n = { ...m }; delete n[lead.id]; return n; }); toast('⚠️', 'Could not save. Try again.'); }
     };
-    const notJoining = async (why, note) => {
+    const notJoining = async (stage, why, note) => {
         const lead = drop; setDrop(null);
-        const r = await addInteraction(lead.id, { type: 'NOTE', result: `Not joining: ${why}`, note, newStatus: 'NOT_INTERESTED' }, userProfile);
-        toast(r.success ? '🗑️' : '⚠️', r.success ? `${lead.studentName} marked not joining` : 'Could not save. Try again.');
+        const label = closeLabel(stage) || 'Not interested';
+        const r = await addInteraction(lead.id, { type: 'NOTE', result: `Not joining: ${label}${why ? ` (${why})` : ''}`, note, newStatus: stage }, userProfile);
+        toast(r.success ? '🗑️' : '⚠️', r.success ? `${lead.studentName} marked ${label.toLowerCase()}` : 'Could not save. Try again.');
     };
 
     const dragging = drag != null;

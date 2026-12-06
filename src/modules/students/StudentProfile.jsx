@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { doc, onSnapshot, getDoc, updateDoc, serverTimestamp, arrayUnion } from 'firebase/firestore';
 import { clearAdmissionsCache } from '../../services/cacheService';
+import { fetchBatches } from '../../services/batchService';
 import { db } from '../../firebase';
 import StudentManager from '../../components/StudentManager';
 import RecordPayment from '../../components/j/RecordPayment';
@@ -177,6 +178,47 @@ const LeftCard = ({ a, userProfile, toast, isDirector }) => {
     );
 };
 
+// Batch: the Manager (own centre) or Director places an admitted student.
+// Picked from the centre's batches, so names always match the batch pages.
+const BatchCard = ({ a, userProfile, toast }) => {
+    const centre = a.centerId || 'UN_COLLEGE';
+    const [list, setList] = useState(null);
+    const [pick, setPick] = useState('');
+    const [busy, setBusy] = useState(false);
+    useEffect(() => {
+        let live = true;
+        fetchBatches(centre).then(b => live && setList((b || []).filter(x => String(x.status || 'ACTIVE').toUpperCase() !== 'CLOSED'))).catch(() => live && setList([]));
+        return () => { live = false; };
+    }, [centre]);
+    useEffect(() => { setPick(''); }, [a.batchAssigned]);
+    const save = async () => {
+        const b = (list || []).find(x => x.id === pick);
+        if (!b) return;
+        setBusy(true);
+        try {
+            await updateDoc(doc(db, 'admissions', a.id), { batchAssigned: b.name, batchId: b.id, batchSetBy: userProfile?.name || 'Team', batchSetAt: serverTimestamp(), updatedAt: serverTimestamp() });
+            clearAdmissionsCache();
+            toast('✅', `Placed in ${b.name}`);
+        } catch (e) { toast('⚠️', `Could not save: ${e.message}`); }
+        setBusy(false);
+    };
+    const same = (list || []).filter(b => !a.program || !b.course || b.course === a.program);
+    const shown = same.length ? same : (list || []);
+    return (
+        <Card title="Batch" sub={a.batchAssigned ? `Now in ${a.batchAssigned}${a.batchSetBy ? ` · placed by ${a.batchSetBy}` : ''}` : 'Not placed in a batch yet'} delay={70}>
+            {list === null ? <div className="j-sk h-10" /> : shown.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No batches at this centre yet. Add one in Batches.</p> : (
+                <div className="flex gap-2">
+                    <select className="jb-input !w-auto flex-1 min-w-0" value={pick} onChange={e => setPick(e.target.value)} aria-label="Batch">
+                        <option value="">{a.batchAssigned ? 'Move to another batch…' : 'Pick a batch…'}</option>
+                        {shown.filter(b => b.name !== a.batchAssigned).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                    </select>
+                    <button type="button" disabled={!pick || busy} onClick={save} className="jb-act jb-act-ink disabled:opacity-50">{ic(busy ? 'Saving…' : 'Place')}</button>
+                </div>
+            )}
+        </Card>
+    );
+};
+
 const StudentProfile = ({ userProfile }) => {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -289,6 +331,7 @@ const StudentProfile = ({ userProfile }) => {
 
             {tab === 'over' && (
                 <div key="over" className="flex flex-col gap-4">
+                    {['DIRECTOR', 'MANAGER'].includes(role) && ['ACTIVE', 'COMPLETED', 'TOKEN_PAID'].includes(String(a.status || '').toUpperCase()) && <BatchCard a={a} userProfile={userProfile} toast={toast} />}
                     <div className="jb-grid3">
                         <FeesCard v={v} onMore={() => setTab('fees')} />
                         <Card title="🗓️ Attendance" right={<button type="button" className="text-[12.5px] font-bold" style={{ color: 'var(--muted)' }} onClick={() => setTab('att')}>More ›</button>} delay={60}>

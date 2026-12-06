@@ -31,13 +31,13 @@ const HistoryImport = ({ centre }) => {
         setBusy('');
     };
     return (
-        <Card title="Old call history from TeleCRM" sub={`Upload the leads first, then this file. Past calls, stage changes and follow-up tasks are added to each ${CENTRE_NAME[centre] || ''} lead, matched by TeleCRM lead id or phone. Loading it twice adds nothing twice.`}>
+        <Card title="Old call history and remarks from TeleCRM" sub={`Upload the leads first, then the call history file and/or the remarks file. Past calls, remarks, stage changes and follow-up tasks are added to each ${CENTRE_NAME[centre] || ''} lead, matched by TeleCRM lead id or phone. Loading it twice adds nothing twice.`}>
             <div className="flex flex-wrap items-center gap-3">
                 <label className="jb-act jb-act-line cursor-pointer">
                     <input type="file" accept=".csv" className="hidden" aria-label="Call history file" onChange={e => e.target.files?.[0] && read(e.target.files[0])} />
-                    <Ico e="📂" /> {ic(file ? file.name : 'Choose the call history .csv')}
+                    <Ico e="📂" /> {ic(file ? file.name : 'Choose the call history or remarks .csv')}
                 </label>
-                {parsed && <span className="text-[13px]">{ic(`${parsed.events.toLocaleString('en-IN')} events for ${parsed.byLead.size.toLocaleString('en-IN')} leads · ${parsed.skipped} rows skipped (notes, field changes)`)}</span>}
+                {parsed && <span className="text-[13px]">{ic(`${parsed.events.toLocaleString('en-IN')} events for ${parsed.byLead.size.toLocaleString('en-IN')} leads · ${parsed.skipped} rows skipped (field changes, empty notes)`)}</span>}
                 {parsed && parsed.events > 0 && !done && <button type="button" className="jb-act jb-act-ink" disabled={!!busy} onClick={save}>{ic(busy || 'Add to the leads')}</button>}
             </div>
             {done && (

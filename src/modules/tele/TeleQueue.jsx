@@ -373,8 +373,8 @@ const TeleQueue = ({ userProfile }) => {
                                     </li>
                                 ) : (
                                     <li key={i} className="flex gap-3 text-[13px]">
-                                        <span aria-hidden="true">{ic(h.type === 'TASK' ? '📅' : h.type === 'STAGE' ? '🔀' : resultOf(h).e || '📞')}</span>
-                                        <span className="flex-1"><b>{ic(h.type === 'TASK' ? 'Follow-up task' : h.type === 'STAGE' ? 'Stage changed' : resultOf(h).label)}</b>{ic(h.by && h.old ? ` · ${h.by}` : '')}{h.stage ? <> · {ic(STAGE[h.stage]?.label)}</> : null}{ic(h.lostReason ? ` (${h.lostReason})` : '')}{ic(h.talkSeconds ? ` · ${mins(h.talkSeconds)}` : '')}{h.note ? <span className="block" style={{ color: 'var(--sub)' }}>{ic(h.note)}</span> : null}</span>
+                                        <span aria-hidden="true">{ic(h.type === 'TASK' ? '📅' : h.type === 'STAGE' ? '🔀' : h.type === 'NOTE' ? '📝' : resultOf(h).e || '📞')}</span>
+                                        <span className="flex-1"><b>{ic(h.type === 'TASK' ? 'Follow-up task' : h.type === 'STAGE' ? 'Stage changed' : h.type === 'NOTE' ? 'Remark' : resultOf(h).label)}</b>{ic(h.by && h.old ? ` · ${h.by}` : '')}{h.stage ? <> · {ic(STAGE[h.stage]?.label)}</> : null}{ic(h.lostReason ? ` (${h.lostReason})` : '')}{ic(h.talkSeconds ? ` · ${mins(h.talkSeconds)}` : '')}{h.note ? <span className="block" style={{ color: 'var(--sub)' }}>{ic(h.note)}</span> : null}</span>
                                         <span className="text-[12px] whitespace-nowrap" style={{ color: 'var(--muted)' }}>{ago(toMs(h.at))}</span>
                                     </li>
                                 ))}

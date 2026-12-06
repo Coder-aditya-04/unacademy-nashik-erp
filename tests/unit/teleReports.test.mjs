@@ -55,3 +55,13 @@ test('TeleCRM call history becomes old calls, stage changes and tasks', async ()
     assert.equal(ev[2].lostReason, 'Budget Issues');
     assert.equal(ev[1].talkSeconds, 95);
 });
+
+test('TeleCRM remarks: lead columns and the remarks file', async () => {
+    const { parseCallHistory, parseCsv, buildLeads, guessMapping } = await import('../../src/modules/tele/sheet.js');
+    const h = ['Student name', 'Phone', 'Next follow up', 'Remarks', 'Last remark'];
+    const { good } = buildLeads([['Asha', '9876543210', '', '2026-12-02 sakshi: will visit | 2026-12-01 sakshi: wants NEET', 'will visit']], guessMapping(h));
+    assert.equal(good[0].lastNote, 'will visit');
+    assert.match(good[0].oldRemarks, /wants NEET/);
+    const r = parseCallHistory(parseCsv('Campaign,TeleCRM lead id,Student name,Phone,When (IST),By,Kind,Remark\nC,abc,Asha,919876543210,2026-12-01 15:00,sakshi singh,Note,wants NEET\nC,abc,Asha,919876543210,2026-12-02 15:00,sakshi singh,Sales form,visit 2026-12-05 11:00'));
+    assert.deepEqual(r.byLead.get('abc').map(e => [e.type, e.note]), [['NOTE', 'wants NEET'], ['NOTE', 'Form: visit 2026-12-05 11:00']]);
+});

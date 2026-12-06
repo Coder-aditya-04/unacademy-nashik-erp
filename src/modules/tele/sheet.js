@@ -20,7 +20,9 @@ export const FIELDS = [
     // Extra columns a TeleCRM export carries, so old leads keep their history.
     { key: 'owner', label: 'Telecaller (old)', words: ['assigned to', 'lead owner', 'owner', 'assignee', 'telecaller', 'caller', 'agent'] },
     { key: 'nextFollowUp', label: 'Follow-up date', words: ['next follow up', 'follow up date', 'follow up', 'followup', 'callback', 'call back', 'next call', 'reminder'] },
-    { key: 'lastNote', label: 'Remarks', words: ['remarks', 'remark', 'last remark', 'notes', 'note', 'comments', 'comment', 'description'] },
+    // TeleCRM v2 export: "Remarks" holds every remark (newest first), "Last remark" the latest.
+    { key: 'oldRemarks', label: 'All remarks', words: ['remarks', 'all remarks'] },
+    { key: 'lastNote', label: 'Last remark', words: ['last remark', 'remark', 'notes', 'note', 'comments', 'comment', 'description'] },
     { key: 'temperature', label: 'Hot / Warm / Cold', words: ['rating', 'temperature', 'priority', 'lead rating'] },
     { key: 'createdOn', label: 'Lead date', words: ['created on', 'created at', 'created date', 'lead date', 'date added', 'created'] },
     // TeleCRM export extras (6 Dec 2026): keep the lost reason and the call counts.
@@ -119,7 +121,8 @@ export const buildLeads = (rows, map, existingPhones = new Set()) => {
             const v = get(k); if (v) lead[k] = v.slice(0, 120);
         }
         const raw = (k) => (map[k] == null ? '' : r[map[k]]);
-        const note = get('lastNote'); if (note) lead.lastNote = note.slice(0, 500);
+        const allRemarks = get('oldRemarks'); if (allRemarks) lead.oldRemarks = allRemarks.slice(0, 3000);
+        const note = get('lastNote') || allRemarks.split(' | ')[0] || ''; if (note) lead.lastNote = note.slice(0, 500);
         const fu = ymdFrom(raw('nextFollowUp')); if (fu) lead.nextFollowUp = fu;
         const made = ymdFrom(raw('createdOn')); if (made) lead.importedCreatedOn = made;
         const rate = get('temperature');
@@ -159,6 +162,7 @@ const HIST_COLS = {
     id: ['telecrm lead id', 'lead id'], phone: ['phone', 'mobile'], when: ['when ist', 'when', 'time', 'date'],
     type: ['type', 'event'], by: ['by', 'user'], result: ['call result', 'result'], talk: ['talk sec', 'talk time sec', 'duration'],
     from: ['from status'], to: ['to status'], lost: ['lost reason'], task: ['task'], due: ['task due ist', 'task due'], taskStatus: ['task status'],
+    remark: ['remark', 'note'], kind: ['kind'],
 };
 const callResultFrom = (v) => {
     const s = String(v || '').toUpperCase();
@@ -188,7 +192,12 @@ export const parseCallHistory = (rows) => {
         const by = get('by') || 'TeleCRM';
         const talk = Math.max(0, Math.round(Number(get('talk')) || 0));
         let e = null;
-        if (type === 'OUTGOING_CALL') e = { type: 'CALL', old: true, direction: 'OUT', result: talk > 0 ? 'CONNECTED' : callResultFrom(get('result')), talkSeconds: talk, by };
+        const remark = get('remark').slice(0, 1000);
+        if ((!type || type === 'USER_NOTE' || type === 'SALES_FLOW_ACTION') && remark) {
+            // A typed remark or a sales-form answer (remarks file, or history v2).
+            const form = type === 'SALES_FLOW_ACTION' || /sales/i.test(get('kind'));
+            e = { type: 'NOTE', old: true, note: form && !/^form/i.test(remark) ? `Form: ${remark}` : remark, by };
+        } else if (type === 'OUTGOING_CALL') e = { type: 'CALL', old: true, direction: 'OUT', result: talk > 0 ? 'CONNECTED' : callResultFrom(get('result')), talkSeconds: talk, by };
         else if (type === 'INCOMING_CALL') e = { type: 'CALL', old: true, direction: 'IN', result: 'CONNECTED', talkSeconds: talk, by };
         else if (type === 'MISSED_CALL') e = { type: 'CALL', old: true, direction: 'IN', result: 'MISSED', talkSeconds: 0, by };
         else if (type === 'STATUS_CHANGE') {
@@ -200,6 +209,7 @@ export const parseCallHistory = (rows) => {
             const due = whenFrom(get('due'));
             e = { type: 'TASK', old: true, note: get('task') || 'Follow-up', by, ...(due ? { due: due.getTime() } : {}), ...(get('taskStatus') ? { status: get('taskStatus') } : {}) };
         } else { skipped += 1; return; }
+        if (remark && e.type !== 'NOTE' && e.type !== 'TASK') e.note = e.note ? `${e.note} · ${remark}` : remark;
         e.atMs = at.getTime();
         e.phone = tenDigits(get('phone'));
         e.id = get('id');

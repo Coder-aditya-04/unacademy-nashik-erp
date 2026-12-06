@@ -76,6 +76,7 @@ export const LeadHistory = ({ lead, onClose }) => {
             if (a.old && a.type === 'CALL') out.push({ kind: 'CALL', ms: toMs(a.at) || 0, c: { ...a, startedAt: a.at, by: `${a.by} (TeleCRM)` } });
             if (a.old && a.type === 'STAGE') out.push({ kind: 'OLDSTAGE', ms: toMs(a.at) || 0, a });
             if (a.old && a.type === 'TASK') out.push({ kind: 'TASK', ms: toMs(a.at) || 0, a });
+            if (a.old && a.type === 'NOTE') out.push({ kind: 'NOTE', ms: toMs(a.at) || 0, a });
             if (a.type === 'HANDOVER') out.push({ kind: 'HANDOVER', ms: toMs(a.at) || 0, a });
             if (a.type === 'VISIT') out.push({ kind: 'VISIT', ms: toMs(a.at) || 0, a });
         });
@@ -107,6 +108,12 @@ export const LeadHistory = ({ lead, onClose }) => {
                         </p>
                     )}
                     {lead.promotedLeadId && <Link to={`/staff/leads/${lead.promotedLeadId}`} className="jb-act jb-act-ink mt-3 inline-flex">Open on the Admissions board ›</Link>}
+                    {lead.oldRemarks && !(lead.activity || []).some(a => a.old && a.type === 'NOTE') && (
+                        <div className="rounded-2xl px-3.5 py-2.5 mt-3" style={{ background: 'var(--cream2)' }}>
+                            <p className="text-[12px] font-bold mb-1" style={{ color: 'var(--muted)' }}>REMARKS FROM TELECRM</p>
+                            {String(lead.oldRemarks).split(' | ').map((r, i) => <p key={i} className="text-[13px]">{ic(r)}</p>)}
+                        </div>
+                    )}
                     <h3 className="text-[13px] font-bold mt-5 mb-2" style={{ color: 'var(--muted)' }}>{ic(`TIMELINE · ${events.filter(x => x.kind === 'CALL').length} calls`)}</h3>
                     {calls === null ? <div className="jb-sk h-40 rounded-2xl" /> : events.length === 0 ? <Empty emoji="📭">Nothing has happened on this lead yet.</Empty> : (
                         <ol className="flex flex-col gap-2">
@@ -120,6 +127,7 @@ export const LeadHistory = ({ lead, onClose }) => {
                                                 : e.kind === 'GIVEN' ? ic(`👤 Given to ${e.a.to || 'a caller'}${e.a.by ? ` by ${e.a.by}` : ''}`)
                                                 : e.kind === 'OLDSTAGE' ? ic(`🔀 ${STAGE[e.a.stage]?.label || e.a.stage}${e.a.lostReason ? ` (${e.a.lostReason})` : ''} · ${e.a.by} (TeleCRM)`)
                                                 : e.kind === 'TASK' ? ic(`📅 Follow-up task${e.a.due ? ` for ${stamp(e.a.due)}` : ''} · ${e.a.by} (TeleCRM)`)
+                                                : e.kind === 'NOTE' ? ic(`📝 Remark · ${e.a.by} (TeleCRM)`)
                                                 : ic(`📥 Added${e.a.up ? ` from ${e.a.up}` : ''}`)}
                                         </b>
                                         <span className="text-[12px] tabular-nums" style={{ color: 'var(--muted)' }}>{stamp(e.ms)}</span>
@@ -137,7 +145,7 @@ export const LeadHistory = ({ lead, onClose }) => {
                                             {e.c.recordingPath && <div className="mt-1.5"><RecordingPlayer path={e.c.recordingPath} compact /></div>}
                                         </>
                                     )}
-                                    {e.kind === 'VISIT' && e.a.note && <p className="text-[13px] mt-1">{ic(e.a.note)}</p>}
+                                    {['VISIT', 'NOTE', 'OLDSTAGE'].includes(e.kind) && e.a.note && <p className="text-[13px] mt-1">{ic(e.a.note)}</p>}
                                 </li>
                             ))}
                         </ol>

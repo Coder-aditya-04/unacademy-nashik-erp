@@ -309,6 +309,12 @@ function App() {
           </StaffLayout>
         } />
 
+        <Route path="/staff/team" element={
+          <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
+            {['DIRECTOR', 'MANAGER'].includes(userProfile?.role?.toUpperCase()) ? <DirectorDashboard key="team" center={currentCenter} isManager={userProfile?.role?.toUpperCase() === 'MANAGER'} userProfile={userProfile} initialTab="TEAM" /> : <NoAccess />}
+          </StaffLayout>
+        } />
+
         <Route path="/staff/batches/:id" element={
           <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
             {(userProfile?.role === 'DIRECTOR' || userProfile?.role === 'MANAGER') ? <BatchDetails /> : <NoAccess />}

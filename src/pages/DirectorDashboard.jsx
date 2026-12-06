@@ -19,7 +19,7 @@ import { Card as JCard, Avatar as JAvatar, Empty as JEmpty } from '../components
 import { Ico, ic } from '../components/Ico';
 
 // Hardened DirectorDashboard.jsx
-const DirectorDashboard = ({ center, isManager, userProfile }) => {
+const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERVIEW' }) => {
     const [admissions, setAdmissions] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
@@ -34,7 +34,7 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
     const [reminders, setReminders] = useState([]); // Reminder State
     const [newUser, setNewUser] = useState({ name: '', email: '', password: '' });
     const [creatingUser, setCreatingUser] = useState(false);
-    const [activeTab, setActiveTab] = useState('OVERVIEW');
+    const [activeTab, setActiveTab] = useState(initialTab);
     const [, setStaffCounts] = useState({ total: 0, filtered: 0 }); // Debug State
     const [lastSynced, setLastSynced] = useState(null);
 
@@ -382,7 +382,7 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
         try {
             // Use selected role or default to COUNSELOR
             const role = newUser.role || 'COUNSELOR';
-            const centerId = isManager ? center?.id : (newUser.centerId || 'UN_COLLEGE');
+            const centerId = isManager ? (userProfile?.centerId || center?.id) : (newUser.centerId || 'UN_COLLEGE');
 
             await createCounselorAccount(newUser.email, newUser.password, newUser.name, role, centerId);
             setIsAddUserModalOpen(false);
@@ -694,12 +694,12 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
                             </div>
                             <div className="flex gap-2">
                                 {/* ADD STAFF BUTTON (Restored) */}
-                                {userProfile?.role === 'DIRECTOR' && (
+                                {['DIRECTOR', 'MANAGER'].includes(String(userProfile?.role || '').toUpperCase()) && (
                                     <button
                                         onClick={() => setIsAddUserModalOpen(true)}
                                         className="jb-act jb-act-ink"
                                     >
-                                        ＋ Add staff
+                                        ＋ Add staff login
                                     </button>
                                 )}
                             </div>
@@ -783,14 +783,14 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
                                         <option value="ACCOUNTANT">Accountant</option>
                                         <option value="RECOVERY">Recovery</option>
                                         <option value="TELECALLER">Telecaller</option>
-                                        <option value="MANAGER">Manager</option>
+                                        {!isManager && <option value="MANAGER">Manager</option>}
                                     </select>
                                 </div>
                                 <div>
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Center</label>
                                     <select
                                         className="w-full p-3 border rounded-lg bg-white"
-                                        value={newUser.centerId || 'UN_COLLEGE'}
+                                        value={isManager ? (userProfile?.centerId || 'UN_COLLEGE') : (newUser.centerId || 'UN_COLLEGE')}
                                         onChange={e => setNewUser({ ...newUser, centerId: e.target.value })}
                                         disabled={isManager} // Mangers can only add to their center
                                     >

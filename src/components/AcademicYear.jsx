@@ -54,3 +54,7 @@ export const AcademicYearPicker = ({ className = '' }) => {
         </label>
     );
 };
+
+// The session picked in the header ('ALL' or e.g. '2026-27').
+// eslint-disable-next-line react-refresh/only-export-components
+export const useAcademicYear = () => useContext(YearCtx);

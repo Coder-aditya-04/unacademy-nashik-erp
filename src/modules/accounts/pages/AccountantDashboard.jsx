@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { db } from '../../../firebase';
 import { doc, getDoc, updateDoc, arrayUnion, increment, Timestamp, deleteDoc, serverTimestamp, runTransaction } from 'firebase/firestore';
 import { subscribeAdmissions } from '../../../services/cacheService';
+import { useAcademicYear } from '../../../components/AcademicYear';
 import AccountsHome from '../AccountsHome';
 import {
     Search, CheckCircle, Clock, FileText, TrendingUp, Calendar, School, ArrowRight, Printer,
@@ -31,10 +32,20 @@ const payCat = (mode) => {
     return 'OTHER';
 };
 
+const periodText = (t, picked) => {
+    const now = new Date();
+    if (t === 'TODAY') return 'today';
+    if (t === 'MONTH') return `in ${now.toLocaleString('en-IN', { month: 'long', year: 'numeric' })}`;
+    if (t === 'CUSTOM_MONTH') return `in ${new Date(picked || now).toLocaleString('en-IN', { month: 'long', year: 'numeric' })}`;
+    const y = now.getMonth() === 11 ? now.getFullYear() : now.getFullYear() - 1;
+    return `from 1 Dec ${y} to today`;
+};
+
 const AccountantDashboard = ({ userProfile }) => {
     const [allData, setAllData] = useState([]);
     const [loading, setLoading] = useState(true);
     const [fullTools, setFullTools] = useState(false);
+    const { session: yearSession } = useAcademicYear();
     const [activeTab, setActiveTab] = useState('VERIFY'); // 'VERIFY', 'COLLECT', 'TIEUPS', 'REPORTS'
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedStudent, setSelectedStudent] = useState(null);
@@ -690,10 +701,11 @@ const AccountantDashboard = ({ userProfile }) => {
                     <p className="text-[13px] font-semibold" style={{ color: 'var(--muted)' }}>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
                     <h1 className="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-tight">Full ledger</h1>
                     <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{ic(centerFilter === 'ALL' ? 'All centres' : CENTERS[centerFilter]?.name)}{ic(lastSynced ? ` · synced ${lastSynced.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : '')}</p>
+                    <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>{ic(`Showing money received ${periodText(timeFilter, selectedDate)}, from ${yearSession === 'ALL' ? 'students of every session' : `students of session ${yearSession}`} (year picker at the top).`)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <select aria-label="Period" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)} className={accSel}>
-                        <option value="TODAY">Today</option><option value="MONTH">This month</option><option value="CUSTOM_MONTH">Pick a month</option><option value="YEAR">This year</option>
+                        <option value="TODAY">Today</option><option value="MONTH">This month</option><option value="CUSTOM_MONTH">Pick a month</option><option value="YEAR">This session (Dec–Nov)</option>
                     </select>
                     {timeFilter === 'CUSTOM_MONTH' && (
                         <>
@@ -717,7 +729,7 @@ const AccountantDashboard = ({ userProfile }) => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <Tile tone="sage" emoji="💰" title="Fees in" value={<>₹{stats.totalCollection.toLocaleString('en-IN')}</>} sub={`${timeFilter === 'TODAY' ? 'today' : timeFilter === 'MONTH' ? 'this month' : timeFilter === 'YEAR' ? 'this year' : 'picked month'}${modeFilter !== 'ALL' ? ` · ${modeFilter}` : ''}`} size="sm" />
+                <Tile tone="sage" emoji="💰" title="Fees in" value={<>₹{stats.totalCollection.toLocaleString('en-IN')}</>} sub={`${timeFilter === 'TODAY' ? 'today' : timeFilter === 'MONTH' ? 'this month' : timeFilter === 'YEAR' ? 'this session' : 'picked month'}${modeFilter !== 'ALL' ? ` · ${modeFilter}` : ''}`} size="sm" />
                 <Tile tone="coral" emoji="⏳" title="Still to collect" value={<>₹{Number(stats.totalOutstanding || 0).toLocaleString('en-IN')}</>} sub="from active students" size="sm" delay={40} />
                 <Tile tone="butter" emoji="🧾" title="Waiting for you" value={stats.pendingCount} sub="payments to verify · tap" size="sm" delay={80} onClick={() => setActiveTab('VERIFY')} />
             </div>

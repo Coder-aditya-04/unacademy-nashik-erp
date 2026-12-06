@@ -1,7 +1,7 @@
 // Side menu for each role. `roles` lists who sees an item; ALL = every role.
 import {
     LayoutDashboard, Users, UserPlus, Calculator, FolderOpen, Wallet, AlertCircle,
-    Settings2, Building2, PhoneCall, ClipboardList, GraduationCap, ConciergeBell, CalendarDays, Megaphone, Headphones, Undo2, Trophy, MessagesSquare,
+    Settings2, Building2, PhoneCall, ClipboardList, GraduationCap, ConciergeBell, CalendarDays, Megaphone, Headphones, Undo2, Trophy, MessagesSquare, UsersRound,
 } from 'lucide-react';
 
 const ALL = ['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'COUNSELLOR', 'FRONT_DESK', 'BDE', 'RECOVERY', 'TELECALLER'];
@@ -50,6 +50,7 @@ export const NAV_GROUPS = [
         items: [
             { to: '/staff/student-records', emoji: '👩‍🎓', label: 'Student records', icon: GraduationCap, roles: ['DIRECTOR', 'MANAGER'] },
             { to: '/staff/batches', emoji: '📚', label: 'Batches', icon: ClipboardList, roles: ['DIRECTOR', 'MANAGER'] },
+            { to: '/staff/team', emoji: '👥', label: 'Team & logins', icon: UsersRound, roles: ['DIRECTOR', 'MANAGER'] },
         ],
     },
 ];
@@ -67,6 +68,7 @@ export const titleFor = (pathname) => {
     if (pathname.startsWith('/staff/admission/')) return 'Admission';
     if (pathname.startsWith('/staff/student/')) return 'Student profile';
     if (pathname.startsWith('/staff/my-day')) return 'My day';
+    if (pathname.startsWith('/staff/team')) return 'Team & logins';
     if (pathname.startsWith('/staff/receipt/')) return 'Fee receipt';
     if (pathname.startsWith('/staff/tele/queue')) return 'Calling queue';
     if (pathname.startsWith('/staff/tele')) return 'Telecalling';

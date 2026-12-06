@@ -14,7 +14,7 @@ import { CalendarCheck2, Phone, Trophy, GraduationCap, Check, Mic, ArrowRight, W
 import KapLogo from '../components/KapLogo';
 import '../styles/intro.css';
 
-const SEEN = 'kap.appIntro.v1';
+const SEEN = 'kap.appIntro.v2'; // v2 (6 Dec): new story-style slides show once more to everyone
 const seen = () => { try { return localStorage.getItem(SEEN) === '1'; } catch { return false; } };
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DWELL = 5200;

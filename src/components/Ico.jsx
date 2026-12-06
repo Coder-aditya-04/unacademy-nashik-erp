@@ -84,3 +84,12 @@ export const ic = (v, props) => {
 export const noEmoji = (v) => (typeof v === 'string' ? v.replace(EMOJI_RE, '').replace(/\s{2,}/g, ' ').trim() : v);
 
 export default Ico;
+
+// Soft colour per menu icon (Aditya, 6 Dec 2026: the plain grey side panel
+// looked dull, so every menu icon sits on its own pastel tile).
+const TONE_OF = {
+    '🏠': 'sage', '🛎': 'butter', '💬': 'blue', '🎓': 'lilac', '🎧': 'teal', '☎': 'teal', '🏆': 'butter', '🗓': 'coral',
+    '📣': 'pink', '📝': 'sage', '📁': 'blue', '🧮': 'lilac', '🧾': 'sage', '📞': 'coral', '⏰': 'butter', '↩': 'pink',
+    '💳': 'blue', '🏛': 'teal', '👩‍🎓': 'lilac', '🧑‍🎓': 'lilac', '📚': 'coral', '📅': 'coral', '👥': 'blue', '📊': 'teal',
+};
+export const toneOf = (e) => TONE_OF[key(e)] || 'sage';

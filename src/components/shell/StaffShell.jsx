@@ -13,7 +13,7 @@ import { setCallUser } from '../../services/callTracker';
 import AlertsBell from '../../modules/perf/AlertsBell';
 import SharedRecording from '../j/SharedRecording';
 import AllFilesPrompt from '../j/AllFilesPrompt';
-import { Ico, ic } from '../Ico';
+import { Ico, ic, toneOf } from '../Ico';
 
 const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'U';
 
@@ -82,7 +82,7 @@ const Sidebar = ({ groups, onNavigate, center, fold = false, onFold, role }) => 
                                 >
                                     {({ isActive }) => (
                                         <>
-                                            <span aria-hidden="true" className="w-[30px] h-[30px] flex items-center justify-center shrink-0 text-[17px] leading-none" style={{ filter: isActive ? 'none' : 'saturate(.85)' }}>
+                                            <span aria-hidden="true" className={`kap-navico kap-tone-${toneOf(item.emoji)} w-[30px] h-[30px] flex items-center justify-center shrink-0 text-[16px] leading-none`}>
                                                 {item.emoji ? <Ico e={item.emoji} /> : <item.icon className="w-4 h-4" />}
                                             </span>
                                             <span className="jb-fade truncate">{ic(item.label)}</span>
@@ -237,7 +237,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                         const on = pathname === it.to || pathname.startsWith(it.to + '/');
                         return (
                             <NavLink key={it.to} to={it.to} aria-current={on ? 'page' : undefined} className="app-cat" style={{ animationDelay: `${i * 35}ms` }}>
-                                <span aria-hidden="true" className="app-cat-ring">{ic(it.emoji)}</span>
+                                <span aria-hidden="true" className={`app-cat-ring kap-tone-${toneOf(it.emoji)}`}>{ic(it.emoji)}</span>
                                 <span className="app-cat-label">{ic(it.label)}</span>
                             </NavLink>
                         );

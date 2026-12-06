@@ -182,3 +182,33 @@
 .kap .kap-ico { transition: transform .3s cubic-bezier(.34,1.56,.64,1); }
 .kap :is(.jb-act, .g4-btn):active .kap-ico { transform: scale(.85); }
 @media (prefers-reduced-motion: reduce) { .kap :is(.jb-lift, a.j-tile, button.j-tile, .jb-grid4 > :is(a, button)):active { transform: none; } }
+
+/* Colour per menu icon (6 Dec): each icon sits on its own soft pastel tile,
+   the icon in a deeper shade of the same colour. Active item: the tile
+   fills a little stronger and lifts. Same tones on the phone "Go to" row. */
+.kap .kap-tone-sage   { --tb: #DCEBD2; --tf: #2F6B3F; }
+.kap .kap-tone-coral  { --tb: #FADDD1; --tf: #B4442A; }
+.kap .kap-tone-butter { --tb: #F7EAB5; --tf: #8A6408; }
+.kap .kap-tone-blue   { --tb: #D8E5F4; --tf: #2F5A8C; }
+.kap .kap-tone-lilac  { --tb: #E6E0F6; --tf: #5B4A99; }
+.kap .kap-tone-teal   { --tb: #D2ECE7; --tf: #1F6E66; }
+.kap .kap-tone-pink   { --tb: #F8DCE7; --tf: #9B3B62; }
+.kap[data-theme="dark"] .kap-tone-sage   { --tb: rgba(126,214,167,.14); --tf: #8FE0B4; }
+.kap[data-theme="dark"] .kap-tone-coral  { --tb: rgba(255,150,130,.14); --tf: #FFAE9B; }
+.kap[data-theme="dark"] .kap-tone-butter { --tb: rgba(245,210,100,.13); --tf: #F3D27A; }
+.kap[data-theme="dark"] .kap-tone-blue   { --tb: rgba(140,170,255,.15); --tf: #A9C0FF; }
+.kap[data-theme="dark"] .kap-tone-lilac  { --tb: rgba(190,160,255,.15); --tf: #C9B6FF; }
+.kap[data-theme="dark"] .kap-tone-teal   { --tb: rgba(110,220,205,.14); --tf: #86E0D3; }
+.kap[data-theme="dark"] .kap-tone-pink   { --tb: rgba(255,140,185,.14); --tf: #FFA9C9; }
+
+.kap .kap-navico { border-radius: 10px; background: var(--tb); color: var(--tf);
+  transition: transform .35s cubic-bezier(.34,1.56,.64,1), box-shadow .3s ease, background-color .3s ease; }
+.kap nav a:hover .kap-navico { transform: translateY(-1px) rotate(-4deg); }
+.kap nav a[aria-current="page"] .kap-navico { transform: scale(1.06); box-shadow: 0 6px 14px -6px var(--tf); }
+.kap[data-theme="dark"] nav a[aria-current="page"] .kap-navico { color: var(--tf); }
+.kap[data-theme="dark"] nav a[aria-current="page"] .kap-navico svg { color: var(--tf); }
+
+@media (max-width: 1023px) {
+  .kap .app-cat-ring[class*="kap-tone-"] { background: var(--tb); color: var(--tf); box-shadow: none; }
+  .kap .app-cat[aria-current="page"] .app-cat-ring[class*="kap-tone-"] { background: var(--tb); box-shadow: 0 0 0 2.5px var(--tf), 0 8px 18px -8px var(--tf); }
+}

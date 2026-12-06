@@ -59,7 +59,7 @@ const LeadOptionsEditor = ({ user }) => {
                 <ul className="flex flex-col gap-2">
                     {stages.map((s, i) => (
                         <li key={s.id} className="flex items-center gap-2 rounded-2xl px-3 py-2" style={row}>
-                            <input className="jb-input flex-1" aria-label="Stage name" value={s.label} maxLength={40}
+                            <input className="jb-input !w-auto flex-1 min-w-0" aria-label="Stage name" value={s.label} maxLength={40}
                                 onChange={touch(e => setStages(x => x.map((y, j) => (j === i ? { ...y, label: e.target.value } : y))))} />
                             <button type="button" className="jb-act jb-act-line" onClick={touch(() => setStages(x => x.filter((_, j) => j !== i)))} aria-label={`Remove ${s.label}`}><Ico e="🗑️" /> Remove</button>
                         </li>
@@ -91,9 +91,9 @@ const LeadOptionsEditor = ({ user }) => {
                 <ul className="flex flex-col gap-2">
                     {temps.map((t, i) => (
                         <li key={i} className="flex items-center gap-2 rounded-2xl px-3 py-2" style={row}>
-                            <input className="jb-input w-[64px] text-center" aria-label="Icon" value={t.emoji} maxLength={4}
+                            <input className="jb-input !w-[64px] !flex-none shrink-0 text-center" aria-label="Icon" value={t.emoji} maxLength={4}
                                 onChange={touch(e => setTemps(x => x.map((y, j) => (j === i ? { ...y, emoji: e.target.value } : y))))} />
-                            <input className="jb-input flex-1" aria-label="Rating word" value={t.label} maxLength={24}
+                            <input className="jb-input !w-auto flex-1 min-w-0" aria-label="Rating word" value={t.label} maxLength={24}
                                 onChange={touch(e => setTemps(x => x.map((y, j) => (j === i ? { ...y, label: e.target.value } : y))))} />
                             <button type="button" className="jb-act jb-act-line" disabled={i === 0} onClick={touch(() => setTemps(x => { const n = [...x]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return n; }))} aria-label="Move up">↑</button>
                             <button type="button" className="jb-act jb-act-line" onClick={touch(() => setTemps(x => x.filter((_, j) => j !== i)))} aria-label={`Remove ${t.label}`}><Ico e="🗑️" /></button>

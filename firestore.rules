@@ -156,7 +156,7 @@ service cloud.firestore {
       allow list: if isVerified()
                   && (!isManager() || canAccessCenter(resource.data.get('centerId', ''))
                       || resource.data.get('assignedTo', '') == request.auth.uid
-                      || request.query.limit <= 5);
+                      || (request.query.limit != null && request.query.limit <= 5));
       
       // Update: If belongs to my center OR IS ASSIGNED TO ME OR IS ACCOUNTANT
       allow update: if !isRecovery()
@@ -183,6 +183,10 @@ service cloud.firestore {
       allow read: if isLeadBoss(resource.data.get('centerId', ''))
                   || (isVerified() && resource.data.get('assignedTo', '') == request.auth.uid)
                   || (isSalesStaff() && resource.data.get('promotedLeadId', null) != null && canAccessCenter(resource.data.get('centerId', '')));
+      // Duplicate check by phone (front desk, new enquiry): a small lookup
+      // (limit 5 or less) by any signed-in staff member except Recovery.
+      allow list: if isVerified() && !isRecovery()
+                  && request.query.limit != null && request.query.limit <= 5;
       allow create: if isLeadBoss(request.resource.data.get('centerId', ''));
       allow delete: if isLeadBoss(resource.data.get('centerId', ''));
       allow update: if isLeadBoss(resource.data.get('centerId', ''))
@@ -276,7 +280,7 @@ service cloud.firestore {
       // A centre Manager only their own centre (canAccessCenter), 5 Dec 2026.
       allow get: if isDirector() || isAccountant() || canAccessCenter(resource.data.get('centerId', ''));
       allow list: if isDirector() || isAccountant() || canAccessCenter(resource.data.get('centerId', ''))
-                  || (isManager() && request.query.limit <= 5);
+                  || (isManager() && (request.query.limit != null && request.query.limit <= 5));
       
       // Create: Director/Manager/Accountant freely. Other staff only a new
       // booking (TOKEN_PAID or PENDING_APPROVAL), booked in their own name,

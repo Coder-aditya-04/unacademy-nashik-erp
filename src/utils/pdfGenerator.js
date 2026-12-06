@@ -217,7 +217,7 @@ export const generateAdmissionPDF = async (studentDetails, feeResult, schedule, 
     doc.setFontSize(7);
     doc.setTextColor(120);
     doc.text("This is not an original receipt. It is just a quote of the fee.", 14, footerY + 5);
-    doc.text(`Generated on: ${new Date().toLocaleString()}`, pageWidth - 14, footerY + 5, { align: "right" });
+    doc.text(`Generated on: ${new Date().toLocaleString('en-IN')}`, pageWidth - 14, footerY + 5, { align: "right" });
 
     doc.setFontSize(8);
     doc.setTextColor(centerInfo.color[0], centerInfo.color[1], centerInfo.color[2]);
@@ -329,7 +329,7 @@ export const generateTokenReceipt = async (studentData) => {
     doc.setFontSize(7);
     doc.setTextColor(120);
     doc.text("* Registration fees are non-refundable.", 14, footerY + 5);
-    doc.text(`Generated on: ${new Date().toLocaleString()}`, pageWidth - 14, footerY + 5, { align: "right" });
+    doc.text(`Generated on: ${new Date().toLocaleString('en-IN')}`, pageWidth - 14, footerY + 5, { align: "right" });
 
     doc.save(`${studentData.studentName}_TokenReceipt.pdf`);
 };
@@ -367,8 +367,8 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
     doc.line(14, 35, pageWidth - 14, 35); // 40 -> 35
 
     // --- 2. META DATA (Compact) ---
-    const invNo = `INV-${Date.now().toString().slice(-6)}`;
-    const dateStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+    const invNo = opts.invoiceNo || `INV-${Date.now().toString().slice(-6)}`;
+    const dateStr = (opts.paidOn || new Date()).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
 
     doc.setFontSize(14); // Reduced from 18
     doc.setTextColor(30);
@@ -576,7 +576,7 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
     doc.setTextColor(100);
     doc.text(`For ${centerInfo.name}`, pageWidth - 40, finalFooterY, { align: 'center' });
 
-    doc.text(`Generated on: ${new Date().toLocaleString()}`, 14, finalFooterY);
+    doc.text(`Generated on: ${new Date().toLocaleString('en-IN')}`, 14, finalFooterY);
 
     return finish(doc, `${student.studentName}_Invoice.pdf`, opts);
 };

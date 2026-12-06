@@ -81,6 +81,33 @@ export const createLead = async (leadData, createdBy) => {
 };
 
 // 1.5 CHECK DUPLICATE LEAD
+// Strict duplicate check (Aditya, 21 Nov 2026): a number may already be an
+// enquiry (student or parent phone), an admission, or a telecalling lead
+// that has not visited yet. Small lookups (limit 5) are allowed across
+// centres by the rules. Each part fails quietly, so one refusal never hides
+// the others. Returns { lead, adm, tele } (each null when not found).
+const DEAD_ADMISSION = ['REFUNDED', 'CANCELLED', 'REJECTED'];
+export const findPhoneEverywhere = async (value) => {
+    const p = String(value || '').replace(/\D/g, '').slice(-10);
+    if (p.length !== 10) return { lead: null, adm: null, tele: null };
+    const rows = (q) => getDocs(q).then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => []);
+    const leads = collection(db, LEADS_COLLECTION);
+    const tele = collection(db, 'tele_leads');
+    const [a, b, c, d, e] = await Promise.all([
+        rows(query(leads, where('phone', '==', p), limit(5))),
+        rows(query(leads, where('parentPhone', '==', p), limit(5))),
+        rows(query(collection(db, 'admissions'), where('phone', '==', p), limit(5))),
+        rows(query(tele, where('phone', '==', p), limit(5))),
+        rows(query(tele, where('parentPhone', '==', p), limit(5))),
+    ]);
+    return {
+        lead: a[0] || b[0] || null,
+        adm: c.find(x => !DEAD_ADMISSION.includes(String(x.status || '').toUpperCase())) || null,
+        // A telecalling lead that already moved to Admissions shows up as its enquiry.
+        tele: [...d, ...e].find(x => !x.promotedLeadId) || null,
+    };
+};
+
 export const checkLeadExists = async (value, type = 'PHONE') => {
     try {
         if (!value) return { exists: false };
@@ -95,6 +122,15 @@ export const checkLeadExists = async (value, type = 'PHONE') => {
             field = 'phone';
         } else {
             queryValue = String(value).trim();
+        }
+
+        if (type === 'PHONE') {
+            const hit = await findPhoneEverywhere(queryValue);
+            const t = hit.tele;
+            const found = hit.lead
+                || (hit.adm && { ...hit.adm, id: hit.adm.leadId || hit.adm.id, assignedByName: hit.adm.counsellorName, source: 'Admission' })
+                || (t && { ...t, assignedByName: t.assignedToName ? `${t.assignedToName} (telecalling)` : 'Telecalling', source: t.campaignName || t.uploadName || 'Telecalling', tele: true });
+            return found ? { exists: true, lead: found } : { exists: false };
         }
 
         const q = query(collection(db, LEADS_COLLECTION), where(field, "==", queryValue), limit(5));

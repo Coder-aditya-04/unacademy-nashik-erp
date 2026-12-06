@@ -5,7 +5,7 @@
 // existing calculateFee / calculateInstallments rules.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { collection, doc, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useFeeStructure } from '../hooks/useFeeStructure';
 import { calculateFee, calculateInstallments, calculateRefunds } from '../utils/calculations';
@@ -117,6 +117,21 @@ const MainCalculator = ({ center, userProfile }) => {
         if (o) { setGroup(o.group); setCourse(o.value); }
     }, [options]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // Opened from a student's profile: only the id and name come along, so
+    // load the whole enquiry (phones, class, source) for the quote and the
+    // admission form that follows it.
+    useEffect(() => {
+        if (!crm.leadId || crm.phone || crm.parentPhone) return undefined;
+        let live = true;
+        getDoc(doc(db, 'leads', crm.leadId)).then(d => {
+            if (!live || !d.exists()) return;
+            const l = { id: d.id, ...d.data() };
+            setLead(l);
+            setPhone(p => p || l.parentPhone || l.phone || '');
+        }).catch(() => {});
+        return () => { live = false; };
+    }, [crm.leadId]); // eslint-disable-line react-hooks/exhaustive-deps
+
     // A quote belongs to an enquiry (no quotes for families not in the ERP):
     // typing the parent's number finds the enquiry and picks it.
     const [noLead, setNoLead] = useState(false);
@@ -151,9 +166,9 @@ const MainCalculator = ({ center, userProfile }) => {
     // Batches and how many seats are taken.
     useEffect(() => {
         let live = true;
-        Promise.all([fetchBatches(), fetchRealBatchEnrollments().catch(() => ({}))]).then(([b, e]) => { if (live) { setBatches(b || []); setEnrolled(e || {}); } }).catch(() => {});
+        Promise.all([fetchBatches(), fetchRealBatchEnrollments(['DIRECTOR', 'ACCOUNTANT'].includes(String(userProfile?.role || '').toUpperCase()) ? undefined : userProfile?.centerId).catch(() => ({}))]).then(([b, e]) => { if (live) { setBatches(b || []); setEnrolled(e || {}); } }).catch(() => {});
         return () => { live = false; };
-    }, []);
+    }, [userProfile?.role, userProfile?.centerId]);
 
     // Director's answer on a discount above the limit.
     useEffect(() => {

@@ -1082,9 +1082,9 @@ const AccountantDashboard = ({ userProfile }) => {
                                     <h3 className="font-bold text-slate-800 text-sm">College Partnerships</h3>
                                 </div>
                             </div>
-                            <button onClick={() => exportToCSV(tieUpList, "College_TieUps")} className="flex items-center gap-2 px-3 py-1.5 bg-white text-indigo-600 border border-indigo-200 rounded-lg text-xs font-bold hover:bg-indigo-50 transition shadow-sm hover:scale-105 active:scale-95">
+                            {canExport(userProfile) && <button onClick={() => exportToCSV(tieUpList, "College_TieUps")} className="flex items-center gap-2 px-3 py-1.5 bg-white text-indigo-600 border border-indigo-200 rounded-lg text-xs font-bold hover:bg-indigo-50 transition shadow-sm hover:scale-105 active:scale-95">
                                 <Download className="w-3 h-3" /> Export List
-                            </button>
+                            </button>}
                         </div>
 
                         <div className="rounded-xl border border-slate-200 overflow-hidden">

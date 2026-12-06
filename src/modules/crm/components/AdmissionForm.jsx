@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { shrinkImage } from '../../../utils/shrinkImage';
 import { syncTeleStage } from '../../../services/teleService';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { db } from '../../../firebase';
@@ -697,7 +698,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                                         {formData.proofImage ? <img src={formData.proofImage} alt="Proof" className="w-10 h-10 object-cover rounded-lg" /> : <span aria-hidden="true" className="text-[22px]"><Ico e="📎" /></span>}
                                         <span className="flex-1 min-w-0"><b className="block text-[13.5px]">{ic(formData.proofImage ? 'Proof added' : 'Add a screenshot or photo of the receipt')}</b><span className="text-[12px]" style={{ color: 'var(--muted)' }}>JPG or PNG</span></span>
                                         {formData.proofImage && <span className="font-bold" style={{ color: 'var(--ok)' }}><Ico e="✓" /></span>}
-                                        <input type="file" accept="image/*" className="sr-only" onChange={(e) => { const file = e.target.files[0]; if (file) { const reader = new FileReader(); reader.onloadend = () => set('proofImage', reader.result); reader.readAsDataURL(file); } }} />
+                                        <input type="file" accept="image/*" className="sr-only" onChange={(e) => { const file = e.target.files[0]; if (file) shrinkImage(file).then(url => set('proofImage', url)).catch(() => alert('Could not read this photo. Try another one.')); }} />
                                     </label>
                                 </div>
                                 <div className="sm:col-span-2"><Field label="Enrolment date (first instalment from here)" req icon="📆" ok={!!formData.enrollmentDate && !enrolDateProblem(formData.enrollmentDate)} hint={enrolLimits().note}>

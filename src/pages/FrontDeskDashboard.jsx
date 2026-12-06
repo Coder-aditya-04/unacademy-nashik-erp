@@ -4,9 +4,10 @@
 // queue; the counsellor sees them on the Admissions board.
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, Timestamp, updateDoc, where, arrayUnion, limit } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, Timestamp, updateDoc, where, arrayUnion } from 'firebase/firestore';
 import { db } from '../firebase';
-import { createLead } from '../services/leadService';
+import { createLead, findPhoneEverywhere } from '../services/leadService';
+import { managerCentre, centreIds } from '../services/scope';
 import { getCounsellorsByCenter } from '../services/userService';
 import { getCachedAdmissions } from '../services/cacheService';
 import { useHostelFees } from '../services/hostelService';
@@ -75,7 +76,9 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
     useEffect(() => { getCounsellorsByCenter(centreId).then(list => setCounsellors((list || []).filter(c => ['COUNSELLOR', 'COUNSELOR', 'STAFF', 'MANAGER'].includes(String(c.role || '').toUpperCase())))).catch(() => setCounsellors([])); }, [centreId]);
 
     // Today's walk-in queue at this centre.
-    useEffect(() => onSnapshot(query(collection(db, 'leads'), where('walkInDay', '==', today())), (s) => {
+    // A Manager may only list their own centre (rules), so ask for it; an
+    // unscoped listener is refused and that breaks every later screen.
+    useEffect(() => onSnapshot(query(collection(db, 'leads'), where('walkInDay', '==', today()), ...(managerCentre() ? [where('centerId', 'in', centreIds(managerCentre()))] : [])), (s) => {
         setQueue(s.docs.map(d => ({ id: d.id, ...d.data() })).filter(l => (l.centerId || 'UN_COLLEGE') === centreId).sort((a, b) => (a.walkIn?.at || 0) - (b.walkIn?.at || 0)));
     }, (e) => console.error('queue', e)), [centreId]);
 
@@ -113,17 +116,11 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
         if (digits.length !== 10) { setCheck({ state: 'idle' }); return undefined; }
         let live = true;
         setCheck({ state: 'checking' });
-        const leads = collection(db, 'leads');
-        const safe = (p) => p.then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => []);
-        Promise.all([
-            safe(getDocs(query(leads, where('phone', '==', digits), limit(5)))),
-            safe(getDocs(query(leads, where('parentPhone', '==', digits), limit(5)))),
-            safe(getDocs(query(collection(db, 'admissions'), where('phone', '==', digits), limit(5)))),
-        ]).then(([a, b, c]) => {
+        // Every place a number can already be: enquiries, admissions and the
+        // telecalling list (student or parent number).
+        findPhoneEverywhere(digits).then(({ lead, adm, tele }) => {
             if (!live) return;
-            const lead = a[0] || b[0];
-            const adm = c.find(x => !['REFUNDED', 'CANCELLED', 'REJECTED'].includes(String(x.status || '').toUpperCase()));
-            if (lead || adm) setCheck({ state: 'dup', lead, adm });
+            if (lead || adm || tele) setCheck({ state: 'dup', lead, adm, tele });
             else setCheck({ state: 'new' });
         });
         return () => { live = false; };
@@ -216,11 +213,12 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
                             <b className="block text-[15px]"><Ico e="⛔" /> This number is already in the ERP</b>
                             <p className="text-[13px] mt-1">
                                 {ic(check.adm ? `${check.adm.studentName || 'A student'} · ${programLabel(check.adm.program) || 'admitted'}${check.adm.rollNumber ? ` · roll ${check.adm.rollNumber}` : ''} · already admitted.`
-                                    : `${check.lead.studentName || 'An enquiry'} · ${programLabel(check.lead.courseInterest) || 'course not set'} · counsellor ${check.lead.assignedByName || 'not assigned'}${lastCall(check.lead) ? ` · ${lastCall(check.lead)}` : ''}.`)}
+                                    : check.lead ? `${check.lead.studentName || 'An enquiry'} · ${programLabel(check.lead.courseInterest) || 'course not set'} · counsellor ${check.lead.assignedByName || 'not assigned'}${lastCall(check.lead) ? ` · ${lastCall(check.lead)}` : ''}.`
+                                    : `${check.tele.studentName || 'A lead'} · in telecalling with ${check.tele.assignedToName || 'no caller yet'}${check.tele.campaignName ? ` (${check.tele.campaignName})` : ''}. Ask the Manager to book the visit from Telecalling.`)}
                                 {' '}A second record can't be made with the same number.
                             </p>
                             <div className="flex flex-wrap gap-2 mt-3">
-                                <button type="button" onClick={() => navigate(check.adm ? `/staff/student/${check.adm.id}` : `/staff/leads/${check.lead.id}`)} className="jb-act jb-act-ink !py-2.5">Open {ic(String((check.adm || check.lead).studentName || '').split(' ')[0] || 'the')}'s record</button>
+                                {(check.adm || check.lead) && <button type="button" onClick={() => navigate(check.adm ? `/staff/student/${check.adm.id}` : `/staff/leads/${check.lead.id}`)} className="jb-act jb-act-ink !py-2.5">Open {ic(String((check.adm || check.lead).studentName || '').split(' ')[0] || 'the')}'s record</button>}
                                 {check.lead && <button type="button" onClick={() => tellCounsellor(check.lead)} className="jb-act !py-2.5" style={{ background: 'var(--panel)', color: 'var(--ink)' }}>Tell {ic(String(check.lead.assignedByName || 'the counsellor').split(' ')[0])} they're here</button>}
                             </div>
                         </div>

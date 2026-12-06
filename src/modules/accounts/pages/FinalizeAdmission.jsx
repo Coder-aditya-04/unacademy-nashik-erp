@@ -11,6 +11,7 @@ import { Upload } from 'lucide-react';
 import { Money } from '../../../components/Money';
 import { Ico, ic } from '../../../components/Ico';
 import { CENTERS } from '../../../utils/centers'; // Import centers
+import { shrinkImage } from '../../../utils/shrinkImage';
 
 const FinalizeAdmission = ({ userProfile }) => {
     const { id } = useParams(); // Admission ID
@@ -219,9 +220,7 @@ const FinalizeAdmission = ({ userProfile }) => {
     const onProof = (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        const reader = new FileReader();
-        reader.onloadend = async () => {
-            const base64Img = reader.result;
+        shrinkImage(file).then(async (base64Img) => {
             setFormData({ ...formData, proofImage: base64Img });
             // Save straight away so it isn't lost on refresh
             try {
@@ -231,8 +230,7 @@ const FinalizeAdmission = ({ userProfile }) => {
                 console.error("Auto-save failed:", err);
                 alert("Failed to instantly auto-save image to server: " + err.message);
             }
-        };
-        reader.readAsDataURL(file);
+        }).catch(() => alert('Could not read this photo. Try another one.'));
     };
     const counsellor = fullData?.counsellorName || fullData?.counselorName || fullData?.bookedBy || 'Not recorded';
 

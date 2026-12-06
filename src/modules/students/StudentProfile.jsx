@@ -4,7 +4,9 @@
 // cards say so instead of showing made-up numbers.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { doc, onSnapshot, getDoc } from 'firebase/firestore';
+import { doc, onSnapshot, getDoc, updateDoc, serverTimestamp, arrayUnion } from 'firebase/firestore';
+import { clearAdmissionsCache } from '../../services/cacheService';
+import { fetchBatches } from '../../services/batchService';
 import { db } from '../../firebase';
 import StudentManager from '../../components/StudentManager';
 import RecordPayment from '../../components/j/RecordPayment';
@@ -135,6 +137,88 @@ const ReminderCard = ({ a, userProfile, toast }) => {
     );
 };
 
+// A student who leaves (with or without a refund) is marked here, so the
+// fee reminders, Recovery and the batch stop counting them and the dropout
+// % on Refunds & dropouts includes them (Aditya, 6 Dec 2026).
+const LEFT_REASONS = ['Joined another institute', 'Shifted city', 'Fees', 'Health', 'Not happy with classes', 'Other'];
+const LeftCard = ({ a, userProfile, toast, isDirector }) => {
+    const left = ['DROPPED', 'DROPOUT', 'LEFT', 'CANCELLED'].includes(String(a.status || '').toUpperCase());
+    const [why, setWhy] = useState('');
+    const [note, setNote] = useState('');
+    const [busy, setBusy] = useState(false);
+    const save = async (back) => {
+        if (!back && !why) { toast('✍️', 'Pick why the student left'); return; }
+        setBusy(true);
+        try {
+            const who = userProfile?.name || 'Team';
+            await updateDoc(doc(db, 'admissions', a.id), back
+                ? { status: a.statusBeforeLeft || 'ACTIVE', leftReason: null, leftNote: null, leftAt: null, leftBy: null, statusBeforeLeft: null, updatedAt: serverTimestamp() }
+                : { statusBeforeLeft: a.status || 'ACTIVE', status: 'DROPPED', leftReason: why, leftNote: note.trim(), leftAt: serverTimestamp(), leftBy: who, nextPaymentDate: null, updatedAt: serverTimestamp() });
+            if (a.leadId) {
+                await updateDoc(doc(db, 'leads', a.leadId), { timeline: arrayUnion({ type: 'NOTE', result: back ? 'Back to active' : 'Student left', note: back ? `Marked active again by ${who}` : `${why}${note.trim() ? ` · ${note.trim()}` : ''}`, date: new Date(), by: who }) }).catch(() => {});
+            }
+            clearAdmissionsCache();
+            toast(back ? '↩️' : '🚪', back ? 'Marked active again' : 'Marked as left. Reminders stop for this student.');
+        } catch (e) { toast('⚠️', `Could not save: ${e.message}`); }
+        setBusy(false);
+    };
+    if (left) return (
+        <Card title="Student left" sub={`${a.leftReason || 'Reason not noted'}${a.leftNote ? ` · ${a.leftNote}` : ''}${a.leftBy ? ` · marked by ${a.leftBy}` : ''}`} delay={70}>
+            {isDirector && <button type="button" disabled={busy} onClick={() => save(true)} className="jb-act jb-act-line">{ic(busy ? 'Saving…' : 'Undo: mark active again')}</button>}
+        </Card>
+    );
+    return (
+        <Card title="Student left?" sub="Mark a dropout here, with or without a refund. Give any refund in the box above first." delay={70}>
+            <div className="flex flex-wrap gap-1.5">
+                {LEFT_REASONS.map(r => <button key={r} type="button" aria-pressed={why === r} onClick={() => setWhy(r)} className={`jb-act ${why === r ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(r)}</button>)}
+            </div>
+            <input className="jb-input mt-2" placeholder="Note, e.g. moved to Pune with family" value={note} maxLength={160} onChange={e => setNote(e.target.value)} aria-label="Note" />
+            <button type="button" disabled={busy || !why} onClick={() => save(false)} className="jb-act jb-act-ink mt-2 disabled:opacity-50">{ic(busy ? 'Saving…' : 'Mark as left')}</button>
+        </Card>
+    );
+};
+
+// Batch: the Manager (own centre) or Director places an admitted student.
+// Picked from the centre's batches, so names always match the batch pages.
+const BatchCard = ({ a, userProfile, toast }) => {
+    const centre = a.centerId || 'UN_COLLEGE';
+    const [list, setList] = useState(null);
+    const [pick, setPick] = useState('');
+    const [busy, setBusy] = useState(false);
+    useEffect(() => {
+        let live = true;
+        fetchBatches(centre).then(b => live && setList((b || []).filter(x => String(x.status || 'ACTIVE').toUpperCase() !== 'CLOSED'))).catch(() => live && setList([]));
+        return () => { live = false; };
+    }, [centre]);
+    useEffect(() => { setPick(''); }, [a.batchAssigned]);
+    const save = async () => {
+        const b = (list || []).find(x => x.id === pick);
+        if (!b) return;
+        setBusy(true);
+        try {
+            await updateDoc(doc(db, 'admissions', a.id), { batchAssigned: b.name, batchId: b.id, batchSetBy: userProfile?.name || 'Team', batchSetAt: serverTimestamp(), updatedAt: serverTimestamp() });
+            clearAdmissionsCache();
+            toast('✅', `Placed in ${b.name}`);
+        } catch (e) { toast('⚠️', `Could not save: ${e.message}`); }
+        setBusy(false);
+    };
+    const same = (list || []).filter(b => !a.program || !b.course || b.course === a.program);
+    const shown = same.length ? same : (list || []);
+    return (
+        <Card title="Batch" sub={a.batchAssigned ? `Now in ${a.batchAssigned}${a.batchSetBy ? ` · placed by ${a.batchSetBy}` : ''}` : 'Not placed in a batch yet'} delay={70}>
+            {list === null ? <div className="j-sk h-10" /> : shown.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No batches at this centre yet. Add one in Batches.</p> : (
+                <div className="flex gap-2">
+                    <select className="jb-input !w-auto flex-1 min-w-0" value={pick} onChange={e => setPick(e.target.value)} aria-label="Batch">
+                        <option value="">{a.batchAssigned ? 'Move to another batch…' : 'Pick a batch…'}</option>
+                        {shown.filter(b => b.name !== a.batchAssigned).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                    </select>
+                    <button type="button" disabled={!pick || busy} onClick={save} className="jb-act jb-act-ink disabled:opacity-50">{ic(busy ? 'Saving…' : 'Place')}</button>
+                </div>
+            )}
+        </Card>
+    );
+};
+
 const StudentProfile = ({ userProfile }) => {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -192,7 +276,8 @@ const StudentProfile = ({ userProfile }) => {
     if (!a) return <Card><Empty emoji="🔎">{ic(err || 'This student was not found.')}</Empty><div className="text-center"><button type="button" className="jb-act jb-act-line" onClick={() => navigate(-1)}>← Back</button></div></Card>;
 
     const active = ['ACTIVE', 'COMPLETED'].includes(a.status);
-    const statusTag = a.status === 'REFUNDED' || Number(a.refundAmount) > 0 ? ['jb-tag-late', 'Refunded']
+    const statusTag = ['DROPPED', 'DROPOUT', 'LEFT'].includes(String(a.status || '').toUpperCase()) ? ['jb-tag-late', 'Left']
+        : a.status === 'REFUNDED' || Number(a.refundAmount) > 0 ? ['jb-tag-late', 'Refunded']
         : active ? ['jb-tag-ok', '● Active'] : ['jb-tag-next', 'Waiting for Accounts'];
     const parentName = a.fatherName || a.motherName || a.parentName || 'Parent';
     const reminder = `Namaste ${parentName}, this is Unacademy Nashik about ${a.studentName}.`;
@@ -246,6 +331,7 @@ const StudentProfile = ({ userProfile }) => {
 
             {tab === 'over' && (
                 <div key="over" className="flex flex-col gap-4">
+                    {['DIRECTOR', 'MANAGER'].includes(role) && ['ACTIVE', 'COMPLETED', 'TOKEN_PAID'].includes(String(a.status || '').toUpperCase()) && <BatchCard a={a} userProfile={userProfile} toast={toast} />}
                     <div className="jb-grid3">
                         <FeesCard v={v} onMore={() => setTab('fees')} />
                         <Card title="🗓️ Attendance" right={<button type="button" className="text-[12.5px] font-bold" style={{ color: 'var(--muted)' }} onClick={() => setTab('att')}>More ›</button>} delay={60}>
@@ -301,6 +387,7 @@ const StudentProfile = ({ userProfile }) => {
                     <div className="flex flex-col gap-4 min-w-0">
                     {v.bal > 0 && !(a.status === 'REFUNDED' || Number(a.refundAmount) > 0) && ['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'ADMIN', 'COUNSELLOR', 'BDE'].includes(role) && <ReminderCard a={a} userProfile={userProfile} toast={toast} />}
                     {canPay && <RecordPayment student={a} userProfile={userProfile} balance={v.bal} nextDue={(v.parts || []).find(p => !p.done)?.amount || 0} amountRef={amountRef} />}
+                    {['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'ADMIN'].includes(role) && ['ACTIVE', 'COMPLETED', 'TOKEN_PAID', 'REFUNDED', 'DROPPED', 'DROPOUT', 'LEFT', 'CANCELLED'].includes(String(a.status || '').toUpperCase()) && <LeftCard a={a} userProfile={userProfile} toast={toast} isDirector={role === 'DIRECTOR'} />}
                     <Card title="Receipts" sub="Tap one to open, download the official PDF, or WhatsApp it" delay={80}>
                         {v.pays.length === 0 && <Empty emoji="🌱">No payments yet.</Empty>}
                         <div className="flex flex-col gap-2">

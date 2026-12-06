@@ -287,7 +287,7 @@ function App() {
         <Route path="/staff/leads" element={
           <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
             {/* HIDE CRM FROM FRONT DESK */}
-            {userProfile?.role === 'FRONT_DESK' ? <div className="text-center p-10 text-slate-400">Access Restricted</div> : <LeadsHome userProfile={userProfile} />}
+            {userProfile?.role === 'FRONT_DESK' ? <div className="text-center p-10 text-slate-400">Access Restricted</div> : userProfile?.role?.toUpperCase() === 'RECOVERY' ? <NoAccess /> : <LeadsHome userProfile={userProfile} />}
           </StaffLayout>
         } />
 

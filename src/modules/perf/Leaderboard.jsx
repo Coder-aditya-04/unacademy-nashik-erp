@@ -9,6 +9,7 @@ import { Avatar, Card, Count, Empty, Seg } from '../../components/j';
 import { useToast } from '../../components/j/context';
 import { average, dur, isCounsellor, ranked } from '../../utils/targets';
 import TargetCard from './TargetCard';
+import { MonthGoalCard, MonthTargets } from './MonthGoal';
 import { Ico, ic } from '../../components/Ico';
 
 const inr = (n) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
@@ -170,6 +171,7 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
             </div>
 
             {(role === 'TELECALLER' || role === 'COUNSELLOR' || role === 'COUNSELOR') && <TargetCard userProfile={userProfile} />}
+            {(role === 'COUNSELLOR' || role === 'COUNSELOR') && <MonthGoalCard userProfile={userProfile} />}
 
             {rows === null ? <div className="jb-sk h-[420px] rounded-3xl" /> : (
                 <>
@@ -266,6 +268,7 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
                             <TargetsEditor targets={targets} userProfile={userProfile} />
                         </div>
                     )}
+                    {boss && counsellor && <MonthTargets userProfile={userProfile} centre={centre} />}
                 </>
             )}
         </div>

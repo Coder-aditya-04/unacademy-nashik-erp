@@ -9,6 +9,7 @@ import { Layer } from '../components/j';
 import { useToast } from '../components/j/context';
 import DailyBriefing from '../modules/crm/components/DailyBriefing';
 import TargetCard from '../modules/perf/TargetCard';
+import { MonthGoalCard } from '../modules/perf/MonthGoal';
 import { Card, CardHeader, StatCard, QuickLink } from '../components/ui';
 import { greetingFor } from '../utils/greeting';
 import { formatINR } from '../utils/money';
@@ -114,6 +115,7 @@ const CounsellorDashboard = ({ userProfile, center }) => {
 
                 {/* Talk-time target, parents counselled and my rank */}
                 <TargetCard userProfile={userProfile} />
+                <MonthGoalCard userProfile={userProfile} />
 
                 {/* Today in numbers */}
                 <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">

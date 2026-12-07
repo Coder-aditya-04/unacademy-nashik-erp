@@ -395,6 +395,24 @@ service cloud.firestore {
       return a.get('totalPaid', 0) * 2 >= a.get('amount', 0) && a.get('amount', 0) > 0;
     }
 
+    // Monthly targets (7 Dec 2026): a counsellor sets their own goal ('own'),
+    // the centre Manager or Director gives a target ('set'). Neither touches
+    // the other's part.
+    match /month_goals/{goalId} {
+      allow read: if isVerified() && (resource.data.get('uid', '') == request.auth.uid || isLeadBoss(resource.data.get('centerId', '')));
+      allow create, update: if isVerified()
+                    && request.resource.data.get('uid', '') is string
+                    && goalId == request.resource.data.get('month', '') + '_' + request.resource.data.get('uid', '')
+                    && (resource == null || (resource.data.uid == request.resource.data.uid && resource.data.get('centerId', '') == request.resource.data.get('centerId', '')))
+                    && ((request.resource.data.uid == request.auth.uid
+                          && (resource == null ? request.resource.data.keys().hasOnly(['uid', 'name', 'centerId', 'month', 'own'])
+                                               : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'own'])))
+                        || (isLeadBoss(request.resource.data.get('centerId', ''))
+                          && (resource == null ? request.resource.data.keys().hasOnly(['uid', 'name', 'centerId', 'month', 'set'])
+                                               : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'set']))));
+      allow delete: if isDirector();
+    }
+
     match /settings/{settingId} {
       // Staff only. This collection holds the Front Desk password, which
       // anyone on the internet could read while this was `if true`.

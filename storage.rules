@@ -40,6 +40,16 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
+    // Student photos for the ID card (7 Dec 2026): student_photos/{admissionId}.jpg.
+    // Staff add or retake the photo (image, 3 MB max). KAP Connect shows it
+    // through the download URL saved on the admission (photoUrl).
+    match /student_photos/{file} {
+      allow write: if isVerifiedStaff()
+                   && request.resource != null
+                   && request.resource.size <= 3 * 1024 * 1024
+                   && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
     // Everything else: staff-only reads. Images already shared by download
     // URL keep working, because those URLs carry their own access token.
     // (Rules that match the same path are OR'ed, so this one must skip

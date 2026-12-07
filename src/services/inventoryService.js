@@ -5,7 +5,8 @@
 //       type: IN | ISSUE | RETURN | ADJUST, admissionId?, studentName?, rollNumber?, note, by, byUid, at }
 // Stock changes and the move are written in one transaction.
 import { collection, doc, onSnapshot, query, where, runTransaction, serverTimestamp, Timestamp, addDoc, updateDoc, getDocs, orderBy, limit } from 'firebase/firestore';
-import { db } from '../firebase';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { db, storage } from '../firebase';
 import { centreIds } from './scope';
 
 const ITEMS = 'inventory_items';
@@ -79,3 +80,25 @@ export const takeBack = (item, student, user, note = '') => moveStock({ item, qt
 
 // Admissions of the centre (read-only), for the desk's student search.
 export const admissionsQuery = (centerId) => query(collection(db, 'admissions'), where('centerId', 'in', centreIds(centerId)));
+
+// Student photo for the ID card: shrunk to 600 px JPEG, saved in Storage and
+// linked on the admission as photoUrl (KAP Connect reads the same field).
+const shrink = (file, max = 600) => new Promise((res, rej) => {
+    const img = new Image(); const url = URL.createObjectURL(file);
+    img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        c.toBlob(b => (b ? res(b) : rej(new Error('Could not read the photo'))), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('This file is not a photo')); };
+    img.src = url;
+});
+export const saveStudentPhoto = async (admissionId, file) => {
+    const blob = await shrink(file);
+    const r = ref(storage, `student_photos/${admissionId}.jpg`);
+    await uploadBytes(r, blob, { contentType: 'image/jpeg' });
+    const url = await getDownloadURL(r);
+    await updateDoc(doc(db, 'admissions', admissionId), { photoUrl: url, photoAt: serverTimestamp() });
+    return url;
+};

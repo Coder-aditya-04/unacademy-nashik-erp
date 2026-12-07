@@ -17,7 +17,7 @@ import {
     Sun, Sparkles, PhoneCall, Footprints, Megaphone, Pin, PhoneOff, CloudSun, TrendingDown, Wrench, Rocket, LockKeyhole,
     Folder, Download, BedDouble, ChartColumn, Save, ArrowRight, Clock3, Cake, TrendingUp, Mail, MessagesSquare, Notebook, CircleX,
     Repeat, FileText, FolderOpen, Printer, Settings, Smile, HeartCrack, Target, Scale, Moon, Plus, Building2, Sofa, Send,
-    TriangleAlert, UserRound, Award, Clock9, Baby, BicepsFlexed, Package, Backpack, Shirt,
+    TriangleAlert, UserRound, Award, Clock9, Baby, BicepsFlexed, Package, Backpack, Shirt, Camera,
 } from 'lucide-react';
 
 // [icon, optional fixed colour]. Colour is kept only where it carries meaning
@@ -36,7 +36,7 @@ const MAP = {
     '🔄': [RefreshCw], '🔁': [Repeat], '🪑': [Armchair], '💺': [Armchair], '🛋': [Sofa], '🏅': [Medal], '🥇': [Medal, '#D4A017'],
     '🥈': [Medal, '#9AA3AB'], '🥉': [Medal, '#B8794A'], '📭': [MailOpen], '🧑‍🎓': [GraduationCap], '👩‍🎓': [GraduationCap],
     '☕': [Coffee], '⚡': [Zap], '🔒': [Lock], '🔐': [LockKeyhole], '🧊': [Snowflake, '#5B8DB8'], '👤': [User],
-    '👨': [UserRound], '👩': [UserRound], '👧': [UserRound], '👦': [UserRound], '🙋': [Hand], '🪪': [IdCard], '🏷': [Tag], '📦': [Package], '🎒': [Backpack], '👕': [Shirt],
+    '👨': [UserRound], '👩': [UserRound], '👧': [UserRound], '👦': [UserRound], '🙋': [Hand], '🪪': [IdCard], '🏷': [Tag], '📦': [Package], '🎒': [Backpack], '👕': [Shirt], '📸': [Camera], '📷': [Camera],
     '💻': [Laptop], '💵': [Banknote], '💸': [Banknote], '☀': [Sun], '🌙': [Moon], '✨': [Sparkles], '☎': [PhoneCall],
     '🚶': [Footprints], '🎤': [Mic], '🗣': [Megaphone], '📣': [Megaphone], '📌': [Pin], '📵': [PhoneOff], '📴': [PhoneOff],
     '🌤': [CloudSun, '#D39A1E'], '📉': [TrendingDown], '📈': [TrendingUp], '🛠': [Wrench], '⚙': [Settings], '🚀': [Rocket],

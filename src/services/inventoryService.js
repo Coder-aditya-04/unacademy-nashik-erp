@@ -25,6 +25,12 @@ export const subscribeMoves = (centerId, cb, n = 300) => onSnapshot(
     (s) => cb(rows(s).map(m => ({ ...m, atMs: ms(m.at) }))),
     (e) => { console.error(e); cb([]); });
 
+// Every kit hand-out and take-back of a centre, to show who already got what.
+export const subscribeKitMoves = (centerId, cb) => onSnapshot(
+    query(collection(db, MOVES), where('centerId', '==', centerId), where('type', 'in', ['ISSUE', 'RETURN'])),
+    (s) => cb(rows(s).map(m => ({ ...m, atMs: ms(m.at) }))),
+    (e) => { console.error(e); cb([]); });
+
 // centerId is part of the query so the security rules can allow it.
 export const fetchStudentMoves = async (admissionId, centerId) => rows(await getDocs(query(collection(db, MOVES), where('centerId', '==', centerId), where('admissionId', '==', admissionId))))
     .map(m => ({ ...m, atMs: ms(m.at) }));

@@ -12,7 +12,7 @@ import { normaliseRole } from '../../utils/navItems';
 import { inr, dayStart } from '../../components/j/util';
 import { Ico, ic } from '../../components/Ico';
 import {
-    subscribeItems, subscribeMoves, fetchStudentMoves, addItem, updateItem, moveStock, giveToStudent, takeBack, admissionsQuery,
+    subscribeItems, subscribeMoves, subscribeKitMoves, fetchStudentMoves, addItem, updateItem, moveStock, giveToStudent, takeBack, admissionsQuery,
 } from '../../services/inventoryService';
 import { KINDS, KIND, isStudying, paidShare, canGetKit, toKit, givenTo, isLow } from './kit';
 
@@ -89,42 +89,81 @@ const StudentKit = ({ a, items, user, boss, centre, onClose }) => {
 };
 
 /* ---------- Give to students ---------- */
+const NO_BATCH = '__none';
+const batchOf = (a) => String(a.batchAssigned || '').trim();
+
 const GiveTab = ({ centre, items, user, boss }) => {
     const [list, setList] = useState(null);
+    const [kit, setKit] = useState([]);
     const [q, setQ] = useState('');
     const [only, setOnly] = useState('READY');
+    const [batch, setBatch] = useState('');
     const [pick, setPick] = useState(null);
     useEffect(() => onSnapshot(admissionsQuery(centre), (s) => setList(s.docs.map(d => ({ id: d.id, ...d.data() })).filter(isStudying)),
         (e) => { console.error(e); setList([]); }), [centre]);
+    useEffect(() => subscribeKitMoves(centre, setKit), [centre]);
+    // What each student holds now: admissionId -> { itemId: move }.
+    const holds = useMemo(() => {
+        const by = {};
+        kit.forEach(m => { if (m.admissionId) (by[m.admissionId] = by[m.admissionId] || []).push(m); });
+        const out = {};
+        Object.entries(by).forEach(([id, ms]) => { out[id] = Object.values(givenTo(ms)); });
+        return out;
+    }, [kit]);
+    const got = (a) => holds[a.id] || [];
+    const batches = useMemo(() => {
+        const n = {};
+        (list || []).forEach(a => { const b = batchOf(a) || NO_BATCH; n[b] = n[b] || { all: 0, ready: 0 }; n[b].all++; if (canGetKit(a)) n[b].ready++; });
+        return Object.entries(n).sort(([x], [y]) => (x === NO_BATCH) - (y === NO_BATCH) || x.localeCompare(y, 'en', { numeric: true }));
+    }, [list]);
+    const inBatch = (a) => !batch || (batch === NO_BATCH ? !batchOf(a) : batchOf(a) === batch);
+    const fits = (a) => only === 'ALL' || (only === 'READY' ? canGetKit(a) : only === 'TODO' ? canGetKit(a) && got(a).length === 0 : !canGetKit(a));
     const shown = useMemo(() => {
         const t = q.trim().toLowerCase();
-        return (list || []).filter(a => (only === 'ALL' || (only === 'READY' ? canGetKit(a) : !canGetKit(a)))
+        return (list || []).filter(a => inBatch(a) && fits(a)
             && (!t || [a.studentName, a.rollNumber, a.phone, a.parentPhone, a.fatherPhone].some(x => String(x || '').toLowerCase().includes(t))))
-            .sort((a, b) => String(a.studentName || '').localeCompare(String(b.studentName || '')));
-    }, [list, q, only]);
-    const ready = (list || []).filter(canGetKit).length;
+            .sort((a, b) => (batchOf(a) || '~').localeCompare(batchOf(b) || '~', 'en', { numeric: true }) || String(a.studentName || '').localeCompare(String(b.studentName || '')));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [list, q, only, batch, holds]);
+    const scope = (list || []).filter(inBatch);
+    const ready = scope.filter(canGetKit).length;
+    const todo = scope.filter(a => canGetKit(a) && got(a).length === 0).length;
     if (pick) return <StudentKit a={pick} items={items} user={user} boss={boss} centre={centre} onClose={() => setPick(null)} />;
+    const rows = shown.slice(0, 150);
     return (
         <Card title="Give the kit" sub="Students who have paid half the course fee can get their T-shirt, books and ID card.">
             <div className="flex flex-wrap gap-2 mb-3">
                 <input className="jb-input flex-1 min-w-[200px]" value={q} onChange={e => setQ(e.target.value)} placeholder="Name, roll no or phone" aria-label="Find a student" />
-                <Seg size="sm" label="Show" value={only} onChange={setOnly} options={[{ value: 'READY', label: `Can get kit · ${ready}` }, { value: 'WAIT', label: 'Paid less than half' }, { value: 'ALL', label: 'Everyone' }]} />
+                <select className="jb-input !w-auto min-w-[180px]" value={batch} onChange={e => setBatch(e.target.value)} aria-label="Batch">
+                    <option value="">All batches</option>
+                    {batches.map(([b, n]) => <option key={b} value={b}>{`${b === NO_BATCH ? 'No batch yet' : b} · ${n.ready} of ${n.all} can get kit`}</option>)}
+                </select>
+            </div>
+            <div className="mb-3">
+                <Seg size="sm" label="Show" value={only} onChange={setOnly} options={[{ value: 'READY', label: `Can get kit · ${ready}` }, { value: 'TODO', label: `Not given yet · ${todo}` }, { value: 'WAIT', label: 'Paid less than half' }, { value: 'ALL', label: 'Everyone' }]} />
             </div>
             {list === null ? <div className="jb-sk h-[240px] rounded-2xl" /> : shown.length === 0 ? <Empty emoji="🔎">No students match.</Empty> : (
                 <ul className="flex flex-col gap-1.5">
-                    {shown.slice(0, 80).map(a => (
-                        <li key={a.id}>
-                            <button type="button" onClick={() => setPick(a)} className="w-full flex flex-wrap items-center gap-3 rounded-2xl px-3 py-2.5 text-left jb-lift" style={{ background: 'var(--cream)' }}>
-                                <span className="flex-1 min-w-[160px]"><b className="block text-[13.5px]">{ic(a.studentName || 'No name')}</b>
-                                    <span className="text-[12px]" style={{ color: 'var(--muted)' }}>{ic(`Roll ${a.rollNumber || 'pending'} · ${programLabel(a.program || a.standard)}`)}</span></span>
-                                <span className="text-[12.5px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic(`${pct(paidShare(a))} paid`)}</span>
-                                <span className={`jb-tag ${canGetKit(a) ? 'jb-tag-ok' : 'jb-tag-soft'}`}>{ic(canGetKit(a) ? 'Can get kit' : `${inr(toKit(a))} to go`)}</span>
-                            </button>
-                        </li>
-                    ))}
+                    {rows.map((a, i) => {
+                        const b = batchOf(a), head = i === 0 || batchOf(rows[i - 1]) !== b;
+                        const n = rows.filter(x => batchOf(x) === b).length;
+                        const has = got(a);
+                        return (
+                            <li key={a.id}>
+                                {head && <div className="flex items-center justify-between px-1 pt-3 pb-1.5"><b className="text-[13px]">{ic(b || 'No batch yet')}</b><span className="text-[12px]" style={{ color: 'var(--muted)' }}>{ic(`${n} student${n === 1 ? '' : 's'}`)}</span></div>}
+                                <button type="button" onClick={() => setPick(a)} className="w-full flex flex-wrap items-center gap-3 rounded-2xl px-3 py-2.5 text-left jb-lift" style={{ background: 'var(--cream)' }}>
+                                    <span className="flex-1 min-w-[160px]"><b className="block text-[13.5px]">{ic(a.studentName || 'No name')}</b>
+                                        <span className="text-[12px]" style={{ color: 'var(--muted)' }}>{ic(`Roll ${a.rollNumber || 'pending'} · ${programLabel(a.program || a.standard)}`)}</span>
+                                        <span className="block text-[12px]" style={{ color: has.length ? 'var(--ok)' : 'var(--muted)' }}>{ic(has.length ? `Got: ${has.map(m => m.itemName).join(', ')}` : 'Nothing given yet')}</span></span>
+                                    <span className="text-[12.5px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic(`${pct(paidShare(a))} paid`)}</span>
+                                    <span className={`jb-tag ${canGetKit(a) ? 'jb-tag-ok' : 'jb-tag-soft'}`}>{ic(canGetKit(a) ? 'Can get kit' : `${inr(toKit(a))} to go`)}</span>
+                                </button>
+                            </li>
+                        );
+                    })}
                 </ul>
             )}
-            {shown.length > 80 && <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>{ic(`Showing 80 of ${shown.length}. Search to find the rest.`)}</p>}
+            {shown.length > rows.length && <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>{ic(`Showing ${rows.length} of ${shown.length}. Pick a batch or search to find the rest.`)}</p>}
         </Card>
     );
 };

@@ -93,6 +93,7 @@ export const LeadHistory = ({ lead, onClose }) => {
                         <div className="min-w-0">
                             <h2 className="jb-h text-[22px] leading-tight">{ic(lead.studentName || 'No name')}</h2>
                             <p className="text-[13px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic([lead.phone, lead.school, lead.currentClass].filter(Boolean).join(' · '))}</p>
+                            {(lead.score || lead.rank) && <p className="text-[13px] font-bold mt-1"><Ico e="🏅" /> {ic([lead.score ? `UNSAT score ${lead.score}` : '', lead.rank ? `rank ${lead.rank}` : ''].filter(Boolean).join(' · '))}</p>}
                         </div>
                         <button type="button" className="jb-act jb-act-line !px-3" onClick={onClose} aria-label="Close">✕</button>
                     </div>
@@ -316,7 +317,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                                 <tr className="text-left text-[12px]" style={{ color: 'var(--muted)' }}>
                                     <th className="px-2 py-2 w-8"><input type="checkbox" aria-label="Pick all shown" checked={all} onChange={() => setSel(all ? [] : shown.slice(0, 300).map(l => l.id))} /></th>
                                     <th className="px-2 py-2">Student</th><th className="px-2 py-2">Stage</th><th className="px-2 py-2">Caller</th>
-                                    <th className="px-2 py-2 text-right">Calls</th><th className="px-2 py-2">Last call</th><th className="px-2 py-2">Campaign</th><th className="px-2 py-2" />
+                                    <th className="px-2 py-2 text-right">UNSAT</th><th className="px-2 py-2 text-right">Calls</th><th className="px-2 py-2">Last call</th><th className="px-2 py-2">Campaign</th><th className="px-2 py-2" />
                                 </tr>
                             </thead>
                             <tbody>
@@ -327,6 +328,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                                         <td className="px-2 py-2"><Chip stage={l.stage} /></td>
                                         <td className="px-2 py-2">{l.assignedToName || <span style={{ color: 'var(--muted)' }}>Not given</span>}
                                             {(l.prevCallers || []).length > 0 && <span className="block text-[11.5px]" style={{ color: 'var(--muted)' }}>before: {l.prevCallers.map(p => p.name).join(', ')}</span>}</td>
+                                        <td className="px-2 py-2 text-right tabular-nums font-bold">{ic(l.score || '—')}</td>
                                         <td className="px-2 py-2 text-right tabular-nums">{ic(l.callCount || 0)}</td>
                                         <td className="px-2 py-2" style={{ color: 'var(--muted)' }}>{ic(toMs(l.lastCallAt) ? ago(toMs(l.lastCallAt)) : 'Not called')}</td>
                                         <td className="px-2 py-2" style={{ color: 'var(--muted)' }}>{ic(l.campaignName || l.uploadName || '')}</td>

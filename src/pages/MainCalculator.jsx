@@ -18,6 +18,8 @@ import { useToast } from '../components/j/context';
 import { CENTRE_NAME } from '../modules/j/data';
 import unacademyLogo from '../assets/unacademy-logo.png';
 import { Ico, ic } from '../components/Ico';
+import ScoreScholarship from '../components/j/ScoreScholarship';
+import { subscribeScale } from '../services/scoreScaleService';
 
 const MAX_DISCOUNT_LIMIT = 65; // above this the Director must approve
 // "21/2/2027" (en-IN) to "21 Feb 2027"; other text passes through.
@@ -98,6 +100,9 @@ const MainCalculator = ({ center, userProfile }) => {
     const [amt, setAmt] = useState(0);
     const [reason, setReason] = useState('Merit');
     const [note, setNote] = useState('');
+    const [scale, setScale] = useState(null);
+    const [scoreInfo, setScoreInfo] = useState(null); // { test, score, outOf }
+    useEffect(() => subscribeScale(setScale), []);
     const [plan, setPlan] = useState('INSTALLMENT');
     const [approvalId, setApprovalId] = useState(null);
     const [approval, setApproval] = useState('IDLE'); // IDLE SENDING SENT APPROVED
@@ -235,7 +240,7 @@ const MainCalculator = ({ center, userProfile }) => {
         if (dmode === 'pct') setPct(Math.min(100, n)); else setAmt(Math.min(tuition || n, n));
     };
     const discValue = dmode === 'pct' ? pct : amt;
-    const quoteData = () => ({ finalFee: result.landingFee, discount: Math.round(discPct * 100) / 100, discountReason: discPct > 0 ? reason : '', discountNote: note.trim(), plan, grandTotal: result.grandTotal, selectedProgram: key, standard: opt?.standard || '', batchId: batch?.id || '', batchName: batch?.name || '', ...(approval === 'APPROVED' && approvalId ? { approvalStatus: 'APPROVED', approvalId } : {}) });
+    const quoteData = () => ({ finalFee: result.landingFee, discount: Math.round(discPct * 100) / 100, discountReason: discPct > 0 ? reason : '', discountNote: note.trim(), plan, grandTotal: result.grandTotal, selectedProgram: key, standard: opt?.standard || '', batchId: batch?.id || '', batchName: batch?.name || '', ...(scoreInfo ? { scoreTest: scoreInfo.test, score: scoreInfo.score } : {}), ...(approval === 'APPROVED' && approvalId ? { approvalStatus: 'APPROVED', approvalId } : {}) });
     const planName = { FULL: 'One shot', INSTALLMENT: `${parts || ''} parts`.trim(), REG_ONLY: 'Registration first', LOAN: 'Loan EMI' }[plan];
     const courseLine = [opt?.label, batch?.name, planName].filter(Boolean).join(' · ');
 
@@ -381,6 +386,9 @@ const MainCalculator = ({ center, userProfile }) => {
                     </Step>
 
                     <Step n="3" title="Discount" hint="On tuition only · books, tests and registration stay full" delay={80}>
+                        <ScoreScholarship scale={scale} startScore={lead?.unsatScore || lead?.score || ''} current={dmode === 'pct' ? discPct : -1}
+                            canEdit={['MANAGER', 'DIRECTOR'].includes(String(userProfile?.role || '').toUpperCase())} user={userProfile}
+                            onUse={(p, test, score, outOf) => { setDmode('pct'); setPct(p); setReason('Merit'); setScoreInfo({ test, score: String(score) }); setNote(`${test} score ${score}/${outOf}: ${p}% scholarship by the score scale`); }} />
                         <div className="flex flex-wrap items-center gap-3">
                             <Seg label="Discount in" value={dmode} onChange={setDmode} pillBg="var(--ink)" onInk="var(--on-ink)" options={[{ value: 'pct', label: '%' }, { value: 'amt', label: '₹ amount' }]} />
                             <div className="flex flex-wrap gap-1.5 rounded-full p-1" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>

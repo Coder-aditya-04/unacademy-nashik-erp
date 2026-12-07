@@ -239,7 +239,7 @@ export const logCall = async (lead, c0, user) => {
         const l = await addDoc(collection(db, 'leads'), {
             studentName: lead.studentName, phone: lead.phone, ...(lead.parentPhone ? { parentPhone: lead.parentPhone } : {}),
             centerId: lead.centerId || '', courseInterest: lead.courseInterest || '', currentClass: lead.currentClass || '',
-            school: lead.school || '', source: 'Telecalling', sourceDetails: lead.campaignName || lead.uploadName || '',
+            school: lead.school || '', ...(lead.score ? { unsatScore: String(lead.score) } : {}), source: 'Telecalling', sourceDetails: lead.campaignName || lead.uploadName || '',
             ...(lead.campaignId ? { campaignId: lead.campaignId, campaignName: lead.campaignName || '' } : {}),
             ...(lead.city ? { city: lead.city } : {}),
             status: 'NEW', nextFollowUp: c.nextFollowUp ? String(c.nextFollowUp).slice(0, 10) : null, nextFollowUpTime: c.nextFollowUp ? String(c.nextFollowUp).slice(11, 16) || null : null, teleLeadId: lead.id, teleStage: c.stage,
@@ -530,7 +530,7 @@ export const walkInFromTele = async (tele, counsellor, user, extra = {}) => {
         batch.set(ref, {
             studentName: tele.studentName || '', phone: tele.phone, ...(tele.parentPhone ? { parentPhone: tele.parentPhone } : {}),
             centerId: tele.centerId || '', courseInterest: tele.courseInterest || '', currentClass: tele.currentClass || '',
-            school: tele.school || '', source: 'Telecalling', sourceDetails: tele.campaignName || tele.uploadName || '',
+            school: tele.school || '', ...(tele.score ? { unsatScore: String(tele.score) } : {}), source: 'Telecalling', sourceDetails: tele.campaignName || tele.uploadName || '',
             ...(tele.campaignId ? { campaignId: tele.campaignId, campaignName: tele.campaignName || '' } : {}),
             ...(tele.city ? { city: tele.city } : {}),
             status: 'NEW', teleLeadId: tele.id, teleStage: stage,

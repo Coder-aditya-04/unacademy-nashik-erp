@@ -119,7 +119,10 @@ export const LeadHistory = ({ lead, onClose, user }) => {
         ['📣', 'Campaign', lead.campaignName], ['📥', 'Uploaded file', lead.uploadName],
         ['🎧', 'Caller', lead.assignedToName], ['🔁', 'Earlier callers', (lead.prevCallers || []).map(x => x.name).join(', ')],
         ['⭐', 'Rating', rating], ['📞', 'Calls made', String(lead.callCount || nCalls || 0)],
-        ['🕒', 'Last call', lastCall ? ago(lastCall) : 'Not called yet'], ['📅', 'Added on', toMs(lead.createdAt) ? stamp(toMs(lead.createdAt)) : ''],
+        ['🎧', 'TeleCRM caller', lead.oldOwner && lead.oldOwner !== lead.assignedToName ? lead.oldOwner : ''],
+        ['🕒', 'Last call', lastCall ? `${ago(lastCall)}${lead.lastCalledBy ? ` by ${lead.lastCalledBy}` : ''}` : 'Not called yet'],
+        ['🏢', 'Centre visit', lead.visitDate],
+        ['📅', 'Lead date', lead.importedCreatedOn || (toMs(lead.createdAt) ? stamp(toMs(lead.createdAt)) : '')],
         ['❌', 'Lost reason', lead.lostReason], ['🧑‍🏫', 'Counsellor', lead.counsellorName],
     ].filter(([, , v]) => v !== undefined && v !== null && String(v).trim() !== '');
     const title = (e) => e.kind === 'CALL' ? `${e.c.direction === 'IN' ? (e.c.result === 'MISSED' ? 'Missed call from them' : 'They called') : RESULT[e.c.result]?.label || 'Call'}`

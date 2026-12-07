@@ -4,7 +4,7 @@
 // - A campaign is a named set of leads given to a team of telecallers. The
 //   Manager can give leads to a different caller for a fresh call, and sees
 //   each campaign's numbers, centre by centre.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, Empty, Tile, Count, Avatar, Layer, Contact } from '../../components/j';
 import { RecordingPlayer } from '../../components/j/CallRecording';
@@ -12,7 +12,10 @@ import { RESULT } from './constants';
 import { getCounsellorsByCenter } from '../../services/userService';
 import { assignLead } from '../../services/leadService';
 import { useToast } from '../../components/j/context';
-import { ago, dateLabel } from '../j/data';
+import { ago, dateLabel, programLabel } from '../j/data';
+import { AfterCall } from './TeleQueue';
+import { inApp, dial as phoneDial, onCallEnded } from '../../services/phone';
+import { ratingText } from '../../utils/timeline';
 import { toMs } from '../../components/j/util';
 import { subscribeLeads } from '../../services/cacheService';
 import {
@@ -55,13 +58,33 @@ const useAdmitted = (centre) => {
 // follow-up day that was promised or late.
 const dayKey = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const stamp = (ms) => new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-export const LeadHistory = ({ lead, onClose }) => {
+const EMO = { CALL: '📞', HANDOVER: '🔁', VISIT: '🏫', GIVEN: '👤', OLDSTAGE: '🔀', TASK: '📅', NOTE: '📝', ADDED: '📥' };
+export const LeadHistory = ({ lead, onClose, user }) => {
+    const toast = useToast();
     const [calls, setCalls] = useState(null);
+    const [tick, setTick] = useState(0);
+    const [sheet, setSheet] = useState(null); // { started, number }
+    const calling = useRef(null);
     useEffect(() => {
         let live = true;
         fetchLeadCalls(lead.id, lead.centerId || '').then(r => live && setCalls(r)).catch(e => { console.error(e); if (live) setCalls([]); });
         return () => { live = false; };
-    }, [lead.id, lead.centerId]);
+    }, [lead.id, lead.centerId, tick]);
+    // Call from here: when the dialer hands back, the result form opens.
+    useEffect(() => {
+        let away = false;
+        const onVis = () => {
+            if (document.hidden) { if (calling.current) away = true; return; }
+            if (calling.current && away) { setSheet(calling.current); calling.current = null; away = false; }
+        };
+        document.addEventListener('visibilitychange', onVis);
+        const off = onCallEnded(() => { if (calling.current) { setSheet(calling.current); calling.current = null; } });
+        return () => { document.removeEventListener('visibilitychange', onVis); off(); };
+    }, []);
+    const call = (number, e) => {
+        calling.current = { started: Date.now(), number };
+        if (inApp()) { e?.preventDefault(); phoneDial(number).catch(() => { calling.current = null; toast?.('⚠️', 'Could not start the call'); }); }
+    };
     const events = useMemo(() => {
         const out = [];
         let due = null;
@@ -81,60 +104,93 @@ export const LeadHistory = ({ lead, onClose }) => {
             if (a.type === 'VISIT') out.push({ kind: 'VISIT', ms: toMs(a.at) || 0, a });
         });
         if (toMs(lead.allocatedAt)) out.push({ kind: 'GIVEN', ms: toMs(lead.allocatedAt), a: { to: lead.assignedToName, by: lead.allocatedBy } });
-        if (toMs(lead.createdAt)) out.push({ kind: 'ADDED', ms: toMs(lead.createdAt), a: { up: lead.uploadName } });
+        if (toMs(lead.createdAt)) out.push({ kind: 'ADDED', ms: toMs(lead.createdAt), a: { up: lead.uploadName, by: lead.uploadedBy || lead.createdBy } });
         return out.sort((x, y) => y.ms - x.ms);
     }, [calls, lead]);
     const pending = lead.nextFollowUp && String(lead.nextFollowUp).slice(0, 10) < dayKey(Date.now());
+    const nCalls = events.filter(x => x.kind === 'CALL').length;
+    const lastCall = toMs(lead.lastCallAt);
+    const rating = (lead.temperature || lead.stars) ? ratingText({ temperature: lead.temperature, stars: lead.stars }) : '';
+    const facts = [
+        ['📞', 'Student phone', lead.phone], ['📞', 'Parent phone', lead.parentPhone],
+        ['🏫', 'School', lead.school], ['🎓', 'Class', lead.currentClass], ['📚', 'Course', lead.courseInterest ? programLabel(lead.courseInterest) : ''],
+        ['📘', 'Board', lead.board], ['🏅', 'UNSAT score', lead.score], ['🏆', 'Rank', lead.rank],
+        ['📍', 'Area', lead.area || lead.city], ['📣', 'Source', lead.source], ['🙋', 'Collected by', lead.collectedBy],
+        ['📣', 'Campaign', lead.campaignName], ['📥', 'Uploaded file', lead.uploadName],
+        ['🎧', 'Caller', lead.assignedToName], ['🔁', 'Earlier callers', (lead.prevCallers || []).map(x => x.name).join(', ')],
+        ['⭐', 'Rating', rating], ['📞', 'Calls made', String(lead.callCount || nCalls || 0)],
+        ['🕒', 'Last call', lastCall ? ago(lastCall) : 'Not called yet'], ['📅', 'Added on', toMs(lead.createdAt) ? stamp(toMs(lead.createdAt)) : ''],
+        ['❌', 'Lost reason', lead.lostReason], ['🧑‍🏫', 'Counsellor', lead.counsellorName],
+    ].filter(([, , v]) => v !== undefined && v !== null && String(v).trim() !== '');
+    const title = (e) => e.kind === 'CALL' ? `${e.c.direction === 'IN' ? (e.c.result === 'MISSED' ? 'Missed call from them' : 'They called') : RESULT[e.c.result]?.label || 'Call'}`
+        : e.kind === 'HANDOVER' ? `Given from ${e.a.from} to ${e.a.to}`
+        : e.kind === 'VISIT' ? 'Parents visited the centre'
+        : e.kind === 'GIVEN' ? `Given to ${e.a.to || 'a caller'}`
+        : e.kind === 'OLDSTAGE' ? `Stage: ${STAGE[e.a.stage]?.label || e.a.stage}${e.a.lostReason ? ` (${e.a.lostReason})` : ''}`
+        : e.kind === 'TASK' ? `Follow-up task${e.a.due ? ` for ${stamp(e.a.due)}` : ''}`
+        : e.kind === 'NOTE' ? 'Remark' : `Added${e.a.up ? ` from ${e.a.up}` : ''}`;
+    const byOf = (e) => (e.kind === 'CALL' ? e.c.by : e.kind === 'GIVEN' ? e.a.by : e.kind === 'ADDED' ? e.a.by : e.a?.by ? `${e.a.by}${e.a.old ? ' (TeleCRM)' : ''}` : '');
+    const emo = (e) => (e.kind === 'CALL' ? (e.c.direction === 'IN' ? (e.c.result === 'MISSED' ? '📵' : '📲') : RESULT[e.c.result]?.e || '📞') : EMO[e.kind] || '•');
     return (
         <Layer>
             <div className="fixed inset-0 z-[70] flex justify-end shell-fade" style={{ background: 'rgba(17,25,21,.4)' }} onClick={onClose}>
-                <aside className="w-full max-w-[560px] h-full overflow-y-auto p-5 sm:p-6" style={{ background: 'var(--bg, var(--cream))' }} onClick={e => e.stopPropagation()} role="dialog" aria-label={`History of ${lead.studentName || lead.phone}`}>
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                            <h2 className="jb-h text-[22px] leading-tight">{ic(lead.studentName || 'No name')}</h2>
-                            <p className="text-[13px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic([lead.phone, lead.school, lead.currentClass].filter(Boolean).join(' · '))}</p>
-                            {(lead.score || lead.rank) && <p className="text-[13px] font-bold mt-1"><Ico e="🏅" /> {ic([lead.score ? `UNSAT score ${lead.score}` : '', lead.rank ? `rank ${lead.rank}` : ''].filter(Boolean).join(' · '))}</p>}
+                <aside className="w-full max-w-[620px] h-full overflow-y-auto p-4 sm:p-6 space-y-4" style={{ background: 'var(--bg, var(--cream))' }} onClick={e => e.stopPropagation()} role="dialog" aria-label={`History of ${lead.studentName || lead.phone}`}>
+                    <section className="jb-card" style={{ padding: 18 }}>
+                        <div className="flex items-start gap-3">
+                            <Avatar name={lead.studentName || '?'} size={52} />
+                            <div className="min-w-0 flex-1">
+                                <h2 className="jb-h text-[22px] leading-tight">{ic(lead.studentName || 'No name')}</h2>
+                                <p className="text-[13px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic([lead.phone, lead.school, lead.currentClass].filter(Boolean).join(' · '))}</p>
+                                <div className="flex flex-wrap items-center gap-2 mt-2">
+                                    <Chip stage={lead.stage} />
+                                    {lead.score && <span className="jb-tag" style={{ background: 'var(--t-lilac)' }}><Ico e="🏅" /> UNSAT {ic(lead.score)}</span>}
+                                    {rating && <span className="jb-tag jb-tag-soft">{ic(rating)}</span>}
+                                </div>
+                            </div>
+                            <button type="button" className="jb-act jb-act-line !px-3" onClick={onClose} aria-label="Close">✕</button>
                         </div>
-                        <button type="button" className="jb-act jb-act-line !px-3" onClick={onClose} aria-label="Close">✕</button>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 mt-3">
-                        <Chip stage={lead.stage} />
-                        <span className="text-[12.5px]">Caller: <b>{ic(lead.assignedToName || 'Not given')}</b></span>
-                        {lead.campaignName && <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>· {ic(lead.campaignName)}</span>}
-                        <span className="ml-auto"><Contact name={lead.studentName} phone={lead.phone} size="sm" /></span>
-                    </div>
-                    {lead.nextFollowUp && (
-                        <p className="text-[13px] font-semibold rounded-2xl px-3 py-2 mt-3" style={{ background: pending ? 'var(--t-coral)' : 'var(--t-butter)' }}>
-                            <Ico e="⏰" /> {ic(`Next call promised for ${dateLabel(new Date(String(lead.nextFollowUp).slice(0, 10)).getTime())}${pending ? ': overdue, not called yet' : ''}`)}
-                        </p>
-                    )}
-                    {lead.promotedLeadId && <Link to={`/staff/leads/${lead.promotedLeadId}`} className="jb-act jb-act-ink mt-3 inline-flex">Open on the Admissions board ›</Link>}
-                    {lead.oldRemarks && !(lead.activity || []).some(a => a.old && a.type === 'NOTE') && (
-                        <div className="rounded-2xl px-3.5 py-2.5 mt-3" style={{ background: 'var(--cream2)' }}>
-                            <p className="text-[12px] font-bold mb-1" style={{ color: 'var(--muted)' }}>REMARKS FROM TELECRM</p>
-                            {String(lead.oldRemarks).split(' | ').map((r, i) => <p key={i} className="text-[13px]">{ic(r)}</p>)}
+                        <div className="flex flex-wrap gap-2 mt-4">
+                            {lead.phone && <a href={`tel:+91${lead.phone}`} onClick={(e) => call(lead.phone, e)} className="jb-act jb-act-ink"><Ico e="📞" /> Call student</a>}
+                            {lead.parentPhone && <a href={`tel:+91${lead.parentPhone}`} onClick={(e) => call(lead.parentPhone, e)} className="jb-act jb-act-soft"><Ico e="📞" /> Call parent</a>}
+                            <Contact name={lead.studentName} phone={lead.phone} size="sm" />
+                            <button type="button" className="jb-act jb-act-line" onClick={() => setSheet({ started: null, number: lead.phone })}><Ico e="✍️" /> Log a call</button>
                         </div>
-                    )}
-                    <h3 className="text-[13px] font-bold mt-5 mb-2" style={{ color: 'var(--muted)' }}>{ic(`TIMELINE · ${events.filter(x => x.kind === 'CALL').length} calls`)}</h3>
-                    {calls === null ? <div className="jb-sk h-40 rounded-2xl" /> : events.length === 0 ? <Empty emoji="📭">Nothing has happened on this lead yet.</Empty> : (
-                        <ol className="flex flex-col gap-2">
-                            {events.map((e, i) => (
-                                <li key={i} className="rounded-2xl px-3.5 py-2.5" style={{ background: 'var(--panel)', boxShadow: 'inset 0 0 0 1px var(--line)' }}>
-                                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                                        <b className="text-[13.5px]">
-                                            {e.kind === 'CALL' ? ic(`${e.c.direction === 'IN' ? (e.c.result === 'MISSED' ? '📵 Missed call from them' : '📲 They called') : `${RESULT[e.c.result]?.e || '📞'} ${RESULT[e.c.result]?.label || 'Call'}`} · ${e.c.by || 'Telecaller'}`)
-                                                : e.kind === 'HANDOVER' ? ic(`🔁 Given from ${e.a.from} to ${e.a.to}`)
-                                                : e.kind === 'VISIT' ? ic('🏫 Parents visited the centre')
-                                                : e.kind === 'GIVEN' ? ic(`👤 Given to ${e.a.to || 'a caller'}${e.a.by ? ` by ${e.a.by}` : ''}`)
-                                                : e.kind === 'OLDSTAGE' ? ic(`🔀 ${STAGE[e.a.stage]?.label || e.a.stage}${e.a.lostReason ? ` (${e.a.lostReason})` : ''} · ${e.a.by} (TeleCRM)`)
-                                                : e.kind === 'TASK' ? ic(`📅 Follow-up task${e.a.due ? ` for ${stamp(e.a.due)}` : ''} · ${e.a.by} (TeleCRM)`)
-                                                : e.kind === 'NOTE' ? ic(`📝 Remark · ${e.a.by} (TeleCRM)`)
-                                                : ic(`📥 Added${e.a.up ? ` from ${e.a.up}` : ''}`)}
-                                        </b>
-                                        <span className="text-[12px] tabular-nums" style={{ color: 'var(--muted)' }}>{stamp(e.ms)}</span>
-                                    </div>
-                                    {e.kind === 'CALL' && (
-                                        <>
+                        {lead.nextFollowUp && (
+                            <p className="text-[13px] font-semibold rounded-2xl px-3 py-2 mt-3" style={{ background: pending ? 'var(--t-coral)' : 'var(--t-butter)' }}>
+                                <Ico e="⏰" /> {ic(`Next call promised for ${dateLabel(new Date(String(lead.nextFollowUp).slice(0, 10)).getTime())}${pending ? ': overdue, not called yet' : ''}`)}
+                            </p>
+                        )}
+                        {lead.promotedLeadId && <Link to={`/staff/leads/${lead.promotedLeadId}`} className="jb-act jb-act-ink mt-3 inline-flex">Open on the Admissions board ›</Link>}
+                    </section>
+
+                    <section className="jb-card" style={{ padding: 18 }}>
+                        <h3 className="text-[13px] font-bold mb-3" style={{ color: 'var(--muted)' }}>DETAILS</h3>
+                        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-[13px]">
+                            {facts.map(([e, k, v]) => (
+                                <div key={k} className="min-w-0"><dt className="text-[12px]" style={{ color: 'var(--muted)' }}><Ico e={e} /> {ic(k)}</dt><dd className="font-bold break-words tabular-nums">{ic(String(v))}</dd></div>
+                            ))}
+                        </dl>
+                        {lead.oldRemarks && !(lead.activity || []).some(a => a.old && a.type === 'NOTE') && (
+                            <div className="rounded-2xl px-3.5 py-2.5 mt-4" style={{ background: 'var(--cream2)' }}>
+                                <p className="text-[12px] font-bold mb-1" style={{ color: 'var(--muted)' }}>REMARKS FROM TELECRM</p>
+                                {String(lead.oldRemarks).split(' | ').map((r, i) => <p key={i} className="text-[13px]">{ic(r)}</p>)}
+                            </div>
+                        )}
+                    </section>
+
+                    <section className="jb-card" style={{ padding: 18 }}>
+                        <h3 className="text-[13px] font-bold mb-3" style={{ color: 'var(--muted)' }}>{ic(`TIMELINE · ${nCalls} call${nCalls === 1 ? '' : 's'}`)}</h3>
+                        {calls === null ? <div className="jb-sk h-40 rounded-2xl" /> : events.length === 0 ? <Empty emoji="📭">Nothing has happened on this lead yet.</Empty> : (
+                            <ol className="relative flex flex-col gap-4 pl-7">
+                                <span aria-hidden="true" className="absolute left-[10px] top-1 bottom-1 w-[2px] rounded" style={{ background: 'var(--track)' }} />
+                                {events.map((e, i) => (
+                                    <li key={i} className="relative jb-rise" style={{ animationDelay: `${Math.min(i, 12) * 30}ms` }}>
+                                        <span aria-hidden="true" className="absolute -left-7 top-0 w-[22px] h-[22px] rounded-full flex items-center justify-center text-[11px]" style={{ background: 'var(--panel)', boxShadow: '0 0 0 2px var(--track)' }}>{ic(emo(e))}</span>
+                                        <div className="flex flex-wrap items-baseline gap-x-2">
+                                            <p className="text-[14px] font-bold">{ic(title(e))}</p>
+                                            {byOf(e) && <span className="jb-tag jb-tag-soft" style={{ fontSize: 11, padding: '1px 8px' }}>{ic(byOf(e))}</span>}
+                                        </div>
+                                        {e.kind === 'CALL' && (
                                             <div className="flex flex-wrap items-center gap-2 mt-1 text-[12.5px]">
                                                 {e.c.stage && <Chip stage={e.c.stage} />}
                                                 <span>{ic(e.c.talkSeconds ? `${mins(e.c.talkSeconds)} talk` : 'No talk')}</span>
@@ -142,17 +198,20 @@ export const LeadHistory = ({ lead, onClose }) => {
                                                 {e.due && !e.late && <span className="px-2 py-0.5 rounded-full" style={{ background: 'var(--okbg)' }}>On time</span>}
                                                 {e.c.nextFollowUp && <span style={{ color: 'var(--muted)' }}>{ic(`Next call: ${dateLabel(new Date(String(e.c.nextFollowUp).slice(0, 10)).getTime())}`)}</span>}
                                             </div>
-                                            {e.c.note && <p className="text-[13px] mt-1">“{ic(e.c.note)}”</p>}
-                                            {e.c.recordingPath && <div className="mt-1.5"><RecordingPlayer path={e.c.recordingPath} compact /></div>}
-                                        </>
-                                    )}
-                                    {['VISIT', 'NOTE', 'OLDSTAGE'].includes(e.kind) && e.a.note && <p className="text-[13px] mt-1">{ic(e.a.note)}</p>}
-                                </li>
-                            ))}
-                        </ol>
-                    )}
+                                        )}
+                                        {e.kind === 'CALL' && e.c.note && <p className="text-[13px] mt-1">“{ic(e.c.note)}”</p>}
+                                        {e.kind === 'CALL' && e.c.recordingPath && <div className="mt-1.5"><RecordingPlayer path={e.c.recordingPath} compact /></div>}
+                                        {['VISIT', 'NOTE', 'OLDSTAGE'].includes(e.kind) && e.a.note && <p className="text-[13px] mt-1">{ic(e.a.note)}</p>}
+                                        <p className="text-[11.5px] mt-0.5" style={{ color: 'var(--muted)' }}>{stamp(e.ms)}</p>
+                                    </li>
+                                ))}
+                            </ol>
+                        )}
+                    </section>
                 </aside>
             </div>
+            {sheet && <AfterCall lead={lead} started={sheet.started} number={sheet.number} user={user} onClose={() => setSheet(null)}
+                onSaved={() => { setSheet(null); setTick(t => t + 1); }} />}
         </Layer>
     );
 };
@@ -257,7 +316,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
 
     return (
         <div className="space-y-4">
-            {hist && <LeadHistory lead={hist} onClose={() => setHist(null)} />}
+            {hist && <LeadHistory lead={hist} user={user} onClose={() => setHist(null)} />}
             <Card title="Telecalling leads" sub="Tap a name to see calls, notes and recordings">
                 <div className="flex flex-wrap gap-2">
                     <select value={f.campaignId} onChange={set('campaignId')} className="jb-input !w-auto" aria-label="Campaign">

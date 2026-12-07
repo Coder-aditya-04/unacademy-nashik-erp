@@ -50,7 +50,7 @@ const followGroups = (leads, now) => {
     ];
 };
 
-const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
+export const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
     useLeadOptions();
     const toast = useToast();
     const [secs, setSecs] = useState(() => (started ? Math.max(0, Math.round((Date.now() - started) / 1000) - 8) : 0));

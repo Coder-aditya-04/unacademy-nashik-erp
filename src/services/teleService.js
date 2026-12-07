@@ -501,3 +501,50 @@ export const importCallHistory = async (byLead, centerId, onProgress = () => {})
     }
     return { leads: jobs.length, events, missing };
 };
+
+// Walk-in on a telecalling number (Aditya, 7 Dec 2026): the parents come to
+// the centre (or meet a BDE / counsellor) before the visit was booked. The
+// front desk, counsellor or BDE moves the telecalling lead straight to
+// Admissions as visited, with one counsellor. All calls and remarks go along,
+// and the telecaller keeps the credit (telecaller = the lead's caller).
+// extra: fields for the Admissions lead, e.g. the front desk's walk-in queue.
+export const walkInFromTele = async (tele, counsellor, user, extra = {}) => {
+    if (!counsellor?.uid) throw new Error('Pick the counsellor who will meet the parents.');
+    if (tele.promotedLeadId) return { id: tele.promotedLeadId, linked: true };
+    const at = Timestamp.now();
+    const who = user?.name || 'Team';
+    const entry = { type: 'VISIT', result: 'Came to the centre (walk-in)', note: `Parents came without a booked visit. Sent to ${counsellor.name} by ${who}.`, date: at, by: who, byId: user?.uid || 'unknown', role: user?.role || 'Staff' };
+    const earlier = fromTeleActivity(tele.activity || [], (s) => STAGE[s]?.label || s);
+    const stage = tele.stage === 'VISIT_AGREED' ? 'VISIT_AGREED' : 'VISIT_PENDING';
+    const assign = { assignedTo: counsellor.uid, assignedByName: counsellor.name, assignedToName: counsellor.name };
+    const same = await getDocs(query(collection(db, 'leads'), where('phone', '==', tele.phone), limit(1)));
+    // One batch, so the enquiry and the telecalling lead change together or not at all.
+    const batch = writeBatch(db);
+    let leadId;
+    if (!same.empty) {
+        leadId = same.docs[0].id;
+        batch.update(same.docs[0].ref, { teleLeadId: tele.id, teleStage: stage, lastUpdated: serverTimestamp(), ...assign, ...extra, timeline: arrayUnion(...earlier, entry) });
+    } else {
+        const ref = doc(collection(db, 'leads'));
+        leadId = ref.id;
+        batch.set(ref, {
+            studentName: tele.studentName || '', phone: tele.phone, ...(tele.parentPhone ? { parentPhone: tele.parentPhone } : {}),
+            centerId: tele.centerId || '', courseInterest: tele.courseInterest || '', currentClass: tele.currentClass || '',
+            school: tele.school || '', source: 'Telecalling', sourceDetails: tele.campaignName || tele.uploadName || '',
+            ...(tele.campaignId ? { campaignId: tele.campaignId, campaignName: tele.campaignName || '' } : {}),
+            ...(tele.city ? { city: tele.city } : {}),
+            status: 'NEW', teleLeadId: tele.id, teleStage: stage,
+            telecaller: tele.assignedToName || '', telecallerUid: tele.assignedTo || '',
+            ...(tele.temperature ? { temperature: tele.temperature } : {}), ...(tele.stars ? { stars: tele.stars } : {}),
+            ...assign, ...extra,
+            timeline: [...earlier, entry],
+            createdAt: serverTimestamp(), lastUpdated: serverTimestamp(),
+        });
+    }
+    batch.update(doc(db, TELE, tele.id), {
+        stage, promotedLeadId: leadId, counsellorUid: counsellor.uid, counsellorName: counsellor.name,
+        activity: arrayUnion({ type: 'VISIT', role: user?.role || 'Staff', result: 'VISITED', stage, note: entry.note, at, by: who }),
+    });
+    await batch.commit();
+    return { id: leadId };
+};

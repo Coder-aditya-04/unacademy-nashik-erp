@@ -1,7 +1,7 @@
 // Records a payment or refund on an admission (paymentService.js keeps the token and reminder helpers). Shared by the student
 // profile's Fees tab and the older StudentManager tools.
 import { db } from '../firebase';
-import { doc, arrayUnion, Timestamp, runTransaction, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, arrayUnion, Timestamp, runTransaction, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { clearAdmissionsCache } from './cacheService';
 import { uploadProof, checkProofFile, newPaymentId } from './proofService';
 
@@ -81,4 +81,19 @@ export const recordPayment = async ({ student, refund = false, amount, mode = 'C
         } catch (e) { console.warn('Could not sync to lead timeline:', e); }
     }
     return { paymentId };
+};
+
+// Dropout (Aditya, 6–7 Dec 2026): the student leaves. Fee reminders, Recovery
+// and the batch stop counting them; Refunds & dropouts counts them. Any refund
+// is saved first through recordPayment (refund: true).
+export const LEFT_REASONS = ['Joined another institute', 'Shifted city', 'Fees', 'Health', 'Not happy with classes', 'Other'];
+export const markLeft = async (a, { why, note = '', back = false }, userProfile) => {
+    const who = userProfile?.name || 'Team';
+    await updateDoc(doc(db, 'admissions', a.id), back
+        ? { status: a.statusBeforeLeft || 'ACTIVE', leftReason: null, leftNote: null, leftAt: null, leftBy: null, statusBeforeLeft: null, updatedAt: serverTimestamp() }
+        : { statusBeforeLeft: a.status || 'ACTIVE', status: 'DROPPED', leftReason: why, leftNote: String(note || '').trim(), leftAt: serverTimestamp(), leftBy: who, nextPaymentDate: null, updatedAt: serverTimestamp() });
+    if (a.leadId) {
+        await updateDoc(doc(db, 'leads', a.leadId), { timeline: arrayUnion({ type: 'NOTE', result: back ? 'Back to active' : 'Student left', note: back ? `Marked active again by ${who}` : `${why}${String(note || '').trim() ? ` · ${String(note).trim()}` : ''}`, date: new Date(), by: who }) }).catch(() => {});
+    }
+    clearAdmissionsCache();
 };

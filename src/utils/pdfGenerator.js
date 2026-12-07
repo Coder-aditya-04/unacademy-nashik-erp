@@ -123,7 +123,8 @@ export const generateAdmissionPDF = async (studentDetails, feeResult, schedule, 
         ["Payment Plan", feeResult.paymentPlan === 'REG_ONLY' ? "Registration Fee Only" : feeResult.paymentPlan === 'FULL' ? "One Shot Payment" : "Standard Installments"],
         ["Total Program Fee", `Rs. ${feeResult.originalTotal.toLocaleString()}`],
         [{ content: `Scholarship Applied (${feeResult.discountInput || 0}%)`, styles: { textColor: 100 } }, { content: `- Rs. ${scholarshipAmount.toLocaleString()}`, styles: { textColor: 100 } }],
-        [{ content: "FINAL PAYABLE FEE", styles: { fontStyle: 'bold', fontSize: 11, textColor: [22, 163, 74] } }, { content: `Rs. ${feeResult.landingFee.toLocaleString()}`, styles: { fontStyle: 'bold', fontSize: 11, textColor: [22, 163, 74] } }]
+        [{ content: "FINAL PAYABLE FEE", styles: { fontStyle: 'bold', fontSize: 11, textColor: [22, 163, 74] } }, { content: `Rs. ${feeResult.landingFee.toLocaleString()}`, styles: { fontStyle: 'bold', fontSize: 11, textColor: [22, 163, 74] } }],
+        ...(Number(feeResult.deposit) > 0 ? [[{ content: "  incl. Security Deposit (refundable)", styles: { textColor: [22, 120, 74] } }, { content: `Rs. ${Number(feeResult.deposit).toLocaleString()}`, styles: { textColor: [22, 120, 74] } }]] : []),
     ];
 
     autoTable(doc, {
@@ -206,6 +207,11 @@ export const generateAdmissionPDF = async (studentDetails, feeResult, schedule, 
             }
         });
         finalY = doc.lastAutoTable.finalY;
+    }
+    if (Number(feeResult.deposit) > 0) {
+        doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(22, 120, 74);
+        doc.text(`Security deposit of Rs. ${Number(feeResult.deposit).toLocaleString()} is included in the fee and is refundable.`, 14, finalY + 5);
+        finalY += 6;
     }
     parentSignature(doc, finalY, pageHeight);
 
@@ -337,7 +343,12 @@ export const generateTokenReceipt = async (studentData) => {
 // HELPER: Find Next Due Date
 
 // 4. FINAL PROFESSIONAL INVOICE (Premium Redesign - COMPACT, SINGLE PAGE OPTIMIZED)
+// opts.hostel = { label, fee, deposit, monthly }: the hostel receipt in the same
+// format, with the hostel refund rules (Aditya, 7 Dec 2026).
+// opts.deposit: refundable security deposit inside the course fee (printed as such).
 export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedule, refunds, opts = {}) => {
+    const H = opts.hostel || null;
+    const dep = Number(opts.deposit) || 0;
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.width;
     const pageHeight = doc.internal.pageSize.height;
@@ -357,7 +368,7 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
 
     doc.setFontSize(14); // 16 -> 14
     doc.setTextColor(centerInfo.color[0], centerInfo.color[1], centerInfo.color[2]);
-    doc.text("FEE INVOICE", pageWidth - 14, 18, { align: "right" });
+    doc.text(H ? "HOSTEL FEE INVOICE" : "FEE INVOICE", pageWidth - 14, 18, { align: "right" });
 
     doc.setFontSize(8); // 9 -> 8
     doc.setTextColor(100);
@@ -388,6 +399,7 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
     doc.setFontSize(11); // 12 -> 11
     doc.setTextColor(0);
     doc.text(`${student.studentName} (${student.rollNumber || 'No Roll No'})`, 20, 62);
+    if (H) { doc.setFontSize(8); doc.setTextColor(100); doc.text(H.label || 'Hostel', 20, 66.5); doc.setFontSize(11); }
 
     doc.setTextColor(0);
     doc.text(invNo, 150, 54);
@@ -410,9 +422,9 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
     });
 
     // --- 4. ACCOUNT SUMMARY (Compact) ---
-    const totalFee = student.amount;
-    const totalPaid = student.totalPaid;
-    const balance = (student.status === 'REFUNDED' || student.refundAmount > 0) ? 0 : (totalFee - totalPaid);
+    const totalFee = Number(student.amount) || 0;
+    const totalPaid = Number(student.totalPaid) || 0;
+    const balance = (H && H.monthly) ? 0 : (student.status === 'REFUNDED' || student.refundAmount > 0) ? 0 : (totalFee - totalPaid);
 
     const summaryY = doc.lastAutoTable.finalY + 10; // 15 -> 10
     doc.setFontSize(10); // 11 -> 10
@@ -420,9 +432,13 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
     doc.text("ACCOUNT SUMMARY", 14, summaryY);
 
     const summaryRows = [
-        ["Total Course Fee", `Rs. ${totalFee.toLocaleString()}`],
+        ...(H ? (H.monthly
+            ? [["Hostel Fee (per month)", `Rs. ${Number(H.fee || 0).toLocaleString()}`], ...(H.deposit ? [["Security Deposit (refundable, paid once)", `Rs. ${Number(H.deposit).toLocaleString()}`]] : [])]
+            : [["Hostel Fee (yearly)", `Rs. ${Number(H.fee || 0).toLocaleString()}`], ...(H.deposit ? [["Security Deposit (refundable)", `Rs. ${Number(H.deposit).toLocaleString()}`]] : []), ["Total Hostel Amount", `Rs. ${totalFee.toLocaleString()}`]])
+        : [["Total Course Fee", `Rs. ${totalFee.toLocaleString()}`],
+            ...(dep > 0 ? [[{ content: `  incl. Security Deposit (refundable)`, styles: { fontStyle: 'normal', textColor: [22, 120, 74] } }, { content: `Rs. ${dep.toLocaleString()}`, styles: { textColor: [22, 120, 74] } }]] : [])]),
         ["Total Paid (Including this)", `Rs. ${totalPaid.toLocaleString()}`],
-        [{ content: "Balance Pending", styles: { textColor: balance > 0 ? [220, 38, 38] : [22, 163, 74] } }, { content: `Rs. ${balance.toLocaleString()}`, styles: { textColor: balance > 0 ? [220, 38, 38] : [22, 163, 74], fontStyle: 'bold' } }]
+        ...(H && H.monthly ? [] : [[{ content: "Balance Pending", styles: { textColor: balance > 0 ? [220, 38, 38] : [22, 163, 74] } }, { content: `Rs. ${balance.toLocaleString()}`, styles: { textColor: balance > 0 ? [220, 38, 38] : [22, 163, 74], fontStyle: 'bold' } }]]),
     ];
 
     autoTable(doc, {
@@ -437,7 +453,9 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
 
     // --- 5. PAYMENT SCHEDULE (Dynamic Future Dues Only) ---
     // Shows only what is actually pending, filtering out paid installments
-    if (balance > 0 && schedule && schedule.length > 0) {
+    if (H && H.monthly) {
+        finalY += 5;
+    } else if (balance > 0 && schedule && schedule.length > 0) {
         doc.setFontSize(11);
         doc.setTextColor(0);
         doc.setFont("helvetica", "bold");
@@ -528,10 +546,15 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
     doc.setFontSize(11);
     doc.setTextColor(0);
     doc.setFont("helvetica", "bold");
-    doc.text("Refund Policy (Deduction Rules)", 14, finalY);
+    doc.text(H ? "Hostel Refund Policy" : "Refund Policy (Deduction Rules)", 14, finalY);
 
     let refundBody = [];
-    if (refunds && refunds.length > 0) {
+    if (H) {
+        refundBody = [
+            ["Hostel fee", "Refund possible only after 1 month's prior notice to the office"],
+            ...(H.deposit ? [[`Security deposit (Rs. ${Number(H.deposit).toLocaleString()})`, "Refundable when the student leaves the hostel"]] : []),
+        ];
+    } else if (refunds && refunds.length > 0) {
         refundBody = refunds.map(r => [r.period, r.deduction]);
     } else {
         refundBody = [
@@ -544,7 +567,7 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
 
     autoTable(doc, {
         startY: finalY + 4,
-        head: [["Time Period (Days from Admission)", "Total Deduction Amount"]],
+        head: [H ? ["Item", "Refund rule"] : ["Time Period (Days from Admission)", "Total Deduction Amount"]],
         body: refundBody,
         theme: 'plain',
         headStyles: {
@@ -559,7 +582,13 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
         }
     });
 
-    const signedY = parentSignature(doc, doc.lastAutoTable.finalY, pageHeight);
+    let afterTable = doc.lastAutoTable.finalY;
+    if (dep > 0 && !H) {
+        doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(22, 120, 74);
+        doc.text(`Security deposit of Rs. ${dep.toLocaleString()} is refundable and is not part of the deductions above.`, 14, afterTable + 5);
+        afterTable += 6;
+    }
+    const signedY = parentSignature(doc, afterTable, pageHeight);
 
     // --- 7. FOOTER ---
     let finalFooterY = pageHeight - 15;
@@ -578,5 +607,5 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
 
     doc.text(`Generated on: ${new Date().toLocaleString('en-IN')}`, 14, finalFooterY);
 
-    return finish(doc, `${student.studentName}_Invoice.pdf`, opts);
+    return finish(doc, `${student.studentName}_${H ? 'Hostel_' : ''}Invoice.pdf`, opts);
 };

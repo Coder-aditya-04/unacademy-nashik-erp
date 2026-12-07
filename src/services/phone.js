@@ -13,9 +13,20 @@ const tenDigits = (n) => String(n || '').replace(/\D/g, '').slice(-10);
 export const ensurePermissions = async () => {
     if (!inApp()) return { call: false, callLog: false, audio: false };
     const p = await KapPhone.permissions();
-    if (p.call && p.callLog && p.audio) return p;
+    if (p.call && p.callLog && p.audio && p.phoneState !== false) return p;
     return KapPhone.requestAll();
 };
+
+// The app watches the call and comes back when it ends (7 Dec 2026).
+// cb({ at }) runs on hang-up; returns an unsubscribe function.
+export const onCallEnded = (cb) => {
+    if (!inApp()) return () => {};
+    const h = KapPhone.addListener('callEnded', cb);
+    return () => { Promise.resolve(h).then(x => x?.remove?.()).catch(() => {}); };
+};
+// "Display over other apps" lets the app open itself after a call.
+export const canComeBack = async () => (inApp() ? KapPhone.permissions().then(p => p.overlay !== false).catch(() => true) : true);
+export const openComeBackSettings = () => (inApp() ? KapPhone.openOverlaySettings().catch(() => {}) : Promise.resolve());
 
 // Places the call. Returns { startedAt, native }.
 export const dial = async (number) => {

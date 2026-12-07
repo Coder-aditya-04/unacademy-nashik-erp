@@ -1,10 +1,10 @@
 // Side menu for each role. `roles` lists who sees an item; ALL = every role.
 import {
     LayoutDashboard, Users, UserPlus, Calculator, FolderOpen, Wallet, AlertCircle,
-    Settings2, Building2, PhoneCall, ClipboardList, GraduationCap, ConciergeBell, CalendarDays, Megaphone, Headphones, Undo2, Trophy, MessagesSquare, UsersRound, PhoneMissed,
+    Settings2, Building2, Package, PhoneCall, ClipboardList, GraduationCap, ConciergeBell, CalendarDays, Megaphone, Headphones, Undo2, Trophy, MessagesSquare, UsersRound, PhoneMissed,
 } from 'lucide-react';
 
-const ALL = ['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'COUNSELLOR', 'FRONT_DESK', 'BDE', 'RECOVERY', 'TELECALLER'];
+const ALL = ['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'COUNSELLOR', 'FRONT_DESK', 'BDE', 'RECOVERY', 'TELECALLER', 'INVENTORY'];
 
 export const normaliseRole = (role) => {
     const r = (role || '').toUpperCase();
@@ -15,7 +15,7 @@ export const NAV_GROUPS = [
     {
         label: null,
         items: [
-            { to: '/staff/dashboard', emoji: '🏠', label: 'Home', icon: LayoutDashboard, roles: ALL.filter(r => r !== 'FRONT_DESK' && r !== 'BDE' && r !== 'TELECALLER') },
+            { to: '/staff/dashboard', emoji: '🏠', label: 'Home', icon: LayoutDashboard, roles: ALL.filter(r => r !== 'FRONT_DESK' && r !== 'BDE' && r !== 'TELECALLER' && r !== 'INVENTORY') },
             { to: '/staff/front-desk', emoji: '🛎️', label: 'Front desk', icon: ConciergeBell, roles: ['FRONT_DESK', 'DIRECTOR', 'MANAGER'] },
             { to: '/staff/chat', emoji: '💬', label: 'Team chat', icon: MessagesSquare, roles: ALL },
         ],
@@ -50,6 +50,7 @@ export const NAV_GROUPS = [
         label: 'Students',
         items: [
             { to: '/staff/student-records', emoji: '👩‍🎓', label: 'Student records', icon: GraduationCap, roles: ['DIRECTOR', 'MANAGER'] },
+            { to: '/staff/inventory', emoji: '📦', label: 'Inventory', icon: Package, roles: ['INVENTORY', 'DIRECTOR', 'MANAGER'] },
             { to: '/staff/batches', emoji: '📚', label: 'Batches', icon: ClipboardList, roles: ['DIRECTOR', 'MANAGER'] },
             { to: '/staff/team', emoji: '👥', label: 'Team & logins', icon: UsersRound, roles: ['DIRECTOR', 'MANAGER'] },
         ],
@@ -76,6 +77,7 @@ export const titleFor = (pathname) => {
     if (pathname.startsWith('/staff/calendar')) return 'Calendar';
     if (pathname.startsWith('/staff/campaigns')) return 'Campaigns';
     if (pathname.startsWith('/staff/refunds')) return 'Refunds and dropouts';
+    if (pathname.startsWith('/staff/id-card')) return 'ID card';
     let best = null;
     NAV_GROUPS.forEach(g => g.items.forEach(i => {
         if (pathname === i.to || pathname.startsWith(i.to + '/')) {
@@ -87,5 +89,5 @@ export const titleFor = (pathname) => {
 
 export const ROLE_LABEL = {
     DIRECTOR: 'Director', MANAGER: 'Centre manager', ACCOUNTANT: 'Accounts', COUNSELLOR: 'Counsellor',
-    FRONT_DESK: 'Front desk', BDE: 'BDE', RECOVERY: 'Recovery', TELECALLER: 'Telecaller',
+    FRONT_DESK: 'Front desk', BDE: 'BDE', RECOVERY: 'Recovery', TELECALLER: 'Telecaller', INVENTORY: 'Inventory',
 };

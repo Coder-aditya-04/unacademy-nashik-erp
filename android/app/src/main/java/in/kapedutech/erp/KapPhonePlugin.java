@@ -1,6 +1,17 @@
 package in.kapedutech.erp;
 
 import android.Manifest;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.telephony.PhoneStateListener;
+import android.telephony.TelephonyCallback;
+import android.telephony.TelephonyManager;
+import androidx.core.app.NotificationCompat;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.media.MediaMetadataRetriever;
@@ -51,7 +62,8 @@ import android.provider.OpenableColumns;
         @Permission(alias = "call", strings = { Manifest.permission.CALL_PHONE }),
         @Permission(alias = "callLog", strings = { Manifest.permission.READ_CALL_LOG }),
         @Permission(alias = "audio", strings = { Manifest.permission.READ_MEDIA_AUDIO }),
-        @Permission(alias = "storage", strings = { Manifest.permission.READ_EXTERNAL_STORAGE })
+        @Permission(alias = "storage", strings = { Manifest.permission.READ_EXTERNAL_STORAGE }),
+        @Permission(alias = "phoneState", strings = { Manifest.permission.READ_PHONE_STATE })
     }
 )
 public class KapPhonePlugin extends Plugin {
@@ -291,12 +303,122 @@ public class KapPhonePlugin extends Plugin {
         r.put("call", getPermissionState("call") == PermissionState.GRANTED);
         r.put("callLog", getPermissionState("callLog") == PermissionState.GRANTED);
         r.put("audio", getPermissionState(audioAlias()) == PermissionState.GRANTED);
+        r.put("phoneState", getPermissionState("phoneState") == PermissionState.GRANTED);
+        r.put("overlay", Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(getContext()));
         call.resolve(r);
+    }
+
+    // ---- Back to the app when the call ends (Aditya, 7 Dec 2026) ----
+    // Watches the call state after dial(); on hang-up it tells the web layer
+    // ("callEnded") and brings the app to the front so the caller fills the
+    // result. Android lets an app open itself from the background only with
+    // "Display over other apps"; without it a notification does the job.
+    private TelephonyManager tm;
+    private Object watcher;
+    private boolean sawOffhook = false;
+    private long watchUntil = 0;
+
+    private void stopWatch() {
+        try {
+            if (tm != null && watcher != null) {
+                if (Build.VERSION.SDK_INT >= 31 && watcher instanceof TelephonyCallback) tm.unregisterTelephonyCallback((TelephonyCallback) watcher);
+                else if (watcher instanceof PhoneStateListener) tm.listen((PhoneStateListener) watcher, PhoneStateListener.LISTEN_NONE);
+            }
+        } catch (Exception ignored) { }
+        watcher = null;
+    }
+
+    private void onState(int state) {
+        if (state == TelephonyManager.CALL_STATE_OFFHOOK || state == TelephonyManager.CALL_STATE_RINGING) { sawOffhook = true; return; }
+        if (state == TelephonyManager.CALL_STATE_IDLE && sawOffhook) {
+            sawOffhook = false;
+            stopWatch();
+            new Handler(Looper.getMainLooper()).postDelayed(this::backToApp, 700);
+        } else if (System.currentTimeMillis() > watchUntil) {
+            stopWatch();
+        }
+    }
+
+    private void watchCall() {
+        if (getPermissionState("phoneState") != PermissionState.GRANTED) return;
+        stopWatch();
+        sawOffhook = false;
+        watchUntil = System.currentTimeMillis() + 3 * 60 * 60 * 1000L;
+        try {
+            tm = (TelephonyManager) getContext().getSystemService(Context.TELEPHONY_SERVICE);
+            if (tm == null) return;
+            if (Build.VERSION.SDK_INT >= 31) {
+                CallWatcher w = new CallWatcher();
+                tm.registerTelephonyCallback(getContext().getMainExecutor(), w);
+                watcher = w;
+            } else {
+                PhoneStateListener l = new PhoneStateListener() {
+                    @Override
+                    public void onCallStateChanged(int state, String phoneNumber) { onState(state); }
+                };
+                tm.listen(l, PhoneStateListener.LISTEN_CALL_STATE);
+                watcher = l;
+            }
+        } catch (Exception e) { watcher = null; }
+    }
+
+    @androidx.annotation.RequiresApi(31)
+    private class CallWatcher extends TelephonyCallback implements TelephonyCallback.CallStateListener {
+        @Override
+        public void onCallStateChanged(int state) { onState(state); }
+    }
+
+    private void backToApp() {
+        JSObject ev = new JSObject();
+        ev.put("at", System.currentTimeMillis());
+        notifyListeners("callEnded", ev, true);
+        Context ctx = getContext();
+        Intent open = new Intent(ctx, MainActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        boolean canOpen = Build.VERSION.SDK_INT < 29 || (Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(ctx));
+        if (canOpen) {
+            try { ctx.startActivity(open); return; } catch (Exception ignored) { }
+        }
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel ch = new NotificationChannel("kap_call_end", "After a call", NotificationManager.IMPORTANCE_HIGH);
+                ch.setDescription("Brings you back to fill the call result");
+                nm.createNotificationChannel(ch);
+            }
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            PendingIntent pi = PendingIntent.getActivity(ctx, 4711, open, flags);
+            NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, "kap_call_end")
+                .setSmallIcon(ctx.getApplicationInfo().icon)
+                .setContentTitle("Call ended")
+                .setContentText("Tap to fill how the call went")
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .setFullScreenIntent(pi, true);
+            nm.notify(4711, b.build());
+        } catch (Exception ignored) { }
+    }
+
+    @PluginMethod
+    public void openOverlaySettings(PluginCall call) {
+        try {
+            Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getContext().getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception e) {
+            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        }
+        call.resolve();
     }
 
     @PluginMethod
     public void requestAll(PluginCall call) {
-        requestPermissionForAliases(new String[] { "call", "callLog", audioAlias() }, call, "afterRequestAll");
+        requestPermissionForAliases(new String[] { "call", "callLog", audioAlias(), "phoneState" }, call, "afterRequestAll");
     }
 
     @PermissionCallback
@@ -315,6 +437,7 @@ public class KapPhonePlugin extends Plugin {
         boolean direct = getPermissionState("call") == PermissionState.GRANTED;
         Intent i = new Intent(direct ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse("tel:" + clean));
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        new Handler(Looper.getMainLooper()).post(this::watchCall); // listeners need the main looper
         getContext().startActivity(i);
         JSObject r = new JSObject();
         r.put("direct", direct);

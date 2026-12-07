@@ -45,6 +45,8 @@ const TakeAdmission = lazy(() => import('./modules/crm/components/AdmissionForm'
 const MyAdmissions = lazy(() => import('./modules/crm/components/MyAdmissions'));
 const FeeRecovery = lazy(() => import('./modules/accounts/pages/FeeRecovery'));
 const RecoveryDashboard = lazy(() => import('./modules/recovery/pages/RecoveryDashboard'));
+const InventoryHome = lazy(() => import('./modules/inventory/InventoryHome'));
+const IdCard = lazy(() => import('./modules/inventory/IdCard'));
 
 // Config
 import { CENTERS } from './utils/centers';
@@ -248,6 +250,8 @@ function App() {
               <RecoveryDashboard userProfile={userProfile} />
             ) : (userProfile?.role?.toUpperCase() === 'TELECALLER') ? (
               <Navigate to="/staff/tele/queue" replace />
+            ) : (userProfile?.role?.toUpperCase() === 'INVENTORY') ? (
+              <Navigate to="/staff/inventory" replace />
             ) : (
               <CounsellorDashboard userProfile={userProfile} center={currentCenter} />
             )}
@@ -393,6 +397,17 @@ function App() {
         <Route path="/staff/receipt/:id/:n" element={
           <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
             <ReceiptPage />
+          </StaffLayout>
+        } />
+
+        <Route path="/staff/inventory" element={
+          <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
+            {['INVENTORY', 'DIRECTOR', 'MANAGER'].includes(normaliseRole(userProfile?.role)) ? <InventoryHome userProfile={userProfile} /> : <NoAccess />}
+          </StaffLayout>
+        } />
+        <Route path="/staff/id-card/:id" element={
+          <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
+            {['INVENTORY', 'DIRECTOR', 'MANAGER'].includes(normaliseRole(userProfile?.role)) ? <IdCard userProfile={userProfile} /> : <NoAccess />}
           </StaffLayout>
         } />
 

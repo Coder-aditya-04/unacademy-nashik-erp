@@ -20,7 +20,7 @@ const batchStart = (b, current) => {
     return /^\d{4}-\d{2}-\d{2}$/.test(v) && !enrolDateProblem(v) ? v : current;
 };
 import { HOSTEL_BILLING, hostelAmount } from '../../../utils/feeData';
-import { calculateInstallments, calculateFee } from '../../../utils/calculations';
+import { calculateInstallments, calculateFee, courseDeposit } from '../../../utils/calculations';
 import { useHostelFees } from '../../../services/hostelService';
 import { HostelFeesSheet } from '../../../components/j/HostelFees';
 import { Ico, ic } from '../../../components/Ico';
@@ -381,6 +381,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                 // Admission Mode
                 admissionMode: formData.admissionMode || 'ONLINE',
                 hosteller: !!formData.hosteller,
+                securityDeposit: courseDeposit(feeStructures?.[formData.program]), // refundable, inside the fee
                 ...(formData.hosteller ? {
                     hostelPlan: formData.hostelPlan || hostel.plans[0]?.id || null,
                     hostelBilling: formData.hostelBilling || 'YEARLY',

@@ -313,7 +313,7 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                     .filter(user => user.verified !== false);
 
                 const filtered = staff.filter(u => {
-                    const isTeamMember = ['COUNSELLOR', 'COUNSELOR', 'MANAGER', 'ACCOUNTANT', 'DIRECTOR', 'STAFF', 'BDE', 'FRONT_DESK', 'RECOVERY', 'TELECALLER'].includes(u.role?.toUpperCase());
+                    const isTeamMember = ['COUNSELLOR', 'COUNSELOR', 'MANAGER', 'ACCOUNTANT', 'DIRECTOR', 'STAFF', 'BDE', 'FRONT_DESK', 'RECOVERY', 'TELECALLER', 'INVENTORY'].includes(u.role?.toUpperCase());
                     const uCenter = (u.centerId || "").trim();
                     const vCenter = (currentViewCenter || "").trim();
                     const centerName = center?.name || "";
@@ -783,6 +783,7 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                                         <option value="ACCOUNTANT">Accountant</option>
                                         <option value="RECOVERY">Recovery</option>
                                         <option value="TELECALLER">Telecaller</option>
+                                        <option value="INVENTORY">Inventory</option>
                                         {!isManager && <option value="MANAGER">Manager</option>}
                                     </select>
                                 </div>

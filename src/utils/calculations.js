@@ -1,6 +1,11 @@
 import { PROGRAMS } from './feeData';
 import { COLLEGES } from './collegeData'; // Import Colleges
 
+// Refundable security deposit inside the course total (Aditya, 7 Dec 2026).
+// Set per course in Fee structures; ₹5,000 when not set.
+export const DEFAULT_DEPOSIT = 5000;
+export const courseDeposit = (data) => (data && data.deposit != null && data.deposit !== '' ? Math.max(0, Number(data.deposit) || 0) : DEFAULT_DEPOSIT);
+
 // 1. FEE CALCULATOR
 export const calculateFee = (programKey, discountPercent, collegeKey = "NONE", programsData) => {
     // Fallback or Error Handling
@@ -42,6 +47,7 @@ export const calculateFee = (programKey, discountPercent, collegeKey = "NONE", p
 
         fixedFee: fixedComponents,
         tuitionFee: Number(data.tuition),
+        deposit: courseDeposit(data),
         programKey: programKey
     };
 };
@@ -86,6 +92,7 @@ export const calculateRefunds = (landingFee, projectedFee, programKey, programsD
 
     if (!data) return [];
 
+    const dep = courseDeposit(data);
     // Components
     const regFee = Number(data.reg); // Fixed Deduction Anchor
     const nonRefundableSum = Number(data.reg) + Number(data.tech) + Number(data.exam); // Used to find Tuition Base
@@ -118,7 +125,9 @@ export const calculateRefunds = (landingFee, projectedFee, programKey, programsD
         { period: "0 - 7 Days", deduction: `Rs. ${deduction7.toLocaleString()}`, refund: `Rs. ${refund7.toLocaleString()}` },
         { period: "7 - 15 Days", deduction: `Rs. ${totalDed15.toLocaleString()}`, refund: `Rs. ${refund15.toLocaleString()}` },
         { period: "15 - 30 Days", deduction: `Rs. ${totalDed30.toLocaleString()}`, refund: `Rs. ${refund30.toLocaleString()}` },
-        { period: "After 30 Days", deduction: "No Refund (100% Deduction)", refund: "No Refund" }
+        dep > 0
+            ? { period: "After 30 Days", deduction: `All except the Rs. ${dep.toLocaleString()} security deposit`, refund: `Rs. ${dep.toLocaleString()} (deposit)` }
+            : { period: "After 30 Days", deduction: "No Refund (100% Deduction)", refund: "No Refund" }
     ];
 };
 

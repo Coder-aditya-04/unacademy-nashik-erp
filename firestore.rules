@@ -41,9 +41,19 @@ service cloud.firestore {
         return isVerified() && getUserData().role.upper() == 'RECOVERY';
     }
 
-    // Verified staff other than Recovery (bookings, leads, discounts).
+    // 4.7 The INVENTORY desk (7 Dec 2026): stock and student kits of their
+    // own centre; reads admissions, never changes them.
+    function isInventory() {
+        return isVerified() && getUserData().role.upper() == 'INVENTORY';
+    }
+
+    // Verified staff other than Recovery and Inventory (bookings, leads, discounts).
     function isSalesStaff() {
-        return isVerified() && !isRecovery();
+        return isVerified() && !isRecovery() && !isInventory();
+    }
+
+    function isStockStaff(centerId) {
+        return (isInventory() || isManager() || isDirector()) && canAccessCenter(centerId);
     }
 
     // 5. Does the User belong to the same Center as the Data?
@@ -159,7 +169,7 @@ service cloud.firestore {
                       || (request.query.limit != null && request.query.limit <= 5));
       
       // Update: If belongs to my center OR IS ASSIGNED TO ME OR IS ACCOUNTANT
-      allow update: if !isRecovery()
+      allow update: if !isRecovery() && !isInventory()
                     && ((isVerified() && resource.data.get('assignedTo', '') == request.auth.uid) || canAccessCenter(resource.data.get('centerId', '')) || isAccountant());
       
       // Delete: STRICT (Director, Manager, or Accountant)
@@ -179,6 +189,26 @@ service cloud.firestore {
         return ['stage', 'lastResult', 'lastCallAt', 'callCount', 'nextFollowUp', 'lastNote', 'activity', 'promotedLeadId', 'temperature', 'stars', 'counsellorUid', 'counsellorName', 'lostReason', 'archived', 'archivedAt', 'archivedWhy'];
     }
 
+    function teleUpdateOk(before, after) {
+        let centre = before.get('centerId', '');
+        let keys = after.diff(before).affectedKeys();
+        let promoted = before.get('promotedLeadId', null) != null;
+        return isLeadBoss(centre)
+            || (isSalesStaff() && (
+                // The caller works their own lead (call fields only).
+                (before.get('assignedTo', '') == request.auth.uid
+                    && after.get('assignedTo', '') == request.auth.uid
+                    && keys.hasOnly(teleCallFields()))
+                // Walk-in: the parents came before a visit was booked. Front desk,
+                // counsellor or BDE of the centre moves it to Admissions as visited.
+                || (!promoted && canAccessCenter(centre)
+                    && after.get('stage', '') in ['VISIT_PENDING', 'VISIT_AGREED']
+                    && after.get('promotedLeadId', null) is string
+                    && keys.hasOnly(['stage', 'promotedLeadId', 'counsellorUid', 'counsellorName', 'activity']))
+                // The Admissions board moves the stage along (visited, admitted).
+                || (promoted && canAccessCenter(centre) && keys.hasOnly(['stage', 'activity']))));
+    }
+
     match /tele_leads/{id} {
       allow read: if isLeadBoss(resource.data.get('centerId', ''))
                   || (isVerified() && resource.data.get('assignedTo', '') == request.auth.uid)
@@ -189,14 +219,9 @@ service cloud.firestore {
                   && request.query.limit != null && request.query.limit <= 5;
       allow create: if isLeadBoss(request.resource.data.get('centerId', ''));
       allow delete: if isLeadBoss(resource.data.get('centerId', ''));
-      allow update: if isLeadBoss(resource.data.get('centerId', ''))
-                    || (isSalesStaff() && resource.data.get('assignedTo', '') == request.auth.uid
-                        && request.resource.data.get('assignedTo', '') == request.auth.uid
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(teleCallFields()))
-                    // The Admissions board moves the stage along (visited, admitted).
-                    || (isSalesStaff() && resource.data.get('promotedLeadId', null) != null
-                        && canAccessCenter(resource.data.get('centerId', ''))
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stage', 'activity']));
+      // One function, so each check runs once (the old OR chain hit the
+      // 1000-expression limit on leads with a long call history).
+      allow update: if teleUpdateOk(resource.data, request.resource.data);
     }
 
     // Telecalling campaigns: a named set of leads and a team, per centre.
@@ -344,6 +369,32 @@ service cloud.firestore {
       allow write: if isDirector() || isAccountant(); // Only Accounts/Director can edit
     }
     // G. EXPLICIT SETTINGS COLLECTION (Fix for BDE List)
+    // Inventory: items and every stock move (audit trail: no edits, no deletes
+    // except by the Director). The desk gives a kit only once half the fee is
+    // paid; the Director or a Manager may give it early with a note.
+    match /inventory_items/{id} {
+      allow read: if isStockStaff(resource.data.get('centerId', '')) || isAccountant();
+      allow create: if isStockStaff(request.resource.data.get('centerId', ''))
+                    && request.resource.data.get('stock', 0) == 0;
+      allow update: if isStockStaff(resource.data.get('centerId', ''))
+                    && request.resource.data.get('centerId', '') == resource.data.get('centerId', '')
+                    && request.resource.data.get('stock', 0) >= 0;
+      allow delete: if isDirector();
+    }
+    match /inventory_moves/{id} {
+      allow read: if isStockStaff(resource.data.get('centerId', '')) || isAccountant();
+      allow create: if isStockStaff(request.resource.data.get('centerId', ''))
+                    && request.resource.data.get('byUid', '') == request.auth.uid
+                    && request.resource.data.get('type', '') in ['IN', 'ISSUE', 'RETURN', 'ADJUST']
+                    && (request.resource.data.get('type', '') != 'ISSUE' || isManager() || isDirector() || halfPaid(request.resource.data.get('admissionId', '')));
+      allow update: if false;
+      allow delete: if isDirector();
+    }
+    function halfPaid(admissionId) {
+      let a = get(/databases/$(database)/documents/admissions/$(admissionId)).data;
+      return a.get('totalPaid', 0) * 2 >= a.get('amount', 0) && a.get('amount', 0) > 0;
+    }
+
     match /settings/{settingId} {
       // Staff only. This collection holds the Front Desk password, which
       // anyone on the internet could read while this was `if true`.

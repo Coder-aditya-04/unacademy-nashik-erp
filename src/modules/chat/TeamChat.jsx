@@ -6,7 +6,7 @@ import { useToast } from '../../components/j/context';
 import { chatRooms, chatSeenAt, dmOther, dmRoom, fetchPeople, isDm, markChatSeen, sendChat, sendDm, subscribeMyChats, subscribeRoom } from '../../services/chatService';
 import { Ico, ic } from '../../components/Ico';
 
-const ROLE = { DIRECTOR: 'Director', MANAGER: 'Manager', ACCOUNTANT: 'Accounts', COUNSELLOR: 'Counsellor', COUNSELOR: 'Counsellor', STAFF: 'Counsellor', TELECALLER: 'Telecaller', FRONT_DESK: 'Front desk', BDE: 'BDE', RECOVERY: 'Recovery' };
+const ROLE = { DIRECTOR: 'Director', MANAGER: 'Manager', ACCOUNTANT: 'Accounts', COUNSELLOR: 'Counsellor', COUNSELOR: 'Counsellor', STAFF: 'Counsellor', TELECALLER: 'Telecaller', FRONT_DESK: 'Front desk', BDE: 'BDE', RECOVERY: 'Recovery', INVENTORY: 'Inventory' };
 const msOf = (v) => (v?.toMillis ? v.toMillis() : v?.seconds ? v.seconds * 1000 : Number(v) || 0);
 const timeOf = (ms) => new Date(ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 const dayOf = (ms) => {

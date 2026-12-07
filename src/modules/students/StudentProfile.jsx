@@ -4,13 +4,13 @@
 // cards say so instead of showing made-up numbers.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { doc, onSnapshot, getDoc, updateDoc, serverTimestamp, arrayUnion } from 'firebase/firestore';
+import { doc, onSnapshot, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { clearAdmissionsCache } from '../../services/cacheService';
 import { fetchBatches } from '../../services/batchService';
 import { db } from '../../firebase';
 import StudentManager from '../../components/StudentManager';
 import RecordPayment from '../../components/j/RecordPayment';
-import { canRecordPayment } from '../../services/recordPayment';
+import { canRecordPayment, markLeft, LEFT_REASONS } from '../../services/recordPayment';
 import { updatePaymentReminder } from '../../services/paymentService';
 import { Money, MoneyToggle } from '../../components/Money';
 import { Card, Empty, Contact, Count, Layer, Seg } from '../../components/j';
@@ -140,8 +140,7 @@ const ReminderCard = ({ a, userProfile, toast }) => {
 // A student who leaves (with or without a refund) is marked here, so the
 // fee reminders, Recovery and the batch stop counting them and the dropout
 // % on Refunds & dropouts includes them (Aditya, 6 Dec 2026).
-const LEFT_REASONS = ['Joined another institute', 'Shifted city', 'Fees', 'Health', 'Not happy with classes', 'Other'];
-const LeftCard = ({ a, userProfile, toast, isDirector }) => {
+const LeftCard = ({ a, userProfile, toast, isDirector, hideForm = false }) => {
     const left = ['DROPPED', 'DROPOUT', 'LEFT', 'CANCELLED'].includes(String(a.status || '').toUpperCase());
     const [why, setWhy] = useState('');
     const [note, setNote] = useState('');
@@ -150,14 +149,7 @@ const LeftCard = ({ a, userProfile, toast, isDirector }) => {
         if (!back && !why) { toast('✍️', 'Pick why the student left'); return; }
         setBusy(true);
         try {
-            const who = userProfile?.name || 'Team';
-            await updateDoc(doc(db, 'admissions', a.id), back
-                ? { status: a.statusBeforeLeft || 'ACTIVE', leftReason: null, leftNote: null, leftAt: null, leftBy: null, statusBeforeLeft: null, updatedAt: serverTimestamp() }
-                : { statusBeforeLeft: a.status || 'ACTIVE', status: 'DROPPED', leftReason: why, leftNote: note.trim(), leftAt: serverTimestamp(), leftBy: who, nextPaymentDate: null, updatedAt: serverTimestamp() });
-            if (a.leadId) {
-                await updateDoc(doc(db, 'leads', a.leadId), { timeline: arrayUnion({ type: 'NOTE', result: back ? 'Back to active' : 'Student left', note: back ? `Marked active again by ${who}` : `${why}${note.trim() ? ` · ${note.trim()}` : ''}`, date: new Date(), by: who }) }).catch(() => {});
-            }
-            clearAdmissionsCache();
+            await markLeft(a, { why, note, back }, userProfile);
             toast(back ? '↩️' : '🚪', back ? 'Marked active again' : 'Marked as left. Reminders stop for this student.');
         } catch (e) { toast('⚠️', `Could not save: ${e.message}`); }
         setBusy(false);
@@ -167,6 +159,7 @@ const LeftCard = ({ a, userProfile, toast, isDirector }) => {
             {isDirector && <button type="button" disabled={busy} onClick={() => save(true)} className="jb-act jb-act-line">{ic(busy ? 'Saving…' : 'Undo: mark active again')}</button>}
         </Card>
     );
+    if (hideForm) return null; // Dropout is in the payment card above
     return (
         <Card title="Student left?" sub="Give any refund above first, then mark the dropout" delay={70}>
             <div className="flex flex-wrap gap-1.5">
@@ -387,7 +380,7 @@ const StudentProfile = ({ userProfile }) => {
                     <div className="flex flex-col gap-4 min-w-0">
                     {v.bal > 0 && !(a.status === 'REFUNDED' || Number(a.refundAmount) > 0) && ['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'ADMIN', 'COUNSELLOR', 'BDE'].includes(role) && <ReminderCard a={a} userProfile={userProfile} toast={toast} />}
                     {canPay && <RecordPayment student={a} userProfile={userProfile} balance={v.bal} nextDue={(v.parts || []).find(p => !p.done)?.amount || 0} amountRef={amountRef} />}
-                    {['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'ADMIN'].includes(role) && ['ACTIVE', 'COMPLETED', 'TOKEN_PAID', 'REFUNDED', 'DROPPED', 'DROPOUT', 'LEFT', 'CANCELLED'].includes(String(a.status || '').toUpperCase()) && <LeftCard a={a} userProfile={userProfile} toast={toast} isDirector={role === 'DIRECTOR'} />}
+                    {['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'ADMIN'].includes(role) && ['ACTIVE', 'COMPLETED', 'TOKEN_PAID', 'REFUNDED', 'DROPPED', 'DROPOUT', 'LEFT', 'CANCELLED'].includes(String(a.status || '').toUpperCase()) && <LeftCard a={a} userProfile={userProfile} toast={toast} isDirector={role === 'DIRECTOR'} hideForm={canPay} />}
                     <Card title="Receipts" sub="Open, download or send on WhatsApp" delay={80}>
                         {v.pays.length === 0 && <Empty emoji="🌱">No payments yet.</Empty>}
                         <div className="flex flex-col gap-2">

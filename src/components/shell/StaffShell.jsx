@@ -21,7 +21,7 @@ const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map(
 
 // Sidebar. A white pill slides to the active page: the leading edge moves
 // first and the trailing edge catches up, as in the J design.
-const ROLE_SHORT = { DIRECTOR: 'Director', MANAGER: 'Manager', ACCOUNTANT: 'Accounts', COUNSELLOR: 'Counsellor', FRONT_DESK: 'Front desk', BDE: 'BDE', RECOVERY: 'Recovery', TELECALLER: 'Telecaller' };
+const ROLE_SHORT = { DIRECTOR: 'Director', MANAGER: 'Manager', ACCOUNTANT: 'Accounts', COUNSELLOR: 'Counsellor', FRONT_DESK: 'Front desk', BDE: 'BDE', RECOVERY: 'Recovery', TELECALLER: 'Telecaller', INVENTORY: 'Inventory' };
 
 const PageWait = () => (
     <div aria-label="Loading page" className="flex flex-col gap-4">
@@ -117,6 +117,7 @@ const TABS = {
     ACCOUNTANT: [['/staff/dashboard', '🏠', 'Home'], ['/staff/accounts', '🧾', 'Accounts'], ['/staff/recovery', '⏰', 'Dues'], ['/staff/take-admission', '➕', 'Admit']],
     COUNSELLOR: [['/staff/dashboard', '🏠', 'Home'], ['/staff/leads', '🎓', 'Leads'], ['/staff/calculator', '🧮', 'Quote'], ['/staff/my-admissions', '📁', 'Mine']],
     RECOVERY: [['/staff/dashboard', '📞', 'Calls']],
+    INVENTORY: [['/staff/inventory', '📦', 'Stock'], ['/staff/chat', '💬', 'Chat']],
     TELECALLER: [['/staff/tele/queue', '🎧', 'Queue'], ['/staff/leaderboard', '🏆', 'Ranks'], ['/staff/my-day', '📅', 'My day']],
     BDE: [['/staff/leads', '🎓', 'Leads'], ['/staff/calculator', '🧮', 'Quote']],
     FRONT_DESK: [['/staff/front-desk', '🛎️', 'Desk'], ['/staff/calculator', '🧮', 'Quote']],

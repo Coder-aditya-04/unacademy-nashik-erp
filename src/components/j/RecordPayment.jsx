@@ -3,7 +3,7 @@
 import React, { useRef, useState } from 'react';
 import { Card, Seg } from './index';
 import { useToast } from './context';
-import { recordPayment, PAY_MODES } from '../../services/recordPayment';
+import { recordPayment, markLeft, LEFT_REASONS, PAY_MODES } from '../../services/recordPayment';
 import { PROOF_ACCEPT } from '../../services/proofService';
 import { Ico, ic } from '../Ico';
 
@@ -19,17 +19,28 @@ const RecordPayment = ({ student, userProfile, balance = 0, nextDue = 0, amountR
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState('');
     const fileRef = useRef(null);
-    const refund = kind === 'REFUND';
+    const drop = kind === 'DROP';
+    const refund = kind === 'REFUND' || drop;
+    const [why, setWhy] = useState('');
+    const left = ['DROPPED', 'DROPOUT', 'LEFT', 'CANCELLED'].includes(String(student?.status || '').toUpperCase());
+    const deposit = Number(student?.securityDeposit) || 0;
     const quick = [nextDue, balance].filter((x, i, arr) => x > 0 && arr.indexOf(x) === i);
 
     const save = async () => {
         setErr('');
-        if (refund && !remarks.trim()) { setErr('Write why the money is going back.'); return; }
+        if (drop && !why) { setErr('Pick why the student is leaving.'); return; }
+        if (refund && !drop && !remarks.trim()) { setErr('Write why the money is going back.'); return; }
         setBusy(true);
         try {
-            await recordPayment({ student, refund, amount, mode, remarks, proofFile: file, userProfile });
-            toast(refund ? '↩️' : '🧾', refund ? `Refund of ${inr(amount)} saved` : `${inr(amount)} received · receipt is in the list`);
-            setAmount(''); setRemarks(''); setFile(null); setKind('PAY');
+            if (drop) {
+                if (Number(amount) > 0) await recordPayment({ student, refund: true, amount, mode, remarks: `Dropout: ${why}${remarks.trim() ? ` · ${remarks.trim()}` : ''}`, proofFile: file, userProfile });
+                await markLeft(student, { why, note: remarks }, userProfile);
+                toast('🚪', Number(amount) > 0 ? `Dropout saved with a refund of ${inr(amount)}. Reminders stop for this student.` : 'Dropout saved. Reminders stop for this student.');
+            } else {
+                await recordPayment({ student, refund, amount, mode, remarks, proofFile: file, userProfile });
+                toast(refund ? '↩️' : '🧾', refund ? `Refund of ${inr(amount)} saved` : `${inr(amount)} received · receipt is in the list`);
+            }
+            setAmount(''); setRemarks(''); setFile(null); setKind('PAY'); setWhy('');
             if (fileRef.current) fileRef.current.value = '';
         } catch (e) {
             console.error(e);
@@ -39,12 +50,21 @@ const RecordPayment = ({ student, userProfile, balance = 0, nextDue = 0, amountR
     };
 
     return (
-        <Card title={refund ? '↩️ Give a refund' : '🧾 Record a payment'} sub={refund ? 'The amount comes off what the student has paid' : `Still to pay ${inr(balance)}`}
+        <Card title={drop ? '🚪 Student is leaving (dropout)' : refund ? '↩️ Give a refund' : '🧾 Record a payment'} sub={drop ? 'Give any refund here; leave the amount empty if there is none' : refund ? 'The amount comes off what the student has paid' : `Still to pay ${inr(balance)}`}
             right={<Seg size="sm" label="Payment or refund" value={kind} onChange={(x) => { setKind(x); setErr(''); }} pillBg="var(--ink)" onInk="var(--on-ink)"
-                options={[{ value: 'PAY', label: 'Payment' }, { value: 'REFUND', label: 'Refund' }]} />} delay={60}>
+                options={[{ value: 'PAY', label: 'Payment' }, { value: 'REFUND', label: 'Refund' }, ...(left ? [] : [{ value: 'DROP', label: 'Dropout' }])]} />} delay={60}>
             <div className="flex flex-col gap-3">
+                {drop && (
+                    <div>
+                        <span className="block text-[12.5px] font-bold mb-1.5">Why is the student leaving?</span>
+                        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Why the student is leaving">
+                            {LEFT_REASONS.map(r => <button key={r} type="button" role="radio" aria-checked={why === r} onClick={() => setWhy(r)} className={`jb-act ${why === r ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(r)}</button>)}
+                        </div>
+                        {deposit > 0 && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}>{ic(`The ${inr(deposit)} security deposit is refundable. Add it to the refund amount.`)}</p>}
+                    </div>
+                )}
                 <label className="block">
-                    <span className="block text-[12.5px] font-bold mb-1.5">Amount</span>
+                    <span className="block text-[12.5px] font-bold mb-1.5">{ic(drop ? 'Refund amount (optional)' : 'Amount')}</span>
                     <span className="flex items-center gap-2 rounded-[14px] px-3" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
                         <span className="text-[18px] font-extrabold" style={{ color: 'var(--muted)' }}>₹</span>
                         <input ref={amountRef} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="0"
@@ -69,8 +89,8 @@ const RecordPayment = ({ student, userProfile, balance = 0, nextDue = 0, amountR
                 </label>
                 {refund && (
                     <label className="block">
-                        <span className="block text-[12.5px] font-bold mb-1.5">Why the refund</span>
-                        <textarea rows={2} value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="e.g. Left after the first month, as per refund rule" className="jb-input" />
+                        <span className="block text-[12.5px] font-bold mb-1.5">{ic(drop ? 'Note' : 'Why the refund')}</span>
+                        <textarea rows={2} value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder={drop ? 'e.g. Moved to Pune with family' : 'e.g. Left after the first month, as per refund rule'} className="jb-input" />
                     </label>
                 )}
                 <div>
@@ -83,11 +103,11 @@ const RecordPayment = ({ student, userProfile, balance = 0, nextDue = 0, amountR
                     </label>
                 </div>
                 {err && <p role="alert" className="text-[13px] font-semibold px-3 py-2 rounded-xl" style={{ background: 'var(--t-coral)' }}>{ic(err)}</p>}
-                <button type="button" disabled={busy || !(Number(amount) > 0)} onClick={save}
+                <button type="button" disabled={busy || (drop ? !why : !(Number(amount) > 0))} onClick={save}
                     className="jb-act jb-act-ink justify-center !py-3 disabled:opacity-50">
-                    {ic(busy ? 'Saving…' : refund ? `Save refund${Number(amount) > 0 ? ' of ' + inr(amount) : ''}` : `Receive ${Number(amount) > 0 ? inr(amount) : 'payment'}`)}
+                    {ic(busy ? 'Saving…' : drop ? `Save dropout${Number(amount) > 0 ? ' and refund ' + inr(amount) : ''}` : refund ? `Save refund${Number(amount) > 0 ? ' of ' + inr(amount) : ''}` : `Receive ${Number(amount) > 0 ? inr(amount) : 'payment'}`)}
                 </button>
-                <p className="text-[12px]" style={{ color: 'var(--muted)' }}>A receipt is made straight away and shows in the list below.</p>
+                <p className="text-[12px]" style={{ color: 'var(--muted)' }}>{ic(drop ? 'The student shows on Refunds & dropouts. The Director can undo it.' : 'A receipt is made straight away and shows in the list below.')}</p>
             </div>
         </Card>
     );

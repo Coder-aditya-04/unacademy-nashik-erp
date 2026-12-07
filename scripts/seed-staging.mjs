@@ -46,6 +46,7 @@ const STAFF = [
   { uid: 'bde1', email: 'bde@test.local', name: 'Test BDE', role: 'BDE', centerId: 'UN_COLLEGE' },
   { uid: 'tc1', email: 'telecaller1@test.local', name: 'Pooja Telecaller', role: 'TELECALLER', centerId: 'UN_COLLEGE' },
   { uid: 'tc2', email: 'telecaller2@test.local', name: 'Sakshi Telecaller', role: 'TELECALLER', centerId: 'UN_COLLEGE' },
+  { uid: 'inv1', email: 'inventory@test.local', name: 'Test Inventory', role: 'INVENTORY', centerId: 'UN_COLLEGE' },
 ];
 
 // Small deterministic random so every seed gives the same data.

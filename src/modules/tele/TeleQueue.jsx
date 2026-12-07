@@ -12,7 +12,7 @@ import { subscribeMyQueue, subscribeCalls, logCall, setTeleRating } from '../../
 import { RatingPicker } from '../../components/j/LeadBits';
 import { CallRecording } from '../../components/j/CallRecording';
 import { getCounsellorsByCenter } from '../../services/userService';
-import { inApp, dial as phoneDial, talkTimeFromLog, uploadRecording } from '../../services/phone';
+import { inApp, dial as phoneDial, talkTimeFromLog, uploadRecording, onCallEnded, canComeBack, openComeBackSettings } from '../../services/phone';
 import { ratingText } from '../../utils/timeline';
 import { STAGE, STAGES, RESULTS, RESULT, resultOf, groupOf, VISITED } from './constants';
 import { workTime } from './workTime.js';
@@ -208,8 +208,17 @@ const TeleQueue = ({ userProfile }) => {
             }
         };
         document.addEventListener('visibilitychange', onVis);
-        return () => document.removeEventListener('visibilitychange', onVis);
+        // The app also hears the hang-up itself, even if the page never hid.
+        const off = onCallEnded(() => {
+            if (!calling) return;
+            const lead = (leads || []).find(l => l.id === calling.id);
+            if (lead) setSheet(s => s || { lead, started: calling.at, number: calling.number });
+            setCalling(null); away.current = null;
+        });
+        return () => { document.removeEventListener('visibilitychange', onVis); off(); };
     }, [calling, leads]);
+    const [comeBack, setComeBack] = useState(true);
+    useEffect(() => { canComeBack().then(setComeBack); }, []);
 
     const stats = useMemo(() => ({
         work: workTime(calls),
@@ -280,6 +289,12 @@ const TeleQueue = ({ userProfile }) => {
                 </div>
             )}
 
+            {inApp() && !comeBack && (
+                <div className="flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3" style={{ background: 'var(--t-butter)' }}>
+                    <span className="flex-1 min-w-[200px] text-[13.5px]"><b className="block">Come back to the app after each call</b>Turn on "Display over other apps" for KAP ERP. Until then, tap the "Call ended" notification.</span>
+                    <button type="button" className="jb-act jb-act-ink" onClick={() => { openComeBackSettings(); setTimeout(() => canComeBack().then(setComeBack), 4000); }}>Turn it on</button>
+                </div>
+            )}
             <TargetCard userProfile={userProfile} compact />
 
             <div className="jb-grid4">

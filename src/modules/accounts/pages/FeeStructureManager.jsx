@@ -41,6 +41,7 @@ const FeeStructureManager = ({ userProfile }) => {
             total: 0,
             basePrice: 0,
             fixedAmt: 5000,
+            deposit: 5000,
             installments: 3,
             intervalMonths: 3
         });
@@ -272,6 +273,10 @@ const FeeStructureManager = ({ userProfile }) => {
                                         ))}
                                     </div>
                                     <div className="mt-4 pt-4 flex flex-wrap items-end justify-between gap-3" style={{ borderTop: '1px solid var(--line)' }}>
+                                        <label className="block">
+                                            <span className="block text-[11.5px] font-semibold mb-1" style={{ color: 'var(--muted)' }}>Security deposit (refundable, inside the total)</span>
+                                            <input type="number" name="deposit" value={editForm.deposit ?? 5000} onChange={handleFormChange} className="jb-input !w-28 font-mono text-[13px]" />
+                                        </label>
                                         <label className="block">
                                             <span className="block text-[11.5px] font-semibold mb-1" style={{ color: 'var(--muted)' }}>Fixed buffer (internal)</span>
                                             <input type="number" name="fixedAmt" value={editForm.fixedAmt ?? 0} onChange={handleFormChange} className="jb-input !w-28 font-mono text-[13px]" />

@@ -28,7 +28,7 @@ const TimelineRecording = ({ callId }) => {
 
 const FILTERS = [['all', 'All'], ['call', '📞 Calls'], ['change', '✏️ Changes'], ['rating', '⭐ Rating'], ['fee', '💰 Fees']];
 const when = (ms) => new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-const ROLE = { TELECALLER: 'Telecaller', COUNSELLOR: 'Counsellor', MANAGER: 'Manager', DIRECTOR: 'Director', ACCOUNTANT: 'Accounts', RECOVERY: 'Recovery', BDE: 'BDE', FRONT_DESK: 'Front desk' };
+const ROLE = { TELECALLER: 'Telecaller', COUNSELLOR: 'Counsellor', MANAGER: 'Manager', DIRECTOR: 'Director', ACCOUNTANT: 'Accounts', RECOVERY: 'Recovery', BDE: 'BDE', FRONT_DESK: 'Front desk', INVENTORY: 'Inventory' };
 const roleLabel = (r) => ROLE[String(r || '').toUpperCase()] || r || '';
 
 export const FullTimeline = ({ events: base = [], max = 60, phones, user }) => {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAsk } from '../../../components/j/Ask';
 import { createLead, updateLead, checkLeadExists } from '../../../services/leadService';
+import { walkInFromTele } from '../../../services/teleService';
 import { Ico, ic } from '../../../components/Ico';
 import { getCounsellorsByCenter, fetchBDEList } from '../../../services/userService'; // Import Staff Service
 
@@ -149,12 +150,31 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                 source: src,
                 date: date,
                 assignedTo: check.lead.assignedByName || 'Unassigned',
-                id: check.lead.id
+                id: check.lead.id,
+                tele: check.lead.tele ? check.lead : null,
             });
         } else {
             // Only clear warning if it matches the generic type we are checking
             setDuplicateWarning(prev => (prev?.type === type ? null : prev));
         }
+    };
+
+    // A number already in telecalling: the parents are here, so the lead
+    // moves to a counsellor's Admissions with its calls and caller credit.
+    const [walking, setWalking] = useState(false);
+    const meCounsellor = ['COUNSELOR', 'COUNSELLOR'].includes(String(userProfile?.role || '').toUpperCase());
+    const takeTele = async () => {
+        const tele = duplicateWarning?.tele;
+        const c = meCounsellor ? { uid: userProfile.uid, name: userProfile.name } : counselors.find(x => x.uid === formData.assignedTo);
+        if (!tele || !c || walking) return;
+        setWalking(true);
+        try {
+            await walkInFromTele(tele, { uid: c.uid, name: c.name }, userProfile, { status: 'ASSIGNED' });
+            setDuplicateWarning(null);
+            await ask({ title: 'Moved to Admissions', body: `${tele.studentName || 'This lead'} is now with ${c.name} in Admissions. The calls so far stay on the lead.` });
+            if (onSuccess) onSuccess();
+        } catch (e) { console.error(e); await ask({ title: 'Could not move this lead', body: e.message || 'Try again.' }); }
+        setWalking(false);
     };
 
     const handlePhoneBlur = () => {
@@ -354,7 +374,13 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                         <div role="alert" className="jb-pop flex items-start gap-3 p-3.5 rounded-2xl" style={{ background: 'var(--t-coral)' }}>
                             <span aria-hidden="true" className="text-[20px]"><Ico e="⛔" /></span>
                             <div className="text-[13px]"><b className="block text-[14px]">This number is already in the system</b>
-                                {ic(duplicateWarning.name)} · with {ic(duplicateWarning.assignedTo)} · added {ic(duplicateWarning.date)}. Search the number at the top to open that enquiry instead.</div>
+                                {ic(duplicateWarning.name)} · with {ic(duplicateWarning.assignedTo)} · added {ic(duplicateWarning.date)}. {duplicateWarning.tele ? 'If the parents came to meet us, move it to Admissions. Its calls stay with it.' : 'Search the number at the top to open that enquiry instead.'}
+                                {duplicateWarning.tele && (
+                                    <span className="flex flex-wrap gap-2 mt-2.5">
+                                        {!meCounsellor && counselors.map(c => <button key={c.uid} type="button" onClick={() => set('assignedTo', c.uid)} aria-pressed={formData.assignedTo === c.uid} className="rounded-full px-3 py-[7px] text-[12.5px] font-semibold" style={chipStyle(formData.assignedTo === c.uid)}>{ic(c.name)}</button>)}
+                                        <button type="button" disabled={walking || (!meCounsellor && !counselors.some(c => c.uid === formData.assignedTo))} onClick={takeTele} className="jb-act jb-act-ink !py-2 disabled:opacity-50">{ic(walking ? 'Moving…' : meCounsellor ? 'Take it to my Admissions' : 'Send to this counsellor')}</button>
+                                    </span>
+                                )}</div>
                         </div>
                     )}
 

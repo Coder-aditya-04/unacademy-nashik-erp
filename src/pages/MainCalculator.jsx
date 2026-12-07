@@ -253,7 +253,7 @@ const MainCalculator = ({ center, userProfile }) => {
     };
     const waText = () => [
         `Fee plan for ${name.trim()} · ${courseLine}`,
-        `Total ${inr(result.landingFee)}${saved ? ` (you save ${inr(saved)})` : ''}`,
+        `Total ${inr(result.landingFee)}${saved ? ` (you save ${inr(saved)})` : ''}${result.deposit > 0 ? `, includes ${inr(result.deposit)} refundable security deposit` : ''}`,
         ...schedule.map(r => `${typeof r.id === 'number' ? `Part ${r.id}` : r.id}: ${inr(r.amount)} · ${nice(r.dueDate)}`),
         `Quote ${quoteNo.current} · ${userProfile?.name || 'KAP Edutech'}, Unacademy ${CENTRE_NAME[center?.id] || center?.name || 'Nashik'}`,
     ].join('\n');
@@ -516,6 +516,7 @@ const ParentView = ({ name, courseLine, result, saved, discPct, reason, schedule
                             <p className="text-[13px]" style={{ color: '#5B6770' }}>{ic(courseLine)}</p>
                             <b className="block text-[38px] font-extrabold tracking-tight mt-1"><Count value={result.landingFee} format={inr} /></b>
                             {saved > 0 && <p className="text-[13px]"><s style={{ color: '#8A949B' }}>{inr(result.originalTotal)}</s> · you save <b style={{ color: '#3E8E44' }}>{inr(saved)}</b></p>}
+                            {result.deposit > 0 && <p className="text-[12.5px] mt-0.5" style={{ color: '#8A949B' }}>{ic(`includes ${inr(result.deposit)} refundable security deposit`)}</p>}
                             {saved > 0 && <span className="inline-block mt-2 text-[12.5px] font-bold px-3 py-1 rounded-full" style={{ background: '#FFFFFF', color: '#3E8E44', boxShadow: '0 0 0 1px #CFE3CF' }}><Ico e="🎓" /> {Math.round(discPct)}% {reason.toLowerCase()} scholarship</span>}
                         </div>
                         {saved > 0 && <Dial pct={discPct} size={130} on="#63B868" off="#DCEBDD"><b className="block text-[26px]">{Math.round(discPct)}%</b><span className="text-[12px]" style={{ color: '#5B6770' }}>saved</span></Dial>}

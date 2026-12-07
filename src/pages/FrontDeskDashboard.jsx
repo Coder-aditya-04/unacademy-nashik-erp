@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, Timestamp, updateDoc, where, arrayUnion } from 'firebase/firestore';
 import { db } from '../firebase';
 import { createLead, findPhoneEverywhere } from '../services/leadService';
+import { walkInFromTele } from '../services/teleService';
 import { managerCentre, centreIds } from '../services/scope';
 import { getCounsellorsByCenter } from '../services/userService';
 import { getCachedAdmissions } from '../services/cacheService';
@@ -169,6 +170,17 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
         } catch (e) { console.error(e); toast('⚠️', 'Could not update. This enquiry may belong to another centre.'); }
     };
 
+    const sendTele = async (tele) => {
+        if (!tele?.id || !chosen || saving) return;
+        setSaving(true);
+        try {
+            await walkInFromTele(tele, { uid: chosen.uid, name: chosen.name }, userProfile, { status: 'ASSIGNED', walkInDay: today(), walkIn: walkIn(chosen.uid, chosen.name) });
+            toast('🛎️', `${chosen.name} can see ${tele.studentName || 'them'} is here`);
+            setPhone(''); setPick('');
+        } catch (e) { console.error(e); toast('⚠️', e.message || 'Could not send this lead'); }
+        setSaving(false);
+    };
+
     const move = async (l, status) => {
         try { await updateDoc(doc(db, 'leads', l.id), { 'walkIn.status': status, [`walkIn.${status === 'WITH' ? 'calledAt' : 'doneAt'}`]: Date.now(), lastUpdated: serverTimestamp() }); }
         catch (e) { console.error(e); toast('⚠️', 'Could not update the queue'); }
@@ -215,11 +227,15 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
                             <p className="text-[13px] mt-1">
                                 {ic(check.adm ? `${check.adm.studentName || 'A student'} · ${programLabel(check.adm.program) || 'admitted'}${check.adm.rollNumber ? ` · roll ${check.adm.rollNumber}` : ''} · already admitted.`
                                     : check.lead ? `${check.lead.studentName || 'An enquiry'} · ${programLabel(check.lead.courseInterest) || 'course not set'} · counsellor ${check.lead.assignedByName || 'not assigned'}${lastCall(check.lead) ? ` · ${lastCall(check.lead)}` : ''}.`
-                                    : `${check.tele.studentName || 'A lead'} · in telecalling with ${check.tele.assignedToName || 'no caller yet'}${check.tele.campaignName ? ` (${check.tele.campaignName})` : ''}. Ask the Manager to book the visit from Telecalling.`)}
+                                    : `${check.tele.studentName || 'A lead'} · in telecalling with ${check.tele.assignedToName || 'no caller yet'}${check.tele.campaignName ? ` (${check.tele.campaignName})` : ''}. Pick the counsellor who will meet them. Their calls stay with the lead and the caller keeps the credit.`)}
                                 {' '}A second record can't be made with the same number.
                             </p>
                             <div className="flex flex-wrap gap-2 mt-3">
                                 {(check.adm || check.lead) && <button type="button" onClick={() => navigate(check.adm ? `/staff/student/${check.adm.id}` : `/staff/leads/${check.lead.id}`)} className="jb-act jb-act-ink !py-2.5">Open {ic(String((check.adm || check.lead).studentName || '').split(' ')[0] || 'the')}'s record</button>}
+                                {!check.adm && !check.lead && check.tele && counsellors.map(c => (
+                                    <button key={c.uid} type="button" aria-pressed={pick === c.uid} onClick={() => setPick(c.uid)} className="jb-act !py-2.5" style={pick === c.uid ? { background: 'var(--panel)', color: 'var(--ink)', boxShadow: '0 0 0 2px var(--ink)' } : { background: 'var(--panel)', color: 'var(--ink)' }}>{ic(c.name)}</button>
+                                ))}
+                                {!check.adm && !check.lead && check.tele && <button type="button" disabled={!chosen || saving} onClick={() => sendTele(check.tele)} className="jb-act jb-act-ink !py-2.5 disabled:opacity-50">{ic(saving ? 'Sending…' : chosen ? `Send to ${chosen.name.split(' ')[0]} as walk-in` : 'Pick a counsellor')}</button>}
                                 {check.lead && <button type="button" onClick={() => tellCounsellor(check.lead)} className="jb-act !py-2.5" style={{ background: 'var(--panel)', color: 'var(--ink)' }}>Tell {ic(String(check.lead.assignedByName || 'the counsellor').split(' ')[0])} they're here</button>}
                             </div>
                         </div>

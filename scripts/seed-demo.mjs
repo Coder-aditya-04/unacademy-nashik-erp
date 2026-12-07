@@ -21,6 +21,7 @@ const LIVE_PROJECT = 'unacademy-nashik-erp';
 const argProject = process.argv.find((a) => a.startsWith('--project='))?.split('=')[1];
 const onEmulator = !!process.env.FIRESTORE_EMULATOR_HOST;
 const remove = process.argv.includes('--remove');
+const directorOnly = process.argv.includes('--director-only'); // one test Director login, no demo data
 if (argProject === LIVE_PROJECT || (!onEmulator && !argProject)) {
   console.error('Refusing: demo data goes to staging or the emulators only, never live.');
   process.exit(1);
@@ -165,4 +166,12 @@ async function add() {
   STAFF.forEach((x) => console.log(`  ${x.role.padEnd(11)} ${x.email}`));
 }
 
-await (remove ? removeAll() : add());
+async function directorLogin() {
+  const st = STAFF[0];
+  await auth.getUser(st.uid).then(() => auth.updateUser(st.uid, { password: PASSWORD }))
+    .catch(() => auth.createUser({ uid: st.uid, email: st.email, password: PASSWORD, displayName: st.name }));
+  await db.doc(`users/${st.uid}`).set({ ...st, id: st.uid, verified: true, isActive: true, demo: true, createdAt: Timestamp.now() });
+  console.log(`Test Director login ready: ${st.email}. No demo records added.`);
+}
+
+await (remove ? removeAll() : directorOnly ? directorLogin() : add());

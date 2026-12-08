@@ -192,7 +192,10 @@ export const Card = ({ title, sub, right, children, className = '', delay = 0, p
 );
 
 export const Empty = ({ emoji = '🎉', children }) => (
-    <p className="text-center text-[14px] font-semibold py-8" style={{ color: 'var(--muted)' }}><span aria-hidden="true" className="jb-pop mr-1">{ic(emoji)}</span>{ic(children)}</p>
+    <div className="flex flex-col items-center text-center gap-2.5 py-8 px-4">
+        <span aria-hidden="true" className="jb-pop w-12 h-12 rounded-full grid place-items-center text-[20px]" style={{ background: 'var(--cream2, #F4EFE6)' }}>{ic(emoji)}</span>
+        <p className="text-[14px] font-semibold max-w-[440px]" style={{ color: 'var(--muted)' }}>{ic(children)}</p>
+    </div>
 );
 
 /* ---------------- Call and WhatsApp ---------------- */

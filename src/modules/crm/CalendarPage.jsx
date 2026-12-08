@@ -123,7 +123,23 @@ const CalendarPage = ({ userProfile }) => {
                 <Card pad={20} delay={80}>
                     <div className="flex items-center justify-between gap-2 mb-3">
                         <b className="text-[15px]">{label(week, { day: 'numeric', month: 'short' })} – {label(last, { day: 'numeric', month: 'short', year: 'numeric' })}</b>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
+                            {(() => {
+                                const d = new Date(week + 3 * DAY); // the week's Thursday decides its month
+                                const jump = (y, mo) => setWeek(mondayOf(new Date(y, mo, 1).getTime() + 3 * DAY));
+                                const yNow = new Date().getFullYear();
+                                const sel = 'jb-input !w-auto !py-2 !rounded-full text-[13px] font-semibold';
+                                return (
+                                    <>
+                                        <select aria-label="Month" className={sel} value={d.getMonth()} onChange={e => jump(d.getFullYear(), Number(e.target.value))}>
+                                            {Array.from({ length: 12 }, (_, i) => <option key={i} value={i}>{new Date(2026, i, 1).toLocaleDateString('en-IN', { month: 'long' })}</option>)}
+                                        </select>
+                                        <select aria-label="Year" className={sel} value={d.getFullYear()} onChange={e => jump(Number(e.target.value), d.getMonth())}>
+                                            {[yNow - 1, yNow, yNow + 1].concat(d.getFullYear() > yNow + 1 || d.getFullYear() < yNow - 1 ? [d.getFullYear()] : []).map(y => <option key={y} value={y}>{y}</option>)}
+                                        </select>
+                                    </>
+                                );
+                            })()}
                             <button type="button" className="jb-act jb-act-line" onClick={() => setWeek(w => w - 7 * DAY)} aria-label="Previous week">‹</button>
                             <button type="button" className="jb-act jb-act-soft" onClick={() => setWeek(mondayOf(Date.now()))}>This week</button>
                             <button type="button" className="jb-act jb-act-line" onClick={() => setWeek(w => w + 7 * DAY)} aria-label="Next week">›</button>

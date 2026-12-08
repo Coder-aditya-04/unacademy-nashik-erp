@@ -15,15 +15,15 @@ const Ring = ({ pct, size = 92, children }) => {
         <div className="relative shrink-0" style={{ width: size, height: size }}>
             <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true" style={{ transform: 'rotate(-90deg)' }}>
                 <circle cx="50" cy="50" r={r} fill="none" strokeWidth="11" style={{ stroke: 'var(--track)' }} />
-                <circle cx="50" cy="50" r={r} fill="none" strokeWidth="11" strokeLinecap="round"
-                    style={{ stroke: pct >= 100 ? 'var(--ok)' : 'var(--leaf, var(--ok))', strokeDasharray: `${(L * Math.min(100, pct)) / 100} ${L}`, transition: 'stroke-dasharray .9s cubic-bezier(.22,1,.36,1)' }} />
+                {pct > 0 && <circle cx="50" cy="50" r={r} fill="none" strokeWidth="11" strokeLinecap="round"
+                    style={{ stroke: pct >= 100 ? 'var(--ok)' : 'var(--leaf, var(--ok))', strokeDasharray: `${(L * Math.min(100, pct)) / 100} ${L}`, transition: 'stroke-dasharray .9s cubic-bezier(.22,1,.36,1)' }} />}
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">{ic(children)}</div>
         </div>
     );
 };
 
-const TargetCard = ({ userProfile, compact = false }) => {
+const TargetCard = ({ userProfile, compact = false, hideBehind = false }) => {
     const toast = useToast();
     const { rows, targets } = useBoard({ period: 'TODAY', centre: userProfile?.centerId || 'ALL', money: false });
     const [reason, setReason] = useState(null); // null = closed, string = editing
@@ -38,7 +38,7 @@ const TargetCard = ({ userProfile, compact = false }) => {
     const rank = ranked(team, 'pct').find(r => r.uid === me.uid)?.rank;
     const left = Math.max(0, me.todayTarget - me.todayTalk);
     const now = new Date();
-    const behind = me.todayTarget > 0 && me.todayTalk < me.todayTarget * expectedShare(now) * 0.8 && now.getHours() >= 13;
+    const behind = !hideBehind && me.todayTarget > 0 && me.todayTalk < me.todayTarget * expectedShare(now) * 0.8 && now.getHours() >= 13;
 
     const sendReason = async () => {
         if (!reason.trim()) return;
@@ -65,15 +65,14 @@ const TargetCard = ({ userProfile, compact = false }) => {
                     </p>
                     {counsellor && (
                         <p className="text-[12.5px] mt-1" style={{ color: 'var(--muted)' }}>
-                            <Ico e="🧑‍🏫" /> {ic(me.todaySessions)} parent{ic(me.todaySessions === 1 ? '' : 's')} counselled today · each takes {ic(targets.sessionMin)} min off the {dur(targets.counsellorMin * 60)} target
+                            <Ico e="🧑‍🏫" /> {ic(me.todaySessions)} parent{ic(me.todaySessions === 1 ? '' : 's')} counselled today · each saved fee quote takes {ic(targets.sessionMin)} min off the {dur(targets.counsellorMin * 60)} target
                         </p>
                     )}
                 </div>
                 <div className="flex flex-col items-stretch gap-2 shrink-0">
                     {rank && team.length > 1 && (
-                        <Link to="/staff/leaderboard" className="jb-act" style={{ background: 'var(--t-blue)', color: 'var(--ink)' }}><Ico e="🏆" /> #{ic(rank)} of {ic(team.length)}</Link>
+                        <Link to="/staff/leaderboard" className="jb-act justify-center" style={{ background: 'var(--t-blue)', color: 'var(--ink)' }} aria-label={`Your rank: ${rank} of ${team.length}. Open the leaderboard`}><Ico e="🏆" /> Rank {ic(rank)} of {ic(team.length)}</Link>
                     )}
-                    {counsellor && <span className="text-[12px] text-center" style={{ color: 'var(--muted)' }}>Counted when you save a fee quote</span>}
                 </div>
             </div>
             {(behind || me.reason) && reason === null && (

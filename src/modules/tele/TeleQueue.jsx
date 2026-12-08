@@ -267,7 +267,7 @@ const TeleQueue = ({ userProfile }) => {
     if (leads === null) return <div className="jb-sk h-[480px] rounded-3xl" />;
 
     return (
-        <div className="space-y-5 max-w-[980px]">
+        <div className="space-y-5 w-full">
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="jb-h text-[26px]">Calling queue</h1>
@@ -295,7 +295,7 @@ const TeleQueue = ({ userProfile }) => {
                     <button type="button" className="jb-act jb-act-ink" onClick={() => { openComeBackSettings(); setTimeout(() => canComeBack().then(setComeBack), 4000); }}>Turn it on</button>
                 </div>
             )}
-            <TargetCard userProfile={userProfile} compact />
+            <TargetCard userProfile={userProfile} compact hideBehind={(leads || []).length === 0} />
 
             <div className="jb-grid4">
                 <Tile tone="blue" emoji="📋" title="Left to call" value={<Count value={v.queue.length} />} sub={`${(leads || []).length} leads with you`} />
@@ -354,7 +354,19 @@ const TeleQueue = ({ userProfile }) => {
             )}
 
             {view !== 'QUEUE' ? null : !cur ? (
-                <Card><Empty emoji="🎉">Queue done. New leads appear here as soon as your Manager shares them.</Empty></Card>
+                <Card>
+                    <div className="flex flex-col items-center text-center py-6 gap-2">
+                        <span aria-hidden="true" className="jb-pop w-14 h-14 rounded-full grid place-items-center text-[22px]" style={{ background: 'var(--t-sage)' }}><Ico e="✅" /></span>
+                        <b className="text-[18px] font-extrabold">{ic((leads || []).length ? 'All caught up' : 'No leads with you yet')}</b>
+                        <p className="text-[13.5px] max-w-[420px]" style={{ color: 'var(--muted)' }}>{ic((leads || []).length ? 'Nobody is due for a call right now. Call-backs come back here on their day.' : 'New leads show here as soon as your Manager shares a campaign with you.')}</p>
+                        {(leads || []).length > 0 && (
+                            <div className="flex flex-wrap justify-center gap-2 mt-1">
+                                <button type="button" className="jb-act jb-act-line" onClick={() => setView('FOLLOW')}><Ico e="⏰" /> See follow-ups</button>
+                                <button type="button" className="jb-act jb-act-line" onClick={() => setView('ALL')}><Ico e="📋" /> All my leads</button>
+                            </div>
+                        )}
+                    </div>
+                </Card>
             ) : (
                 <div className="jb-grid21">
                     <Card delay={60}>

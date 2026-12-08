@@ -5,6 +5,7 @@ import { HostelFeesEditor } from '../../../components/j/HostelFees';
 import { X, Trash2, Copy } from 'lucide-react';
 import { Seg, Empty } from '../../../components/j';
 import { Money } from '../../../components/Money';
+import { Ico, ic } from '../../../components/Ico';
 
 const FeeStructureManager = ({ userProfile }) => {
     const { feeStructures, loading, error, reloadFees } = useFeeStructure();
@@ -40,6 +41,7 @@ const FeeStructureManager = ({ userProfile }) => {
             total: 0,
             basePrice: 0,
             fixedAmt: 5000,
+            deposit: 5000,
             installments: 3,
             intervalMonths: 3
         });
@@ -177,7 +179,7 @@ const FeeStructureManager = ({ userProfile }) => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">{[0, 1, 2].map(k => <div key={k} className="j-sk h-24 rounded-[24px]" />)}</div>
         </div>
     );
-    if (error) return <div className="jb-card max-w-xl mx-auto text-center" style={{ padding: 20 }} role="alert">Couldn't load fees: {error.message || 'Unknown error'}</div>;
+    if (error) return <div className="jb-card max-w-xl mx-auto text-center" style={{ padding: 20 }} role="alert">Couldn't load fees: {ic(error.message || 'Unknown error')}</div>;
 
     // Filter Keys based on Tab
     const allKeys = feeStructures ? Object.keys(feeStructures).sort() : [];
@@ -200,8 +202,7 @@ const FeeStructureManager = ({ userProfile }) => {
                 </div>
                 <div className="max-w-full overflow-x-auto jb-scroll">
                     <Seg label="Fee list" value={activeTab} onChange={(v) => { setActiveTab(v); setEditingKey(null); }} options={[
-                        { value: 'STANDARD', label: 'College Rd & Nashik Rd' },
-                        { value: 'PRAYAS', label: 'Prayas' },
+                        { value: 'STANDARD', label: 'Course fees' },
                         { value: 'HOSTEL', label: '🏠 Hostel' },
                     ]} />
                 </div>
@@ -209,7 +210,7 @@ const FeeStructureManager = ({ userProfile }) => {
 
             {activeTab === 'HOSTEL' ? <HostelFeesEditor userProfile={userProfile} /> : (<>
             <div className="jb-card jb-rise flex flex-wrap items-center justify-between gap-3" style={{ padding: 14 }}>
-                <span className="font-bold text-[14px] px-1">{filteredKeys.length} course{filteredKeys.length === 1 ? '' : 's'}</span>
+                <span className="font-bold text-[14px] px-1">{ic(filteredKeys.length)} course{ic(filteredKeys.length === 1 ? '' : 's')}</span>
                 <div className="flex gap-2 flex-wrap">
                     {activeTab === 'PRAYAS' && filteredKeys.length === 0 && (
                         <button type="button" onClick={handleCloneStandardToPrayas} className="jb-act jb-act-soft"><Copy className="w-4 h-4 inline mr-1" /> Copy standard fees</button>
@@ -227,8 +228,8 @@ const FeeStructureManager = ({ userProfile }) => {
                                 className="jb-rise jb-lift w-full text-left rounded-[20px] px-4 py-3.5 flex items-center justify-between gap-3"
                                 style={{ background: on ? 'var(--t-sage)' : 'var(--panel)', border: on ? '2px solid var(--ink)' : '1px solid var(--line)', animationDelay: `${Math.min(n, 12) * 25}ms`, color: 'var(--ink)' }}>
                                 <span className="min-w-0">
-                                    <span className="block font-bold text-[14.5px] truncate">{feeStructures[key].name}</span>
-                                    <span className="block text-[11.5px] font-mono truncate" style={{ color: 'var(--muted)' }}>{key}</span>
+                                    <span className="block font-bold text-[14.5px] truncate">{ic(feeStructures[key].name)}</span>
+                                    <span className="block text-[11.5px] font-mono truncate" style={{ color: 'var(--muted)' }}>{ic(key)}</span>
                                 </span>
                                 <span className="font-bold text-[15px] shrink-0"><Money value={Number(feeStructures[key].total) || 0} /></span>
                             </button>
@@ -242,7 +243,7 @@ const FeeStructureManager = ({ userProfile }) => {
                         <div className="jb-card jb-rise overflow-hidden" style={{ padding: 0 }}>
                             <div className="px-5 py-4 flex items-center justify-between gap-3" style={{ background: 'var(--t-blue)' }}>
                                 <h2 className="jb-h text-[18px] leading-tight min-w-0 truncate">
-                                    {isCreating ? `New course · ${activeTab === 'PRAYAS' ? 'Prayas' : 'Standard'}` : feeStructures[editingKey]?.name}
+                                    {ic(isCreating ? `New course · ${activeTab === 'PRAYAS' ? 'Prayas' : 'Standard'}` : feeStructures[editingKey]?.name)}
                                 </h2>
                                 <button type="button" onClick={() => setEditingKey(null)} aria-label="Close" className="jb-act jb-act-line" style={{ padding: '6px 10px' }}><X className="w-4 h-4" /></button>
                             </div>
@@ -266,12 +267,16 @@ const FeeStructureManager = ({ userProfile }) => {
                                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                         {PARTS.map(([k, l]) => (
                                             <label key={k} className="block rounded-2xl p-3" style={{ background: 'var(--panel)', border: k === 'tuition' ? '2px solid var(--ink)' : '1px solid var(--line)' }}>
-                                                <span className="block text-[11.5px] font-semibold mb-1" style={{ color: 'var(--muted)' }}>{l}</span>
+                                                <span className="block text-[11.5px] font-semibold mb-1" style={{ color: 'var(--muted)' }}>{ic(l)}</span>
                                                 <input type="number" name={k} value={editForm[k] ?? 0} onChange={handleFormChange} className="w-full bg-transparent outline-none font-bold text-[16px]" />
                                             </label>
                                         ))}
                                     </div>
                                     <div className="mt-4 pt-4 flex flex-wrap items-end justify-between gap-3" style={{ borderTop: '1px solid var(--line)' }}>
+                                        <label className="block">
+                                            <span className="block text-[11.5px] font-semibold mb-1" style={{ color: 'var(--muted)' }}>Security deposit (refundable, inside the total)</span>
+                                            <input type="number" name="deposit" value={editForm.deposit ?? 5000} onChange={handleFormChange} className="jb-input !w-28 font-mono text-[13px]" />
+                                        </label>
                                         <label className="block">
                                             <span className="block text-[11.5px] font-semibold mb-1" style={{ color: 'var(--muted)' }}>Fixed buffer (internal)</span>
                                             <input type="number" name="fixedAmt" value={editForm.fixedAmt ?? 0} onChange={handleFormChange} className="jb-input !w-28 font-mono text-[13px]" />
@@ -293,7 +298,7 @@ const FeeStructureManager = ({ userProfile }) => {
                                         <div className="flex items-center justify-between gap-2 mb-3">
                                             <p className="text-[12px] font-bold" style={labStyle}>Part schedule</p>
                                             <span className="px-2.5 py-0.5 rounded-full text-[12px] font-bold" style={{ background: pctTotal === 100 ? 'var(--t-sage)' : 'var(--t-coral)' }}>
-                                                {pctTotal}%{pctTotal === 100 ? ' ✓' : ' · should be 100%'}
+                                                {ic(pctTotal)}%{ic(pctTotal === 100 ? ' ✓' : ' · should be 100%')}
                                             </span>
                                         </div>
                                         <div className="grid grid-cols-[44px_1fr_1fr] gap-2 text-[11.5px] font-semibold mb-1.5" style={{ color: 'var(--muted)' }}>
@@ -327,10 +332,10 @@ const FeeStructureManager = ({ userProfile }) => {
                                         )}
                                     </div>
                                     <div className="flex items-center gap-3">
-                                        {saveStatus === 'success' && <span className="font-bold text-[13px] jb-pop" role="status">✓ Saved</span>}
+                                        {saveStatus === 'success' && <span className="font-bold text-[13px] jb-pop" role="status"><Ico e="✓" /> Saved</span>}
                                         {saveStatus === 'error' && <span className="font-bold text-[13px]" role="alert" style={{ color: '#b4442f' }}>Couldn't save</span>}
                                         <button type="button" onClick={handleSave} disabled={saveStatus === 'saving'} className="jb-act jb-act-ink disabled:opacity-50">
-                                            {saveStatus === 'saving' ? 'Saving…' : isCreating ? 'Create course' : 'Save changes'}
+                                            {ic(saveStatus === 'saving' ? 'Saving…' : isCreating ? 'Create course' : 'Save changes')}
                                         </button>
                                     </div>
                                 </div>
@@ -338,7 +343,7 @@ const FeeStructureManager = ({ userProfile }) => {
                         </div>
                     ) : (
                         <div className="jb-card text-center py-14 px-5">
-                            <p className="text-[34px] jb-pop" aria-hidden="true">✏️</p>
+                            <p className="text-[34px] jb-pop" aria-hidden="true"><Ico e="✏️" /></p>
                             <p className="font-bold mt-2">Pick a course to edit, or make a new one</p>
                             {activeTab === 'PRAYAS' && filteredKeys.length === 0 && <p className="text-[13px] mt-1" style={{ color: 'var(--muted)' }}>Or copy the standard fees above</p>}
                         </div>

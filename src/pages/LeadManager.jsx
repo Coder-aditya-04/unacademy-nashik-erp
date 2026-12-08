@@ -4,6 +4,7 @@ import { collection, query, where, getDocs, updateDoc, doc, addDoc, serverTimest
 import { UserPlus, Phone, Calendar, ArrowRight, CheckCircle, Download, Filter, Search, RefreshCw } from 'lucide-react';
 import { checkLeadExists } from '../services/leadService';
 import { subscribeLeads } from '../services/cacheService';
+import { ic } from '../components/Ico';
 
 const LeadManager = ({ userProfile }) => {
     const [leads, setLeads] = useState([]);
@@ -186,7 +187,7 @@ const LeadManager = ({ userProfile }) => {
                     <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
                         <UserPlus className="w-6 h-6 text-blue-600" /> Lead Management (CRM)
                     </h1>
-                    <p className="text-sm text-gray-500">{canManage ? "Assign, Monitor & Export Data" : "My Assigned Leads"}</p>
+                    <p className="text-sm text-gray-500">{ic(canManage ? "Assign, Monitor & Export Data" : "My Assigned Leads")}</p>
                 </div>
 
                 {/* GLOBAL ACTION: SYNC & EXPORT */}
@@ -202,7 +203,7 @@ const LeadManager = ({ userProfile }) => {
                         className="bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-lg font-bold flex items-center gap-2 border border-gray-200 transition disabled:opacity-50"
                     >
                         <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-                        {loading ? 'Refreshing...' : 'Sync Data'}
+                        {ic(loading ? 'Refreshing...' : 'Sync Data')}
                     </button>
                     <button
                         onClick={exportToCSV}
@@ -255,7 +256,6 @@ const LeadManager = ({ userProfile }) => {
                                     <option value="ALL">All Centers</option>
                                     <option value="UN_COLLEGE">Unacademy College Road</option>
                                     <option value="UN_NASHIK_RD">Unacademy Nashik Road</option>
-                                    <option value="PRAYAS">Prayaas Center</option>
                                 </select>
                             </div>
 
@@ -269,7 +269,7 @@ const LeadManager = ({ userProfile }) => {
                                 >
                                     <option value="ALL">All Counselors</option>
                                     {staffList.map(s => (
-                                        <option key={s.id} value={s.id}>{s.name} ({s.centerId})</option>
+                                        <option key={s.id} value={s.id}>{ic(s.name)} ({ic(s.centerId)})</option>
                                     ))}
                                 </select>
                             </div>
@@ -303,7 +303,7 @@ const LeadManager = ({ userProfile }) => {
                         disabled={savingLead}
                         className="bg-blue-600 text-white px-6 py-2 rounded-lg font-bold hover:bg-blue-700 shadow-lg transition disabled:opacity-50"
                     >
-                        {savingLead ? "Adding..." : "Add Lead"}
+                        {ic(savingLead ? "Adding..." : "Add Lead")}
                     </button>
                 </form>
             </div>
@@ -311,7 +311,7 @@ const LeadManager = ({ userProfile }) => {
             {/* Leads List */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
                 <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
-                    <h3 className="font-bold text-gray-700">Inquiry List <span className="text-gray-400 text-xs font-normal">({filteredLeads.length} records)</span></h3>
+                    <h3 className="font-bold text-gray-700">Inquiry List <span className="text-gray-400 text-xs font-normal">({ic(filteredLeads.length)} records)</span></h3>
                 </div>
                 <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
@@ -330,21 +330,21 @@ const LeadManager = ({ userProfile }) => {
                             {filteredLeads.map(lead => (
                                 <tr key={lead.id} className="hover:bg-blue-50/50 transition duration-150">
                                     <td className="p-4 text-xs text-gray-400">
-                                        {lead.createdAt?.seconds ? new Date(lead.createdAt.seconds * 1000).toLocaleDateString('en-IN') : '-'}
+                                        {ic(lead.createdAt?.seconds ? new Date(lead.createdAt.seconds * 1000).toLocaleDateString('en-IN') : '-')}
                                     </td>
                                     <td className="p-4 font-bold text-gray-800">
-                                        {lead.name}
+                                        {ic(lead.name)}
                                         <div className="text-xs text-blue-600 font-medium">
-                                            {lead.course} {lead.board ? `• ${lead.board}` : ''}
+                                            {ic(lead.course)} {ic(lead.board ? `• ${lead.board}` : '')}
                                         </div>
                                     </td>
-                                    <td className="p-4 font-mono text-gray-600">{lead.phone}</td>
+                                    <td className="p-4 font-mono text-gray-600">{ic(lead.phone)}</td>
                                     <td className="p-4 text-xs text-gray-500 max-w-[200px] truncate" title={lead.remarks}>
-                                        {lead.remarks || '-'}
+                                        {ic(lead.remarks || '-')}
                                     </td>
                                     <td className="p-4">
                                         <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider ${lead.status === 'NEW' ? 'bg-orange-100 text-orange-600' : 'bg-green-100 text-green-600'}`}>
-                                            {lead.status}
+                                            {ic(lead.status)}
                                         </span>
                                     </td>
                                     <td className="p-4 text-gray-500">
@@ -365,7 +365,7 @@ const LeadManager = ({ userProfile }) => {
                                             >
                                                 <option value="" disabled>Assign Staff</option>
                                                 {staffList.map(staff => (
-                                                    <option key={staff.id} value={staff.id}>{staff.name} ({staff.centerId})</option>
+                                                    <option key={staff.id} value={staff.id}>{ic(staff.name)} ({ic(staff.centerId)})</option>
                                                 ))}
                                             </select>
                                         </td>

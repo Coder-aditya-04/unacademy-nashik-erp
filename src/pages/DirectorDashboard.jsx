@@ -15,10 +15,11 @@ import { Money, MoneyToggle } from '../components/Money';
 import { StatCard, QuickLink, Segmented } from '../components/ui';
 import { greetingFor } from '../utils/greeting'; // NEW IMPORT
 import DirectorHome from '../modules/director/DirectorHome';
-import { Card as JCard, Avatar as JAvatar, Empty as JEmpty } from '../components/j';
+import { Card as JCard, Avatar as JAvatar, Empty as JEmpty, Layer } from '../components/j';
+import { Ico, ic } from '../components/Ico';
 
 // Hardened DirectorDashboard.jsx
-const DirectorDashboard = ({ center, isManager, userProfile }) => {
+const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERVIEW' }) => {
     const [admissions, setAdmissions] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
@@ -33,13 +34,13 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
     const [reminders, setReminders] = useState([]); // Reminder State
     const [newUser, setNewUser] = useState({ name: '', email: '', password: '' });
     const [creatingUser, setCreatingUser] = useState(false);
-    const [activeTab, setActiveTab] = useState('OVERVIEW');
+    const [activeTab, setActiveTab] = useState(initialTab);
     const [, setStaffCounts] = useState({ total: 0, filtered: 0 }); // Debug State
     const [lastSynced, setLastSynced] = useState(null);
 
     // COMPARISON STATE
     const [compC1, setCompC1] = useState('UN_COLLEGE');
-    const [compC2, setCompC2] = useState('PRAYAS');
+    const [compC2, setCompC2] = useState('UN_NASHIK_RD');
     const [compStats, setCompStats] = useState({ c1: null, c2: null });
 
 
@@ -312,7 +313,7 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
                     .filter(user => user.verified !== false);
 
                 const filtered = staff.filter(u => {
-                    const isTeamMember = ['COUNSELLOR', 'COUNSELOR', 'MANAGER', 'ACCOUNTANT', 'DIRECTOR', 'STAFF', 'BDE', 'FRONT_DESK', 'RECOVERY', 'TELECALLER'].includes(u.role?.toUpperCase());
+                    const isTeamMember = ['COUNSELLOR', 'COUNSELOR', 'MANAGER', 'ACCOUNTANT', 'DIRECTOR', 'STAFF', 'BDE', 'FRONT_DESK', 'RECOVERY', 'TELECALLER', 'INVENTORY'].includes(u.role?.toUpperCase());
                     const uCenter = (u.centerId || "").trim();
                     const vCenter = (currentViewCenter || "").trim();
                     const centerName = center?.name || "";
@@ -381,7 +382,7 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
         try {
             // Use selected role or default to COUNSELOR
             const role = newUser.role || 'COUNSELOR';
-            const centerId = isManager ? center?.id : (newUser.centerId || 'UN_COLLEGE');
+            const centerId = isManager ? (userProfile?.centerId || center?.id) : (newUser.centerId || 'UN_COLLEGE');
 
             await createCounselorAccount(newUser.email, newUser.password, newUser.name, role, centerId);
             setIsAddUserModalOpen(false);
@@ -472,9 +473,9 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
                 <div>
                     <p className="text-sm text-slate-500">{currentTime.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-                    <h2 className="kap-title text-[24px] sm:text-[28px] tracking-[-0.9px] text-slate-900">{greetingFor(currentTime)}, {firstName}</h2>
+                    <h2 className="kap-title text-[24px] sm:text-[28px] tracking-[-0.9px] text-slate-900">{greetingFor(currentTime)}, {ic(firstName)} <span className="kap-emo kap-wave" aria-hidden="true">👋</span></h2>
                     <p className="text-sm text-slate-500 mt-1">
-                        {isManager ? `How ${center?.name || 'your centre'} is doing today.` : 'Admissions, collections and dues across your centres.'}
+                        {ic(isManager ? `How ${center?.name || 'your centre'} is doing today.` : 'Admissions, collections and dues across your centres.')}
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -487,7 +488,7 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
                     <MoneyToggle />
                     <button onClick={() => fetchData(true)} disabled={loading} title={lastSynced ? `Last synced ${lastSynced.toLocaleTimeString()}` : 'Sync'}
                         className="inline-flex items-center gap-2 px-4 min-h-[40px] rounded-full kap-glass text-xs font-[650] text-slate-600 hover:border-blue-300 hover:text-blue-800 active:scale-[.97] transition-[border-color,color,transform] duration-150 disabled:opacity-50">
-                        <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> {loading ? 'Syncing' : 'Sync'}
+                        <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> {ic(loading ? 'Syncing' : 'Sync')}
                     </button>
                     <button onClick={() => exportToCSV(formatAdmissionsForExport(filteredData), `admissions_${viewCenter}`)}
                         className="inline-flex items-center gap-2 px-4 min-h-[40px] rounded-full bg-blue-600 text-white text-xs font-[650] shadow-[0_6px_16px_rgba(44,134,208,.28)] hover:bg-blue-700 active:scale-[.97] transition-[background,transform] duration-150">
@@ -519,7 +520,6 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
                             { value: 'ALL', label: 'All centres' },
                             { value: 'UN_COLLEGE', label: 'College Rd' },
                             { value: 'UN_NASHIK_RD', label: 'Nashik Rd' },
-                            { value: 'PRAYAS', label: 'Prayaas' },
                         ]}
                     />
                 )}
@@ -566,8 +566,8 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
                                             {reminders.map(r => (
                                                 <div key={r.id} className="flex justify-between items-center text-sm border-b pb-2 last:border-0 last:pb-0">
                                                     <div>
-                                                        <p className="font-bold text-gray-800">{r.name}</p>
-                                                        <p className="text-xs text-gray-500">{r.phone}</p>
+                                                        <p className="font-bold text-gray-800">{ic(r.name)}</p>
+                                                        <p className="text-xs text-gray-500">{ic(r.phone)}</p>
                                                     </div>
                                                     <div className="text-right">
                                                         <p className="font-bold text-red-600"><Money value={r.balance} /></p>
@@ -594,8 +594,8 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
                                         <tbody className="divide-y divide-orange-100">
                                             {approvals.map(req => (
                                                 <tr key={req.id}>
-                                                    <td className="p-4">{req.requestedBy}</td>
-                                                    <td className="p-4 font-bold">{req.studentName}</td>
+                                                    <td className="p-4">{ic(req.requestedBy)}</td>
+                                                    <td className="p-4 font-bold">{ic(req.studentName)}</td>
                                                     <td className="p-4 line-through"><Money value={req.originalFee} /></td>
                                                     <td className="p-4 font-bold"><Money value={req.offeredFee} /></td>
                                                     <td className="p-4 flex gap-2">
@@ -622,14 +622,14 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
                         <div className="jb-rise rounded-[24px] p-5 flex flex-col gap-4" style={{ background: `var(--t-${tone})` }}>
                             <div className="flex items-center justify-between gap-2">
                                 <select aria-label="Centre" value={code} onChange={(e) => (tone === 'blue' ? setCompC1 : setCompC2)(e.target.value)} className="jb-input !w-auto !py-2 !rounded-full text-[14px] font-extrabold">
-                                    {Object.entries(NAME).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                                    {Object.entries(NAME).map(([v, l]) => <option key={v} value={v}>{ic(l)}</option>)}
                                 </select>
-                                <span aria-hidden="true" className="text-[20px]">🏫</span>
+                                <span aria-hidden="true" className="text-[20px]"><Ico e="🏫" /></span>
                             </div>
                             <div><p className="text-[12.5px] font-bold" style={{ color: 'var(--sub)' }}>Fees collected</p><b className="text-[30px] tracking-tight"><Money value={st?.revenue} /></b></div>
                             <div className="h-[10px] rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,.55)' }}><div className="h-full rounded-full" style={{ width: `${Math.max(4, ((st?.revenue || 0) / max) * 100)}%`, background: bar, transition: 'width 1s cubic-bezier(.22,1,.36,1)' }} /></div>
                             <div className="grid grid-cols-3 gap-3 text-[12.5px]">
-                                <div><p style={{ color: 'var(--sub)' }}>Admissions</p><b className="text-[18px]">{st?.students || 0}</b></div>
+                                <div><p style={{ color: 'var(--sub)' }}>Admissions</p><b className="text-[18px]">{ic(st?.students || 0)}</b></div>
                                 <div><p style={{ color: 'var(--sub)' }}>Average fee</p><b className="text-[16px]"><Money value={st?.avgTicket} /></b></div>
                                 <div><p style={{ color: 'var(--sub)' }}>Still to pay</p><b className="text-[16px]"><Money value={st?.pending} /></b></div>
                             </div>
@@ -654,19 +654,19 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
                             if (sectionStudents.length === 0) return null;
                             return (
                                 <div key={section} className="kap-glass rounded-[18px] overflow-hidden">
-                                    <div className="bg-gray-50 px-6 py-4 border-b border-gray-200"><h3 className="font-bold text-gray-800">{section} Batch Allocation</h3></div>
+                                    <div className="bg-gray-50 px-6 py-4 border-b border-gray-200"><h3 className="font-bold text-gray-800">{ic(section)} Batch Allocation</h3></div>
                                     <table className="w-full text-left text-sm">
                                         <thead className="bg-white text-gray-500 uppercase text-xs"><tr><th className="p-4">Student</th><th className="p-4">Counselor</th><th className="p-4">Course</th><th className="p-4">Date</th><th className="p-4">Assign</th></tr></thead>
                                         <tbody className="divide-y divide-gray-100">
                                             {sectionStudents.map(s => (
                                                 <tr key={s.id}>
-                                                    <td className="p-4 font-bold">{s.studentName}</td><td className="p-4 text-gray-500 font-medium">{s.bookedBy || "N/A"}</td><td className="p-4 text-gray-500">{s.program}</td><td className="p-4 text-gray-400">{renderDate(s.createdAt)}</td>
+                                                    <td className="p-4 font-bold">{ic(s.studentName)}</td><td className="p-4 text-gray-500 font-medium">{ic(s.bookedBy || "N/A")}</td><td className="p-4 text-gray-500">{ic(s.program)}</td><td className="p-4 text-gray-400">{renderDate(s.createdAt)}</td>
                                                     <td className="p-4 flex gap-2">
                                                         <select id={`batch-select-${s.id}`} className="border rounded p-2 text-xs">
                                                             <option value="">-- Select --</option>
-                                                            <option value={`${section}-A (Morning)`}>{section}-A (Morning)</option>
-                                                            <option value={`${section}-B (Evening)`}>{section}-B (Evening)</option>
-                                                            <option value={`${section}-Repeater`}>{section}-Repeater</option>
+                                                            <option value={`${section}-A (Morning)`}>{ic(section)}-A (Morning)</option>
+                                                            <option value={`${section}-B (Evening)`}>{ic(section)}-B (Evening)</option>
+                                                            <option value={`${section}-Repeater`}>{ic(section)}-Repeater</option>
                                                         </select>
                                                         <button onClick={() => handleAssignBatch(s.id, document.getElementById(`batch-select-${s.id}`).value)} className="bg-blue-600 text-white px-3 py-1 rounded text-xs font-bold">Assign</button>
                                                     </td>
@@ -694,12 +694,12 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
                             </div>
                             <div className="flex gap-2">
                                 {/* ADD STAFF BUTTON (Restored) */}
-                                {userProfile?.role === 'DIRECTOR' && (
+                                {['DIRECTOR', 'MANAGER'].includes(String(userProfile?.role || '').toUpperCase()) && (
                                     <button
                                         onClick={() => setIsAddUserModalOpen(true)}
                                         className="jb-act jb-act-ink"
                                     >
-                                        ＋ Add staff
+                                        ＋ Add staff login
                                     </button>
                                 )}
                             </div>
@@ -711,7 +711,7 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
                                     {pendingUsers.map(u => (
                                         <li key={u.uid} className="flex flex-wrap items-center gap-3 p-3 rounded-2xl" style={{ background: 'var(--t-butter)' }}>
                                             <JAvatar name={u.name} size={38} />
-                                            <div className="flex-1 min-w-0"><b className="block text-[14px] truncate">{u.name}</b><span className="block text-[12px] truncate" style={{ color: 'var(--sub)' }}>{u.email} · wants {String(u.role || '').replace(/_/g, ' ').toLowerCase()} · {u.centerId || 'no centre'}</span></div>
+                                            <div className="flex-1 min-w-0"><b className="block text-[14px] truncate">{ic(u.name)}</b><span className="block text-[12px] truncate" style={{ color: 'var(--sub)' }}>{ic(u.email)} · wants {String(u.role || '').replace(/_/g, ' ').toLowerCase()} · {ic(u.centerId || 'no centre')}</span></div>
                                             <button type="button" onClick={() => handleUserApproval(u.uid, true)} className="jb-act jb-act-ink !py-1.5">Approve</button>
                                             <button type="button" onClick={() => handleUserApproval(u.uid, false)} className="jb-act !py-1.5" style={{ background: 'var(--t-coral)' }}>Reject</button>
                                         </li>
@@ -726,10 +726,10 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
                                     {teamMembers.map((member, k) => (
                                         <li key={member.uid} className="jb-rise flex items-center gap-3 px-4 py-3" style={{ borderTop: k ? '1px solid var(--track)' : 'none', animationDelay: `${Math.min(k, 8) * 30}ms` }}>
                                             <JAvatar name={member.name} size={38} />
-                                            <div className="flex-1 min-w-0"><b className="block text-[14px] truncate">{member.name}</b><span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{member.email}</span></div>
+                                            <div className="flex-1 min-w-0"><b className="block text-[14px] truncate">{ic(member.name)}</b><span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{ic(member.email)}</span></div>
                                             <span className="hidden sm:inline text-[11.5px] font-bold px-2.5 py-1 rounded-full" style={{ background: { DIRECTOR: 'var(--t-lilac)', MANAGER: 'var(--t-blue)', ACCOUNTANT: 'var(--t-sage)', COUNSELLOR: 'var(--t-butter)' }[String(member.role || '').toUpperCase()] || 'var(--cream)' }}>{String(member.role || '').length <= 3 ? String(member.role).toUpperCase() : String(member.role || '').replace(/_/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase())}</span>
-                                            <span className="hidden md:inline w-[120px] text-[12.5px] font-semibold" style={{ color: 'var(--muted)' }}>{({ UN_COLLEGE: 'College Road', UN_NASHIK_RD: 'Nashik Road', PRAYAS: 'Prayaas' })[member.centerId] || member.centerId || '—'}</span>
-                                            {userProfile?.role === 'DIRECTOR' && <button type="button" onClick={() => handleDeleteUser(member.uid)} aria-label={`Remove ${member.name}`} className="w-8 h-8 rounded-full text-[13px]" style={{ background: 'var(--t-coral)' }}>🗑️</button>}
+                                            <span className="hidden md:inline w-[120px] text-[12.5px] font-semibold" style={{ color: 'var(--muted)' }}>{ic(({ UN_COLLEGE: 'College Road', UN_NASHIK_RD: 'Nashik Road', PRAYAS: 'Prayaas' })[member.centerId] || member.centerId || '—')}</span>
+                                            {userProfile?.role === 'DIRECTOR' && <button type="button" onClick={() => handleDeleteUser(member.uid)} aria-label={`Remove ${member.name}`} className="w-8 h-8 rounded-full text-[13px]" style={{ background: 'var(--t-coral)' }}><Ico e="🗑️" /></button>}
                                         </li>
                                     ))}
                                 </ul>
@@ -764,46 +764,46 @@ const DirectorDashboard = ({ center, isManager, userProfile }) => {
 
             {
                 isAddUserModalOpen && (
-                    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                        <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
-                            <div className="g4-hero !border-0 !border-b-[3px] !rounded-none p-6 text-white flex justify-between items-center"><h3 className="font-bold text-lg">Add Counselor</h3><button onClick={() => setIsAddUserModalOpen(false)}><X className="w-5 h-5" /></button></div>
-                            <form onSubmit={handleCreateUser} className="p-6 space-y-4">
-                                <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Name</label><input required className="w-full p-3 border rounded-lg" value={newUser.name} onChange={e => setNewUser({ ...newUser, name: e.target.value })} /></div>
-                                <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Email</label><input type="email" required className="w-full p-3 border rounded-lg" value={newUser.email} onChange={e => setNewUser({ ...newUser, email: e.target.value })} /></div>
+                    <Layer><div className="fixed inset-0 flex items-center justify-center z-[80] p-4" style={{ background: 'rgba(20,28,22,.42)', backdropFilter: 'blur(4px)' }} onClick={e => { if (e.target === e.currentTarget) setIsAddUserModalOpen(false); }} role="dialog" aria-modal="true" aria-label="Add a staff login">
+                        <div className="w-full max-w-md overflow-hidden" style={{ background: 'var(--panel, #fff)', borderRadius: 24, boxShadow: '0 24px 60px rgba(29,42,34,.18)' }}>
+                            <div className="px-6 pt-6 pb-1 flex justify-between items-start gap-3"><div><h3 className="font-extrabold text-[20px]" style={{ letterSpacing: '-.02em' }}>Add a staff login</h3><p className="text-[13px] mt-0.5" style={{ color: 'var(--muted)' }}>They sign in with this email and password.</p></div><button type="button" aria-label="Close" className="w-9 h-9 rounded-full grid place-items-center shrink-0" style={{ background: 'var(--cream)' }} onClick={() => setIsAddUserModalOpen(false)}><X className="w-4 h-4" /></button></div>
+                            <form onSubmit={handleCreateUser} className="px-6 pt-4 pb-6 space-y-3.5">
+                                <div><label className="block text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>Name</label><input required className="jb-input" value={newUser.name} onChange={e => setNewUser({ ...newUser, name: e.target.value })} /></div>
+                                <div><label className="block text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>Email</label><input type="email" required className="jb-input" value={newUser.email} onChange={e => setNewUser({ ...newUser, email: e.target.value })} /></div>
                                 <div>
-                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Role</label>
+                                    <label className="block text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>Role</label>
                                     <select
-                                        className="w-full p-3 border rounded-lg bg-white"
+                                        className="jb-input"
                                         value={newUser.role || 'COUNSELOR'}
                                         onChange={e => setNewUser({ ...newUser, role: e.target.value })}
                                     >
-                                        <option value="COUNSELOR">Counselor</option>
+                                        <option value="COUNSELOR">Counsellor</option>
                                         <option value="FRONT_DESK">Front Desk</option>
                                         <option value="BDE">BDE</option>
                                         <option value="ACCOUNTANT">Accountant</option>
                                         <option value="RECOVERY">Recovery</option>
                                         <option value="TELECALLER">Telecaller</option>
-                                        <option value="MANAGER">Manager</option>
+                                        <option value="INVENTORY">Inventory</option>
+                                        {!isManager && <option value="MANAGER">Manager</option>}
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Center</label>
+                                    <label className="block text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>Centre</label>
                                     <select
-                                        className="w-full p-3 border rounded-lg bg-white"
-                                        value={newUser.centerId || 'UN_COLLEGE'}
+                                        className="jb-input"
+                                        value={isManager ? (userProfile?.centerId || 'UN_COLLEGE') : (newUser.centerId || 'UN_COLLEGE')}
                                         onChange={e => setNewUser({ ...newUser, centerId: e.target.value })}
                                         disabled={isManager} // Mangers can only add to their center
                                     >
                                         <option value="UN_COLLEGE">College Road</option>
                                         <option value="UN_NASHIK_RD">Nashik Road</option>
-                                        <option value="PRAYAS">Prayaas Center</option>
                                     </select>
                                 </div>
-                                <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Password</label><input required minLength="6" className="w-full p-3 border rounded-lg" value={newUser.password} onChange={e => setNewUser({ ...newUser, password: e.target.value })} /></div>
-                                <button type="submit" disabled={creatingUser} className="w-full py-3 bg-slate-900 text-white font-bold rounded-lg">{creatingUser ? 'Creating...' : 'Create Account'}</button>
+                                <div><label className="block text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>Password</label><input required minLength="6" className="jb-input" value={newUser.password} onChange={e => setNewUser({ ...newUser, password: e.target.value })} /></div>
+                                <button type="submit" disabled={creatingUser} className="jb-act jb-act-ink w-full justify-center !py-3 mt-1 disabled:opacity-60">{ic(creatingUser ? 'Creating...' : 'Create login')}</button>
                             </form>
                         </div>
-                    </div>
+                    </div></Layer>
                 )
             }
 

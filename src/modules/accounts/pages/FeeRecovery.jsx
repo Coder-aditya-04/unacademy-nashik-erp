@@ -1,3 +1,4 @@
+import { canExport } from '../../../utils/canExport';
 import React, { useState, useEffect } from 'react';
 import { getCachedAdmissions } from '../../../services/cacheService';
 import { Download } from 'lucide-react';
@@ -7,6 +8,7 @@ import { Money } from '../../../components/Money';
 import { programLabel } from '../../j/data';
 import { useFeeStructure } from '../../../hooks/useFeeStructure';
 import { getEstimatedSchedule } from '../../../utils/calculations';
+import { Ico, ic } from '../../../components/Ico';
 
 const FeeRecovery = ({ userProfile }) => {
     const { feeStructures } = useFeeStructure();
@@ -257,10 +259,10 @@ const FeeRecovery = ({ userProfile }) => {
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-tight">Fee recovery</h1>
-                    <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{loading ? 'Working out who owes what…' : `${filtered.length} students · ${showUpcomingOnly ? 'late or due in the next 7 days' : 'everyone with a balance'}`}</p>
+                    <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{ic(loading ? 'Working out who owes what…' : `${filtered.length} students · ${showUpcomingOnly ? 'late or due in the next 7 days' : 'everyone with a balance'}`)}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={exportToCSV} className="jb-act jb-act-soft"><Download className="w-4 h-4" /> Export</button>
+                    {canExport(userProfile) && <button type="button" onClick={exportToCSV} className="jb-act jb-act-soft"><Download className="w-4 h-4" /> Export</button>}
                 </div>
             </div>
 
@@ -273,13 +275,13 @@ const FeeRecovery = ({ userProfile }) => {
             <Card pad={16}>
                 <div className="flex flex-col lg:flex-row gap-3 lg:items-center">
                     <label className="flex items-center gap-2 flex-1 rounded-full px-4 h-[44px]" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
-                        <span aria-hidden="true">🔎</span><span className="sr-only">Search students</span>
+                        <span aria-hidden="true"><Ico e="🔎" /></span><span className="sr-only">Search students</span>
                         <input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Name or phone" className="flex-1 min-w-0 outline-none text-[14px]" style={{ border: 0, boxShadow: 'none', background: 'transparent' }} />
                     </label>
                     <div className="flex flex-wrap gap-2 items-center">
                         <Seg size="sm" label="Show" value={showUpcomingOnly ? 'SOON' : 'ALL'} onChange={(v) => setShowUpcomingOnly(v === 'SOON')} options={[{ value: 'SOON', label: 'Late + next 7 days' }, { value: 'ALL', label: 'All balances' }]} />
                         {isDirector && (
-                            <div className="max-w-full overflow-x-auto jb-scroll"><Seg size="sm" label="Centre" value={viewCenter} onChange={setViewCenter} options={[{ value: 'ALL', label: 'All centres' }, { value: 'UN_COLLEGE', label: 'College Road' }, { value: 'UN_NASHIK_RD', label: 'Nashik Road' }, { value: 'PRAYAS', label: 'Prayaas' }]} /></div>
+                            <div className="max-w-full overflow-x-auto jb-scroll"><Seg size="sm" label="Centre" value={viewCenter} onChange={setViewCenter} options={[{ value: 'ALL', label: 'All centres' }, { value: 'UN_COLLEGE', label: 'College Road' }, { value: 'UN_NASHIK_RD', label: 'Nashik Road' }]} /></div>
                         )}
                     </div>
                 </div>
@@ -300,13 +302,13 @@ const FeeRecovery = ({ userProfile }) => {
                                 style={{ borderTop: k ? '1px solid var(--track)' : 'none', animationDelay: `${Math.min(k, 8) * 30}ms` }}>
                                 <Link to={`/staff/student/${s.id}`} state={{ tab: 'fees' }} className="flex items-center gap-3 min-w-0">
                                     <Avatar name={s.studentName} size={38} />
-                                    <span className="min-w-0"><b className="block text-[14.5px] truncate">{s.studentName}</b>
+                                    <span className="min-w-0"><b className="block text-[14.5px] truncate">{ic(s.studentName)}</b>
                                         <span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{[s.phone, s.createdAt?.seconds ? `joined ${new Date(s.createdAt.seconds * 1000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''].filter(Boolean).join(' · ')}</span></span>
                                 </Link>
-                                <span className="hidden lg:block text-[13px] font-semibold truncate">{programLabel(s.batch || s.program) || '—'}</span>
+                                <span className="hidden lg:block text-[13px] font-semibold truncate">{ic(programLabel(s.batch || s.program) || '—')}</span>
                                 <span className="text-[12.5px] min-w-0 col-span-2 lg:col-span-1 order-3 lg:order-none">
                                     <span className="inline-block text-[11.5px] font-bold px-2.5 py-1 rounded-full mr-2" style={{ background: s.nextDue.isOverdue ? 'var(--t-coral)' : 'var(--t-butter)' }}>{dueText(s)}</span>
-                                    <span style={{ color: 'var(--muted)' }}>{s.nextDue.date}</span>
+                                    <span style={{ color: 'var(--muted)' }}>{ic(s.nextDue.date)}</span>
                                 </span>
                                 <span className="text-right"><b className="block text-[15px]"><Money value={s.nextDue.amount} /></b><span className="text-[11.5px]" style={{ color: 'var(--muted)' }}>of <Money value={s.balance} /> left</span></span>
                                 <div className="hidden lg:flex justify-end gap-2">

@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { shrinkImage } from '../../../utils/shrinkImage';
+import { syncTeleStage } from '../../../services/teleService';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { db } from '../../../firebase';
-import { doc, setDoc, updateDoc, Timestamp, arrayUnion, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, Timestamp, arrayUnion, collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { clearAdmissionsCache } from '../../../services/cacheService';
 import { fetchBatches } from '../../../services/batchService';
 import { Card, Avatar, Layer } from '../../../components/j';
@@ -18,36 +20,58 @@ const batchStart = (b, current) => {
     return /^\d{4}-\d{2}-\d{2}$/.test(v) && !enrolDateProblem(v) ? v : current;
 };
 import { HOSTEL_BILLING, hostelAmount } from '../../../utils/feeData';
+import { calculateInstallments, calculateFee, courseDeposit } from '../../../utils/calculations';
 import { useHostelFees } from '../../../services/hostelService';
 import { HostelFeesSheet } from '../../../components/j/HostelFees';
+import { Ico, ic } from '../../../components/Ico';
+import { saveStudentPhoto } from '../../../services/inventoryService';
 
 // Form pieces for the K2 admission screen (outside the component so inputs keep focus).
 const bare = { border: 0, boxShadow: 'none', background: 'transparent', outline: 'none' };
 const Field = ({ label, req, icon, ok, hint, children }) => (
     <label className="block min-w-0">
-        <span className="block text-[12.5px] font-bold mb-1.5">{label}{req && <span style={{ color: 'var(--late)' }}> *</span>}</span>
+        <span className="block text-[12.5px] font-bold mb-1.5">{ic(label)}{req && <span style={{ color: 'var(--late)' }}> *</span>}</span>
         <span className="flex items-center gap-2.5 rounded-[14px] px-3.5 min-h-[48px]" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>
-            {icon && <span aria-hidden="true">{icon}</span>}{children}{ok && <span aria-hidden="true" className="text-[13px] font-bold" style={{ color: 'var(--ok)' }}>✓</span>}
+            {icon && <span aria-hidden="true">{ic(icon)}</span>}{ic(children)}{ok && <span aria-hidden="true" className="text-[13px] font-bold" style={{ color: 'var(--ok)' }}><Ico e="✓" /></span>}
         </span>
-        {hint && <span className="block text-[12px] mt-1 ml-1" style={{ color: 'var(--muted)' }}>{hint}</span>}
+        {hint && <span className="block text-[12px] mt-1 ml-1" style={{ color: 'var(--muted)' }}>{ic(hint)}</span>}
     </label>
 );
 
 const Chips = ({ label, value, onPick, list }) => (
     <div className="min-w-0">
-        <span className="block text-[12.5px] font-bold mb-1.5">{label}</span>
+        <span className="block text-[12.5px] font-bold mb-1.5">{ic(label)}</span>
         <div className="flex flex-wrap gap-2">
             {list.map(([v, l]) => (
                 <button key={v} type="button" aria-pressed={value === v} onClick={() => onPick(v)} className="rounded-full px-3.5 py-[9px] text-[13px] font-semibold transition-colors"
-                    style={value === v ? { background: 'var(--ink)', color: 'var(--on-ink)' } : { background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>{l}</button>
+                    style={value === v ? { background: 'var(--ink)', color: 'var(--on-ink)' } : { background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>{ic(l)}</button>
             ))}
         </div>
     </div>
 );
 
 const Row = ({ label, icon, text }) => (
-    <div className="min-w-0"><span className="block text-[12.5px] font-bold mb-1.5">{label}</span>
-        <div className="flex items-center gap-2.5 rounded-[14px] px-3.5 py-3 text-[14px]" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}><span aria-hidden="true">{icon}</span><span className="flex-1 min-w-0 break-words">{text}</span><span style={{ color: 'var(--ok)' }} className="font-bold">✓</span></div></div>
+    <div className="min-w-0"><span className="block text-[12.5px] font-bold mb-1.5">{ic(label)}</span>
+        <div className="flex items-center gap-2.5 rounded-[14px] px-3.5 py-3 text-[14px]" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}><span aria-hidden="true">{ic(icon)}</span><span className="flex-1 min-w-0 break-words">{ic(text)}</span><span style={{ color: 'var(--ok)' }} className="font-bold"><Ico e="✓" /></span></div></div>
+);
+
+// Direct admissions (no enquiry opened first) must still say where the family came from.
+const CASTES = ['General (Open)', 'OBC', 'SC', 'ST', 'VJ / DT (NT-A)', 'NT-B', 'NT-C', 'NT-D', 'SBC', 'SEBC', 'EWS', 'Other'];
+const LEAD_SOURCES = [['WALK_IN', 'Walk-in'], ['PHONE_CALL', 'Phone call'], ['WEBSITE', 'Website'], ['EVENT', 'School talk'], ['REFERRAL', 'Friend'], ['SOCIAL_MEDIA', 'Instagram'], ['OTHER', 'Other']];
+
+const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th'];
+// The instalment plan (1st, 2nd …) with dates; the token counts toward the 1st.
+const InstalList = ({ plan, token }) => (
+    <div className="rounded-2xl p-3.5" style={{ background: 'var(--cream)' }}>
+        <p className="text-[12.5px] font-bold mb-2"><Ico e="🗓️" /> Instalments</p>
+        {plan.map((x, i) => (
+            <div key={i} className="flex items-center justify-between gap-3 py-1.5 text-[13.5px]" style={{ borderTop: i ? '1px solid var(--line)' : 0 }}>
+                <span><b>{ic(ORD[i] || `${i + 1}th`)} instalment</b> <span style={{ color: 'var(--muted)' }}>· {ic(x.dueDate)}</span></span>
+                <b className="tabular-nums">₹{Math.round(x.amount).toLocaleString('en-IN')}</b>
+            </div>
+        ))}
+        {token > 0 && <p className="text-[12px] mt-1.5" style={{ color: 'var(--muted)' }}>The ₹{token.toLocaleString('en-IN')} token paid now counts toward the 1st instalment.</p>}
+    </div>
 );
 
 const AdmissionForm = ({ userProfile, currentCenter }) => {
@@ -73,6 +97,8 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
     // Duplicate Check State
     const [existingLead, setExistingLead] = useState(null);
     const [admitted, setAdmitted] = useState(null); // active admission already on this student phone
+    const [photo, setPhoto] = useState(null); // { file, url } student photo, uploaded after the admission is saved
+    useEffect(() => () => { if (photo?.url) URL.revokeObjectURL(photo.url); }, [photo]);
 
     // Form State
     const [formData, setFormData] = useState({
@@ -85,7 +111,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         admissionDate: new Date().toISOString().split('T')[0], // Default Today
 
         // Background Info
-        source: leadData.source || 'Walk-in',
+        source: leadData.source || (leadData.teleLeadId || leadData.campaignName ? 'Telecalling' : 'Walk-in'),
         referrer: leadData.referrer || leadData.bdeName || leadData.sourceDetails || '',
         previousSchool: leadData.school || '',
         currentGrade: leadData.currentGrade || '',
@@ -98,8 +124,8 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         parentPhone: leadData.parentPhone || '',
         fatherName: leadData.fatherName || '', // New Field
         motherName: leadData.motherName || '', // New Field
-        address: leadData.city || '',
-        city: 'Nashik',
+        address: leadData.address || '',
+        city: leadData.city || 'Nashik',
         pincode: '',
 
         // Academic
@@ -124,6 +150,8 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         tokenAmount: '',
         paymentMode: 'Cash',
         enrollmentDate: '', // NEW: Custom Start Date
+        leadSource: '', // direct admission: where the family heard of us
+        caste: leadData.caste || '',
         remarks: '',
         proofImage: null,
 
@@ -209,7 +237,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         if (name === 'phone' && String(value).replace(/\D/g, '').length >= 10) {
             try {
                 const p = String(value).replace(/\D/g, '').slice(-10);
-                const as = await getDocs(query(collection(db, "admissions"), where("phone", "==", p)));
+                const as = await getDocs(query(collection(db, "admissions"), where("phone", "==", p), limit(5)));
                 const clash = as.docs.map(d => ({ id: d.id, ...d.data() }))
                     .find(a => !['REFUNDED', 'CANCELLED', 'REJECTED'].includes(String(a.status || '').toUpperCase()) && !(Number(a.refundAmount) > 0));
                 if (clash) { setExistingLead(null); setAdmitted(clash); return; }
@@ -229,8 +257,8 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
 
                 // Check BOTH phone fields in DB for this number
                 // (e.g. Father's number might be saved as primary phone in lead)
-                const q1 = query(leadsRef, where("phone", "==", value));
-                const q2 = query(leadsRef, where("parentPhone", "==", value));
+                const q1 = query(leadsRef, where("phone", "==", value), limit(5));
+                const q2 = query(leadsRef, where("parentPhone", "==", value), limit(5));
 
                 const [snap1, snap2] = await Promise.all([getDocs(q1), getDocs(q2)]);
 
@@ -244,7 +272,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                 if (!snapName.empty) potentialLead = { id: snapName.docs[0].id, ...snapName.docs[0].data() };
             }
 
-            if (potentialLead) {
+            if (potentialLead && potentialLead.id !== leadData?.id) {
                 setExistingLead(potentialLead);
             }
         } catch (error) {
@@ -279,7 +307,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         try {
             // Student phone only: siblings may share a parent's number.
             const p = String(formData.phone || '').replace(/\D/g, '').slice(-10);
-            const snaps = p.length === 10 ? [await getDocs(query(collection(db, "admissions"), where("phone", "==", p)))] : [];
+            const snaps = p.length === 10 ? [await getDocs(query(collection(db, "admissions"), where("phone", "==", p), limit(5)))] : [];
             const clash = snaps.flatMap(sn => sn.docs.map(d => ({ id: d.id, ...d.data() })))
                 .find(a => !['REFUNDED', 'CANCELLED', 'REJECTED'].includes(String(a.status || '').toUpperCase()) && !(Number(a.refundAmount) > 0));
             if (clash) {
@@ -304,7 +332,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
             let resolvedLeadData = leadData.id ? leadData : null; // Keep track of the lead's existing data
 
             if (!finalLeadId && formData.phone) {
-                const q = query(collection(db, "leads"), where("phone", "==", formData.phone));
+                const q = query(collection(db, "leads"), where("phone", "==", formData.phone), limit(5));
                 const snap = await getDocs(q);
                 if (!snap.empty) {
                     finalLeadId = snap.docs[0].id;
@@ -321,7 +349,9 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                         centerId: centerId,
                         counsellorId: userProfile?.uid || userProfile?.id || "unknown",
                         counsellorName: userProfile?.name || "Team",
-                        status: 'CONVERTED',
+                        status: 'UNDER_VERIFICATION', // becomes CONVERTED when Accounts verifies
+                        source: LEAD_SOURCES.find(x => x[0] === formData.leadSource)?.[1] || 'Direct admission',
+                        sourceDetails: { enteredBy: userProfile?.name || 'Team', directAdmission: true },
                         admissionId: admissionId,
                         courseInterest: formData.program,
                         createdAt: Timestamp.now(),
@@ -354,6 +384,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                 // Admission Mode
                 admissionMode: formData.admissionMode || 'ONLINE',
                 hosteller: !!formData.hosteller,
+                securityDeposit: courseDeposit(feeStructures?.[formData.program]), // refundable, inside the fee
                 ...(formData.hosteller ? {
                     hostelPlan: formData.hostelPlan || hostel.plans[0]?.id || null,
                     hostelBilling: formData.hostelBilling || 'YEARLY',
@@ -368,6 +399,8 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                 batchAssigned: formData.batchName || null, // FIX: Direct Enrollment (Matches BatchDetails Query)
 
                 enrollmentDate: formData.enrollmentDate || null, // SAVE DATE
+                // Instalment plan shown on the form (1st, 2nd …) so Accounts, Recovery and the parent app see the same dates.
+                ...(instalPlan.length ? { installments: instalPlan.map(x => ({ n: x.id, amount: x.amount, dueDate: x.dueDate })) } : {}),
 
                 // Financials
                 amount: Number(formData.totalFee), // Total Agreed Fee
@@ -396,6 +429,12 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
 
             await setDoc(admissionRef, admissionData);
             clearAdmissionsCache();
+            // Student photo (optional). A failed upload never blocks the admission;
+            // it can be added later on the profile or the ID card page.
+            if (photo?.file) {
+                try { await saveStudentPhoto(admissionRef.id, photo.file); }
+                catch (err) { console.error('Photo upload failed', err); }
+            }
 
             // 2. Update Lead Status (if exists and not newly created)
             if (finalLeadId && !isNewLeadCreated) {
@@ -408,11 +447,20 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                     by: userProfile.name || "Team"
                 };
 
+                // The counsellor may correct the name (e.g. a spelling mistake in the
+                // enquiry); the enquiry takes the corrected name too.
+                const newName = formData.studentName.trim();
+                const oldName = (leadData?.studentName || '').trim();
+                const renamed = newName && oldName && newName !== oldName;
+                const entries = [timelineEntry];
+                if (renamed) entries.push({ type: 'CHANGE', field: 'studentName', from: oldName, to: newName, result: 'Name corrected', note: `Name corrected from "${oldName}" to "${newName}" at admission`, date: new Date(), by: userProfile.name || 'Team', role: userProfile.role || '' });
                 await updateDoc(leadRef, {
                     status: 'UNDER_VERIFICATION',
                     admissionId: admissionId,
-                    timeline: arrayUnion(timelineEntry)
+                    ...(renamed ? { studentName: newName } : {}),
+                    timeline: arrayUnion(...entries)
                 });
+                if (leadData?.teleLeadId) syncTeleStage(leadData, 'UNDER_VERIFICATION', userProfile);
             }
 
             await ask({ tone: 'ok', emoji: '✅', title: 'Sent to Accounts', body: 'They will verify the payment and give the roll number.' });
@@ -437,16 +485,30 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         if (o) setFormData(prev => ({ ...prev, program: o.key, standard: o.standard, totalFee: prev.totalFee || feeStructures[o.key]?.total || '' }));
     }, [feeStructures, centerId]); // eslint-disable-line react-hooks/exhaustive-deps
     const optValue = formData.standard && options.some(o => o.value === `${formData.program}|${formData.standard}`) ? `${formData.program}|${formData.standard}` : formData.program;
+    // Discount guard (Director, 6 Dec 2026): above 65% off tuition needs the
+    // Director's OK. Typing a lower agreed fee here must not get round that:
+    // the floor is the 65% fee, or the Director-approved quote's fee.
+    const feeFloor = useMemo(() => {
+        if (['DIRECTOR', 'MANAGER', 'ACCOUNTANT'].includes(String(userProfile?.role || '').toUpperCase())) return 0;
+        if (!formData.program || !feeStructures?.[formData.program]) return 0;
+        const atLimit = calculateFee(formData.program, 65, 'NONE', feeStructures)?.landingFee || 0;
+        const approved = quoteData.approvalStatus === 'APPROVED' && quoteData.selectedProgram === formData.program ? Number(quoteData.finalFee) || 0 : 0;
+        return approved ? Math.min(approved, atLimit) : atLimit;
+    }, [formData.program, feeStructures, userProfile?.role]); // eslint-disable-line react-hooks/exhaustive-deps
+    const feeTooLow = feeFloor > 0 && Number(formData.totalFee) > 0 && Number(formData.totalFee) < feeFloor;
     const problems = [
-        !formData.studentName.trim() ? 'Type the student\'s full name.' : '',
+        !formData.studentName.trim() ? 'Type the student\'s full name.' : (!leadData?.id && !formData.leadSource ? 'Pick how they heard of us, so this admission has a source.' : ''),
         !formData.fatherName.trim() || !formData.motherName.trim() ? 'Type both parents\' names.' : digits(formData.phone).length !== 10 ? 'Type the student\'s 10-digit phone number.' : '',
         !formData.program || !feeStructures?.[formData.program] ? 'Pick the course.' : '',
-        !(Number(formData.totalFee) > 0) ? 'Type the agreed fee.' : !(Number(formData.tokenAmount) > 0) ? 'Type the token paid now.' : !formData.proofImage ? 'Add the payment proof.' : !formData.enrollmentDate ? 'Pick the enrolment date.' : (enrolDateProblem(formData.enrollmentDate) || ''),
+        !(Number(formData.totalFee) > 0) ? 'Type the agreed fee.' : feeTooLow ? `The agreed fee is below ${inr(feeFloor)}, more than the 65% limit. Make a fee quote and ask the Director first.` : !(Number(formData.tokenAmount) > 0) ? 'Type the token paid now.' : !formData.proofImage ? 'Add the payment proof.' : !formData.enrollmentDate ? 'Pick the enrolment date.' : (enrolDateProblem(formData.enrollmentDate) || ''),
         '',
     ];
     const done = problems.map(p => !p);
     const ROLL_PREFIX = { UN_NASHIK_RD: '110', UN_COLLEGE: '111', PRAYAS: '112' };
     const rollPreview = `${ROLL_PREFIX[centerId] || '1··'} ${String(new Date().getFullYear() + (new Date().getMonth() === 11 ? 1 : 0)).slice(-2)} ····`;
+    const instalPlan = useMemo(() => (formData.paymentPlan !== 'LOAN' && Number(formData.totalFee) > 0 && feeStructures?.[formData.program] && formData.enrollmentDate
+        ? calculateInstallments(Number(formData.totalFee), formData.program, 'INSTALLMENT', feeStructures, formData.enrollmentDate).filter(x => Number(x.amount) > 0)
+        : []), [formData.paymentPlan, formData.totalFee, formData.program, formData.enrollmentDate, feeStructures]);
     const courseName = formData.standard || feeStructures?.[formData.program]?.name || '';
     const next = () => {
         const p = problems[step];
@@ -470,19 +532,19 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
 
     return (
         <div className="flex flex-col gap-4">
-            {sheet}
+            {ic(sheet)}
             {admitted && (
                 <Layer>
                     <div className="fixed inset-0 z-[90] flex items-center justify-center p-4" style={{ background: 'rgba(29,42,34,.45)' }}>
                         <div role="alertdialog" aria-modal="true" aria-labelledby="adm-dup" className="kap jb-rise w-full max-w-md rounded-[24px] p-5" style={{ background: 'var(--panel)', color: 'var(--ink)', boxShadow: '0 24px 60px rgba(29,42,34,.25)' }}>
                             <div className="rounded-2xl p-4" style={{ background: 'var(--t-coral)' }}>
-                                <b id="adm-dup" className="block text-[16px]">⛔ This student is already admitted</b>
+                                <b id="adm-dup" className="block text-[16px]"><Ico e="⛔" /> This student is already admitted</b>
                                 <p className="text-[13px] mt-1">A number can have only one admission. Open the student to take a payment or make changes.</p>
                             </div>
                             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13.5px] mt-4">
-                                <dt style={{ color: 'var(--muted)' }}>Student</dt><dd className="font-bold">{admitted.studentName || 'Not recorded'}</dd>
-                                <dt style={{ color: 'var(--muted)' }}>Roll no</dt><dd className="font-bold">{admitted.rollNumber || 'Not given yet'}</dd>
-                                <dt style={{ color: 'var(--muted)' }}>Booked by</dt><dd className="font-bold">{admitted.bookedBy || admitted.counsellorName || 'Not recorded'}</dd>
+                                <dt style={{ color: 'var(--muted)' }}>Student</dt><dd className="font-bold">{ic(admitted.studentName || 'Not recorded')}</dd>
+                                <dt style={{ color: 'var(--muted)' }}>Roll no</dt><dd className="font-bold">{ic(admitted.rollNumber || 'Not given yet')}</dd>
+                                <dt style={{ color: 'var(--muted)' }}>Booked by</dt><dd className="font-bold">{ic(admitted.bookedBy || admitted.counsellorName || 'Not recorded')}</dd>
                             </dl>
                             <div className="flex flex-col gap-2 mt-4">
                                 <button type="button" onClick={() => navigate(`/staff/student/${admitted.id}`)} className="jb-act jb-act-ink justify-center !py-3">Open the student</button>
@@ -498,13 +560,13 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                     <div className="fixed inset-0 z-[90] flex items-center justify-center p-4" style={{ background: 'rgba(29,42,34,.45)' }}>
                         <div className="kap jb-rise w-full max-w-md rounded-[24px] p-5" style={{ background: 'var(--panel)', color: 'var(--ink)', boxShadow: '0 24px 60px rgba(29,42,34,.25)' }}>
                             <div className="rounded-2xl p-4" style={{ background: 'var(--t-coral)' }}>
-                                <b className="block text-[16px]">⚠️ This number is already an enquiry</b>
+                                <b className="block text-[16px]"><Ico e="⚠️" /> This number is already an enquiry</b>
                                 <p className="text-[13px] mt-1">Take the admission from that enquiry so its full history stays together.</p>
                             </div>
                             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13.5px] mt-4">
-                                <dt style={{ color: 'var(--muted)' }}>Student</dt><dd className="font-bold">{existingLead.studentName}</dd>
+                                <dt style={{ color: 'var(--muted)' }}>Student</dt><dd className="font-bold">{ic(existingLead.studentName)}</dd>
                                 <dt style={{ color: 'var(--muted)' }}>Stage</dt><dd className="font-bold">{String(existingLead.status || '').replace(/_/g, ' ').toLowerCase()}</dd>
-                                <dt style={{ color: 'var(--muted)' }}>Counsellor</dt><dd className="font-bold">{existingLead.assignedByName || 'Not assigned'}</dd>
+                                <dt style={{ color: 'var(--muted)' }}>Counsellor</dt><dd className="font-bold">{ic(existingLead.assignedByName || 'Not assigned')}</dd>
                             </dl>
                             <div className="flex flex-col gap-2 mt-4">
                                 <button type="button" onClick={() => navigate(`/staff/leads/${existingLead.id}`)} className="jb-act jb-act-ink justify-center !py-3">Open the enquiry</button>
@@ -519,9 +581,9 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-tight">New admission</h1>
-                    <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>Goes to Accounts to verify · {centerInfo?.name}</p>
+                    <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>Goes to Accounts to verify · {ic(centerInfo?.name)}</p>
                 </div>
-                {quoteData.finalFee ? <span className="rounded-full px-3.5 py-2 text-[13px] font-bold" style={{ background: 'var(--t-sage)' }}>✓ Filled from the fee quote{courseName ? ` · ${courseName}` : ''}</span> : null}
+                {quoteData.finalFee ? <span className="rounded-full px-3.5 py-2 text-[13px] font-bold" style={{ background: 'var(--t-sage)' }}><Ico e="✓" /> Filled from the fee quote{ic(courseName ? ` · ${courseName}` : '')}</span> : null}
             </div>
 
             <section className="jb-rise rounded-[24px] px-4 sm:px-6 py-4" style={{ background: 'var(--panel)', boxShadow: 'var(--sh)' }}>
@@ -535,29 +597,45 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                                 <button type="button" onClick={() => goStep(i)} aria-current={on ? 'step' : undefined} aria-label={`Step ${i + 1}: ${l}`}
                                     className="w-[40px] h-[40px] rounded-full flex items-center justify-center text-[14px] font-extrabold"
                                     style={{ transition: 'background .35s ease, color .35s ease, transform .3s ease, box-shadow .35s ease', ...(on ? { background: 'var(--ink)', color: 'var(--on-ink)', transform: 'scale(1.1)', boxShadow: '0 0 0 6px rgba(29,42,34,.08)' } : past ? { background: 'var(--ok)', color: '#FFFFFF' } : { background: 'var(--panel)', color: 'var(--muted)', boxShadow: '0 0 0 2px var(--line)' }) }}>
-                                    {past ? '✓' : i + 1}
+                                    {ic(past ? '✓' : i + 1)}
                                 </button>
-                                <b className="hidden sm:block text-[13.5px] mt-2" style={{ fontWeight: on ? 800 : 600 }}>{l}</b>
-                                <span className="hidden sm:block text-[11.5px]" style={{ color: 'var(--muted)' }}>{sub}</span>
+                                <b className="hidden sm:block text-[13.5px] mt-2" style={{ fontWeight: on ? 800 : 600 }}>{ic(l)}</b>
+                                <span className="hidden sm:block text-[11.5px]" style={{ color: 'var(--muted)' }}>{ic(sub)}</span>
                             </li>
                         );
                     })}
                 </ol>
-                <p className="sm:hidden text-center text-[13px] font-bold mt-2">Step {step + 1} · {STEPS[step][0]}</p>
+                <p className="sm:hidden text-center text-[13px] font-bold mt-2">Step {step + 1} · {ic(STEPS[step][0])}</p>
             </section>
 
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 items-start">
                 <form onSubmit={(e) => { if (step < 4) { e.preventDefault(); return; } handleSubmit(e); }} noValidate className="rounded-[24px] p-5 sm:p-6 min-w-0" style={{ background: 'var(--panel)', boxShadow: 'var(--sh)' }}>
                     <div key={step} className="jb-rise">
                         <div className="flex items-center gap-3 mb-5">
-                            <span aria-hidden="true" className="w-11 h-11 rounded-2xl flex items-center justify-center text-[22px]" style={{ background: 'var(--t-butter)' }}>{STEPS[step][1]}</span>
-                            <div><h2 className="text-[20px] font-extrabold leading-tight">{['Student details', 'Parents and address', 'Course and batch', 'Fees and token', 'Review and send'][step]}</h2>
-                                <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{['As written on the Aadhaar card.', 'We call and WhatsApp these numbers.', 'Where and what the student will study.', 'Accounts checks the proof before the roll number is given.', 'Check once, then send to Accounts for verification.'][step]}</p></div>
+                            <span aria-hidden="true" className="w-11 h-11 rounded-2xl flex items-center justify-center text-[22px]" style={{ background: 'var(--t-butter)' }}>{ic(STEPS[step][1])}</span>
+                            <div><h2 className="text-[20px] font-extrabold leading-tight">{ic(['Student details', 'Parents and address', 'Course and batch', 'Fees and token', 'Review and send'][step])}</h2>
+                                <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{ic(['As written on the Aadhaar card.', 'We call and WhatsApp these numbers.', 'Where and what the student will study.', 'Accounts checks the proof before the roll number is given.', 'Check once, then send to Accounts for verification.'][step])}</p></div>
                         </div>
 
                         {step === 0 && (
                             <div className="grid sm:grid-cols-2 gap-4">
-                                <Field label="Full name" req icon="👤" ok={!!formData.studentName.trim()}>{input('studentName', { onBlur: checkLeadExistence, placeholder: 'Student name' })}</Field>
+                                <div className="sm:col-span-2 flex items-center gap-4 rounded-[18px] p-3.5" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
+                                    {photo?.url
+                                        ? <img src={photo.url} alt="Student photo" className="w-[72px] h-[72px] rounded-[22px] object-cover shrink-0" />
+                                        : <span aria-hidden="true" className="w-[72px] h-[72px] rounded-[22px] grid place-items-center shrink-0 text-[22px]" style={{ background: 'var(--t-lilac)' }}><Ico e="📸" /></span>}
+                                    <div className="min-w-0 flex-1">
+                                        <b className="block text-[14px]">Student photo</b>
+                                        <span className="block text-[12.5px]" style={{ color: 'var(--muted)' }}>Shows on the profile and the ID card. You can add it later too.</span>
+                                        <div className="flex flex-wrap gap-2 mt-2">
+                                            <label className="jb-act jb-act-ink !py-1.5 cursor-pointer">
+                                                <input type="file" accept="image/*" capture="user" className="sr-only" aria-label="Student photo" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setPhoto({ file: f, url: URL.createObjectURL(f) }); }} />
+                                                <Ico e="📸" /> {photo ? 'Change photo' : 'Add photo'}
+                                            </label>
+                                            {photo && <button type="button" className="jb-act jb-act-line !py-1.5" onClick={() => setPhoto(null)}>Remove</button>}
+                                        </div>
+                                    </div>
+                                </div>
+                                <Field label="Full name" req icon="👤" ok={!!formData.studentName.trim()} hint={leadData?.id ? 'Fix any spelling here. The enquiry gets the corrected name too.' : ''}>{input('studentName', { onBlur: checkLeadExistence, placeholder: 'Student name' })}</Field>
                                 <Field label="Date of birth" icon="🎂">{input('dob', { type: 'date' })}</Field>
                                 <Chips label="Gender" value={formData.gender} onPick={(v) => set('gender', v)} list={[['Female', 'Female'], ['Male', 'Male'], ['Other', 'Other']]} />
                                 <Field label="Aadhaar number" icon="🪪" ok={digits(formData.aadhar).length === 12} hint="12 digits">{input('aadhar', { inputMode: 'numeric', maxLength: 12, placeholder: '12-digit number', onChange: (e) => set('aadhar', digits(e.target.value).slice(0, 12)) })}</Field>
@@ -566,6 +644,10 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                                 <Field label="Class 10 marks" icon="📈" hint="Used for the merit discount">{input('marks10', { placeholder: 'e.g. 92%' })}</Field>
                                 <Chips label="Studying in" value={formData.currentGrade} onPick={(v) => set('currentGrade', v)} list={['8th', '9th', '10th', '11th', '12th', 'Repeater'].map(x => [x, x])} />
                                 <Field label="Email" icon="✉️">{input('email', { type: 'email', placeholder: 'student@example.com' })}</Field>
+                                <label className="block"><span className="block text-[12.5px] font-bold mb-1.5">Caste category</span>
+                                    <select name="caste" value={formData.caste} onChange={handleChange} className="jb-input" aria-label="Caste category">
+                                        <option value="">Pick one</option>{CASTES.map(c => <option key={c}>{ic(c)}</option>)}</select></label>
+                                {!leadData?.id && <Chips label="How did they hear of us? (no enquiry was opened)" value={formData.leadSource} onPick={(v) => set('leadSource', v)} list={LEAD_SOURCES} />}
                             </div>
                         )}
 
@@ -585,12 +667,12 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                         {step === 2 && (
                             <div className="grid sm:grid-cols-2 gap-4">
                                 <label className="block"><span className="block text-[12.5px] font-bold mb-1.5">Centre <span className="font-medium" style={{ color: 'var(--muted)' }}>· where the student studies</span></span>
-                                    <select value={selectedCenterId} onChange={(e) => setSelectedCenterId(e.target.value)} className="jb-input">{Object.entries(CENTERS).map(([id, info]) => <option key={id} value={id}>{info.name}</option>)}</select></label>
+                                    <select value={selectedCenterId} onChange={(e) => setSelectedCenterId(e.target.value)} className="jb-input">{Object.entries(CENTERS).filter(([id]) => id !== 'PRAYAS' || selectedCenterId === 'PRAYAS').map(([id, info]) => <option key={id} value={id}>{ic(info.name)}</option>)}</select></label>
                                 <Chips label="Mode" value={formData.admissionMode} onPick={(v) => set('admissionMode', v)} list={[['OFFLINE', '🏫 Classroom'], ['ONLINE', '💻 Online']]} />
                                 <label className="block sm:col-span-2"><span className="block text-[12.5px] font-bold mb-1.5">Course <span style={{ color: 'var(--late)' }}>*</span></span>
                                     <select value={optValue} onChange={(e) => pickCourse(e.target.value)} className="jb-input">
                                         <option value="">Pick the course</option>
-                                        {COURSE_GROUPS.map(g => { const list = options.filter(o => o.group === g); return list.length ? <optgroup key={g} label={g}>{list.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup> : null; })}
+                                        {COURSE_GROUPS.map(g => { const list = options.filter(o => o.group === g); return list.length ? <optgroup key={g} label={g}>{list.map(o => <option key={o.value} value={o.value}>{ic(o.label)}</option>)}</optgroup> : null; })}
                                     </select></label>
                                 {formData.standard && (
                                     <div className="sm:col-span-2">
@@ -600,35 +682,35 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                                             {filteredBatches.map(b => (
                                                 <button key={b.id} type="button" aria-pressed={formData.batch === b.id} onClick={() => { setFormData(prev => ({ ...prev, batch: b.id, batchName: b.name || '', enrollmentDate: batchStart(b, prev.enrollmentDate) })); setSelectedBatchObj(b); }}
                                                     className="rounded-full px-3.5 py-[9px] text-[13px] font-semibold" style={formData.batch === b.id ? { background: 'var(--ink)', color: 'var(--on-ink)' } : { background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>
-                                                    {b.name}{b.startDate ? ` · ${new Date(b.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}
+                                                    {ic(b.name)}{ic(b.startDate ? ` · ${new Date(b.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : '')}
                                                 </button>
                                             ))}
                                             {filteredBatches.length === 0 && <span className="text-[13px] py-2" style={{ color: 'var(--muted)' }}>No batch made for this course at this centre yet.</span>}
                                         </div>
                                         {selectedBatchObj?.faculty?.length > 0 && (
-                                            <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2">{selectedBatchObj.faculty.map((f, i) => <div key={i} className="rounded-xl px-3 py-2 text-[12.5px]" style={{ background: 'var(--cream)' }}><b className="block">{f.subject}</b>{f.name}</div>)}</div>
+                                            <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2">{selectedBatchObj.faculty.map((f, i) => <div key={i} className="rounded-xl px-3 py-2 text-[12.5px]" style={{ background: 'var(--cream)' }}><b className="block">{ic(f.subject)}</b>{ic(f.name)}</div>)}</div>
                                         )}
                                     </div>
                                 )}
                                 <div className="sm:col-span-2 rounded-2xl p-4" style={{ background: 'var(--t-lilac)' }}>
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <b className="text-[14px] mr-auto">🏠 Hosteller?</b>
+                                        <b className="text-[14px] mr-auto"><Ico e="🏠" /> Hosteller?</b>
                                         {[[false, 'Day scholar'], [true, 'Hosteller']].map(([val, label]) => (
-                                            <button key={label} type="button" aria-pressed={formData.hosteller === val} onClick={() => set('hosteller', val)} className="rounded-full px-3.5 py-2 text-[13px] font-semibold" style={formData.hosteller === val ? { background: 'var(--ink)', color: 'var(--on-ink)' } : { background: 'var(--panel)' }}>{label}</button>
+                                            <button key={label} type="button" aria-pressed={formData.hosteller === val} onClick={() => set('hosteller', val)} className="rounded-full px-3.5 py-2 text-[13px] font-semibold" style={formData.hosteller === val ? { background: 'var(--ink)', color: 'var(--on-ink)' } : { background: 'var(--panel)' }}>{ic(label)}</button>
                                         ))}
                                         <button type="button" onClick={() => setShowHostel(true)} className="text-[13px] font-bold underline px-2">See hostel fees</button>
                                     </div>
                                     {formData.hosteller && (
                                         <div className="flex flex-wrap items-center gap-2 mt-3">
-                                            <select name="hostelPlan" aria-label="Hostel" value={formData.hostelPlan || hostel.plans[0]?.id} onChange={handleChange} className="jb-input !w-auto">{hostel.plans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-                                            <select name="hostelBilling" aria-label="Hostel billing" value={formData.hostelBilling || 'YEARLY'} onChange={handleChange} className="jb-input !w-auto">{HOSTEL_BILLING.map(b => <option key={b.value} value={b.value}>{b.label}</option>)}</select>
-                                            <b className="text-[13.5px]">{inr(hostelAmount(hostel, formData.hostelPlan || hostel.plans[0]?.id, formData.hostelBilling))}{formData.hostelBilling === 'MONTHLY' ? '/month' : '/year'} + {inr(hostel.deposit)} deposit</b>
+                                            <select name="hostelPlan" aria-label="Hostel" value={formData.hostelPlan || hostel.plans[0]?.id} onChange={handleChange} className="jb-input !w-auto">{hostel.plans.map(p => <option key={p.id} value={p.id}>{ic(p.name)}</option>)}</select>
+                                            <select name="hostelBilling" aria-label="Hostel billing" value={formData.hostelBilling || 'YEARLY'} onChange={handleChange} className="jb-input !w-auto">{HOSTEL_BILLING.map(b => <option key={b.value} value={b.value}>{ic(b.label)}</option>)}</select>
+                                            <b className="text-[13.5px]">{inr(hostelAmount(hostel, formData.hostelPlan || hostel.plans[0]?.id, formData.hostelBilling))}{ic(formData.hostelBilling === 'MONTHLY' ? '/month' : '/year')} + {inr(hostel.deposit)} deposit</b>
                                         </div>
                                     )}
                                     <p className="text-[12px] mt-2" style={{ color: 'var(--muted)' }}>Hostel fee is kept separate from the course fee.</p>
                                 </div>
                                 <label className="block"><span className="block text-[12.5px] font-bold mb-1.5">How they heard of us</span>
-                                    <select name="source" value={formData.source} onChange={handleChange} className="jb-input">{['Walk-in', 'Social Media', 'UNSAT / Scholarship Exam', 'Referral', 'Google / Website', 'Seminar / Event', 'Telecalling', 'Other'].map(x => <option key={x}>{x}</option>)}</select></label>
+                                    <select name="source" value={formData.source} onChange={handleChange} className="jb-input">{['Walk-in', 'Social Media', 'UNSAT / Scholarship Exam', 'Referral', 'Google / Website', 'Seminar / Event', 'Telecalling', 'Other'].map(x => <option key={x}>{ic(x)}</option>)}</select></label>
                                 {(formData.source === 'Referral' || formData.source === 'Other') ? <Field label="Referred by" icon="🤝">{input('referrer', { placeholder: 'Who referred?' })}</Field> : <Field label="Tie-up college" icon="🏛️">{input('tieUpCollege', { placeholder: 'If any' })}</Field>}
                             </div>
                         )}
@@ -648,24 +730,25 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                                 ) : <div />}
                                 <div>
                                     <span className="block text-[12.5px] font-bold mb-1.5">Token paid now <span style={{ color: 'var(--late)' }}>*</span></span>
-                                    <div className="flex flex-wrap gap-2 mb-2">{[2000, 5000, 10000].map(v => (
+                                    <div className="flex flex-wrap gap-2 mb-2">{[5000, 10000, 15000, 20000].map(v => (
                                         <button key={v} type="button" aria-pressed={Number(formData.tokenAmount) === v} onClick={() => set('tokenAmount', v)} className="rounded-full px-3.5 py-[9px] text-[13px] font-semibold" style={Number(formData.tokenAmount) === v ? { background: 'var(--ink)', color: 'var(--on-ink)' } : { background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>{inr(v)}</button>
                                     ))}</div>
                                     <Field label="" icon="₹">{input('tokenAmount', { inputMode: 'numeric', placeholder: 'Or type the amount', onChange: (e) => set('tokenAmount', digits(e.target.value)) })}</Field>
                                 </div>
                                 <label className="block"><span className="block text-[12.5px] font-bold mb-1.5">Into account</span>
-                                    <select name="paymentMode" value={formData.paymentMode} onChange={handleChange} className="jb-input">{['KAP Online (RTGS/NEFT)', 'Cash', 'Cheque', 'KAP QR (AXIS)', 'Ujjivan QR', 'POS - SHS', 'SHS Online (RTGS/NEFT)'].map(x => <option key={x}>{x}</option>)}</select></label>
+                                    <select name="paymentMode" value={formData.paymentMode} onChange={handleChange} className="jb-input">{['KAP Online (RTGS/NEFT)', 'Cash', 'Cheque', 'KAP QR (AXIS)', 'Ujjivan QR', 'POS - SHS', 'SHS Online (RTGS/NEFT)'].map(x => <option key={x}>{ic(x)}</option>)}</select></label>
                                 <div className="sm:col-span-2">
                                     <span className="block text-[12.5px] font-bold mb-1.5">Payment proof <span style={{ color: 'var(--late)' }}>*</span></span>
                                     <label className="flex items-center gap-3 rounded-[14px] px-3.5 py-3 cursor-pointer" style={{ background: 'var(--cream)', boxShadow: 'inset 0 0 0 1.5px var(--line)' }}>
-                                        {formData.proofImage ? <img src={formData.proofImage} alt="Proof" className="w-10 h-10 object-cover rounded-lg" /> : <span aria-hidden="true" className="text-[22px]">📎</span>}
-                                        <span className="flex-1 min-w-0"><b className="block text-[13.5px]">{formData.proofImage ? 'Proof added' : 'Add a screenshot or photo of the receipt'}</b><span className="text-[12px]" style={{ color: 'var(--muted)' }}>JPG or PNG</span></span>
-                                        {formData.proofImage && <span className="font-bold" style={{ color: 'var(--ok)' }}>✓</span>}
-                                        <input type="file" accept="image/*" className="sr-only" onChange={(e) => { const file = e.target.files[0]; if (file) { const reader = new FileReader(); reader.onloadend = () => set('proofImage', reader.result); reader.readAsDataURL(file); } }} />
+                                        {formData.proofImage ? <img src={formData.proofImage} alt="Proof" className="w-10 h-10 object-cover rounded-lg" /> : <span aria-hidden="true" className="text-[22px]"><Ico e="📎" /></span>}
+                                        <span className="flex-1 min-w-0"><b className="block text-[13.5px]">{ic(formData.proofImage ? 'Proof added' : 'Add a screenshot or photo of the receipt')}</b><span className="text-[12px]" style={{ color: 'var(--muted)' }}>JPG or PNG</span></span>
+                                        {formData.proofImage && <span className="font-bold" style={{ color: 'var(--ok)' }}><Ico e="✓" /></span>}
+                                        <input type="file" accept="image/*" className="sr-only" onChange={(e) => { const file = e.target.files[0]; if (file) shrinkImage(file).then(url => set('proofImage', url)).catch(() => alert('Could not read this photo. Try another one.')); }} />
                                     </label>
                                 </div>
                                 <div className="sm:col-span-2"><Field label="Enrolment date (first instalment from here)" req icon="📆" ok={!!formData.enrollmentDate && !enrolDateProblem(formData.enrollmentDate)} hint={enrolLimits().note}>
                                     {input('enrollmentDate', { type: 'date', min: enrolLimits().min, max: enrolLimits().max })}</Field></div>
+                                {instalPlan.length > 0 && <div className="sm:col-span-2"><InstalList plan={instalPlan} token={Number(formData.tokenAmount) || 0} /></div>}
                             </div>
                         )}
 
@@ -675,35 +758,36 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                                 <Row label="Parents" icon="👨‍👩‍👧" text={[formData.fatherName, formData.motherName, formData.parentPhone && `+91 ${formData.parentPhone}`].filter(Boolean).join(' · ')} />
                                 <Row label="Course" icon="📚" text={[courseName, formData.batchName || 'batch later', CENTERS[selectedCenterId]?.name, formData.admissionMode === 'ONLINE' ? 'Online' : 'Classroom', formData.hosteller ? 'Hosteller' : ''].filter(Boolean).join(' · ')} />
                                 <Row label="Fee" icon="🧾" text={`${inr(formData.totalFee)} · ${formData.paymentPlan === 'LOAN' ? 'education loan' : 'instalments'} · from ${formData.enrollmentDate || '—'}`} />
+ {instalPlan.length > 0 && <div className="sm:col-span-2"><InstalList plan={instalPlan} token={Number(formData.tokenAmount) || 0} /></div>}
                                 <div className="sm:col-span-2"><Row label="Token" icon="💳" text={`${inr(formData.tokenAmount)} into ${formData.paymentMode}${formData.proofImage ? ' · proof attached' : ''}`} /></div>
                             </div>
                         )}
 
-                        {stepErr && <p role="alert" className="mt-4 text-[13px] font-semibold px-3.5 py-2.5 rounded-xl" style={{ background: 'var(--t-coral)' }}>{stepErr}</p>}
+                        {stepErr && <p role="alert" className="mt-4 text-[13px] font-semibold px-3.5 py-2.5 rounded-xl" style={{ background: 'var(--t-coral)' }}>{ic(stepErr)}</p>}
                     </div>
 
                     <div className="flex items-center justify-between gap-3 mt-6 pt-5" style={{ borderTop: '1px solid var(--track)' }}>
-                        <button type="button" onClick={() => { setStepErr(''); if (step === 0) navigate(-1); else setStep(step - 1); }} className="jb-act jb-act-soft !py-3 !px-5">← {step === 0 ? 'Cancel' : 'Back'}</button>
+                        <button type="button" onClick={() => { setStepErr(''); if (step === 0) navigate(-1); else setStep(step - 1); }} className="jb-act jb-act-soft !py-3 !px-5">← {ic(step === 0 ? 'Cancel' : 'Back')}</button>
                         <span className="text-[12.5px] hidden sm:inline" style={{ color: 'var(--muted)' }}>Step {step + 1} of 5</span>
                         {step < 4
                             ? <button key="next" type="button" onClick={next} className="jb-act jb-act-ink !py-3 !px-5">Next →</button>
-                              : <button key="send" type="submit" disabled={loading || problems.some(Boolean)} className="jb-act jb-act-ink !py-3 !px-5 disabled:opacity-50">{loading ? 'Sending…' : 'Send to Accounts ✓'}</button>}
+                              : <button key="send" type="submit" disabled={loading || problems.some(Boolean)} className="jb-act jb-act-ink !py-3 !px-5 disabled:opacity-50">{ic(loading ? 'Sending…' : 'Send to Accounts ✓')}</button>}
                     </div>
                 </form>
 
                 <aside className="flex flex-col gap-4 min-w-0 lg:sticky lg:top-4">
                     <Card delay={60}>
                         <div className="flex items-center gap-3">
-                            <Avatar name={formData.studentName || '?'} size={48} />
-                            <div className="min-w-0"><b className="block text-[16px] truncate">{formData.studentName || 'New student'}</b><span className="block text-[12.5px] truncate" style={{ color: 'var(--muted)' }}>{[courseName, formData.batchName].filter(Boolean).join(' · ') || 'Course not picked yet'}</span></div>
+                            {photo?.url ? <img src={photo.url} alt="" className="w-12 h-12 rounded-full object-cover shrink-0" /> : <Avatar name={formData.studentName || '?'} size={48} />}
+                            <div className="min-w-0"><b className="block text-[16px] truncate">{ic(formData.studentName || 'New student')}</b><span className="block text-[12.5px] truncate" style={{ color: 'var(--muted)' }}>{ic([courseName, formData.batchName].filter(Boolean).join(' · ') || 'Course not picked yet')}</span></div>
                         </div>
                         <div className="grid grid-cols-2 gap-2.5 mt-4">
                             <div className="rounded-2xl p-3" style={{ background: 'var(--t-sage)' }}><span className="block text-[12px] font-bold">Final fee</span><b className="text-[20px] font-extrabold">{inr(formData.totalFee)}</b></div>
                             <div className="rounded-2xl p-3" style={{ background: 'var(--t-butter)' }}><span className="block text-[12px] font-bold">Token today</span><b className="text-[20px] font-extrabold">{inr(formData.tokenAmount)}</b></div>
                         </div>
                         <div className="flex items-center gap-3 mt-2.5 rounded-2xl px-3 py-2.5" style={{ background: 'var(--cream)' }}>
-                            <span aria-hidden="true">🎫</span>
-                            <span className="flex-1"><span className="block text-[12px]" style={{ color: 'var(--muted)' }}>Roll number</span><b className="tracking-wider">{rollPreview}</b></span>
+                            <span aria-hidden="true"><Ico e="🎫" /></span>
+                            <span className="flex-1"><span className="block text-[12px]" style={{ color: 'var(--muted)' }}>Roll number</span><b className="tracking-wider">{ic(rollPreview)}</b></span>
                             <span className="text-[11.5px] text-right" style={{ color: 'var(--muted)' }}>given after<br />Accounts verifies</span>
                         </div>
                     </Card>
@@ -713,7 +797,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                                 const ok = i < 4 && done[i];
                                 return (
                                     <li key={l} className="flex items-center gap-3 text-[14px]">
-                                        <span className="w-6 h-6 rounded-md flex items-center justify-center text-[12px] font-bold" style={{ background: ok ? 'var(--ok)' : 'var(--cream2)', color: '#FFFFFF', transition: 'background .3s ease' }}>{ok ? '✓' : ''}</span>{l}
+                                        <span className="w-6 h-6 rounded-md flex items-center justify-center text-[12px] font-bold" style={{ background: ok ? 'var(--ok)' : 'var(--cream2)', color: '#FFFFFF', transition: 'background .3s ease' }}>{ic(ok ? '✓' : '')}</span>{ic(l)}
                                     </li>
                                 );
                             })}

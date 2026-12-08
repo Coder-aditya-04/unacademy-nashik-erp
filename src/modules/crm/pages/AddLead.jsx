@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useAsk } from '../../../components/j/Ask';
 import { createLead, updateLead, checkLeadExists } from '../../../services/leadService';
+import { walkInFromTele } from '../../../services/teleService';
+import { Ico, ic } from '../../../components/Ico';
 import { getCounsellorsByCenter, fetchBDEList } from '../../../services/userService'; // Import Staff Service
 
 
@@ -8,9 +10,9 @@ import { getCounsellorsByCenter, fetchBDEList } from '../../../services/userServ
 const chipStyle = (on) => (on ? { background: 'var(--ink)', color: 'var(--on-ink)' } : { background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)', color: 'var(--ink)' });
 const Chips = ({ label, value, list, onPick }) => (
     <div>
-        <span className="block text-[12.5px] font-bold mb-1.5">{label}</span>
+        <span className="block text-[12.5px] font-bold mb-1.5">{ic(label)}</span>
         <div className="flex flex-wrap gap-2">
-            {list.map(([v, l]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onPick(value === v ? '' : v)} className="rounded-full px-3.5 py-[8px] text-[13px] font-semibold transition-colors" style={chipStyle(value === v)}>{l}</button>)}
+            {list.map(([v, l]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onPick(value === v ? '' : v)} className="rounded-full px-3.5 py-[8px] text-[13px] font-semibold transition-colors" style={chipStyle(value === v)}>{ic(l)}</button>)}
         </div>
     </div>
 );
@@ -39,6 +41,7 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
         board: '',
         currentStandard: '',
         address: '',
+        city: 'Nashik',
         remarks: '',
         bdeId: '', // NEW
         bdeName: '' // NEW
@@ -113,6 +116,7 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                 board: initialData.board || '',
                 currentStandard: initialData.currentStandard || '',
                 address: initialData.address || '',
+                city: initialData.city || '',
                 remarks: initialData.remarks || '',
                 bdeId: initialData.bdeId || '',
                 bdeName: initialData.bdeName || ''
@@ -146,12 +150,31 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                 source: src,
                 date: date,
                 assignedTo: check.lead.assignedByName || 'Unassigned',
-                id: check.lead.id
+                id: check.lead.id,
+                tele: check.lead.tele ? check.lead : null,
             });
         } else {
             // Only clear warning if it matches the generic type we are checking
             setDuplicateWarning(prev => (prev?.type === type ? null : prev));
         }
+    };
+
+    // A number already in telecalling: the parents are here, so the lead
+    // moves to a counsellor's Admissions with its calls and caller credit.
+    const [walking, setWalking] = useState(false);
+    const meCounsellor = ['COUNSELOR', 'COUNSELLOR'].includes(String(userProfile?.role || '').toUpperCase());
+    const takeTele = async () => {
+        const tele = duplicateWarning?.tele;
+        const c = meCounsellor ? { uid: userProfile.uid, name: userProfile.name } : counselors.find(x => x.uid === formData.assignedTo);
+        if (!tele || !c || walking) return;
+        setWalking(true);
+        try {
+            await walkInFromTele(tele, { uid: c.uid, name: c.name }, userProfile, { status: 'ASSIGNED' });
+            setDuplicateWarning(null);
+            await ask({ title: 'Moved to Admissions', body: `${tele.studentName || 'This lead'} is now with ${c.name} in Admissions. The calls so far stay on the lead.` });
+            if (onSuccess) onSuccess();
+        } catch (e) { console.error(e); await ask({ title: 'Could not move this lead', body: e.message || 'Try again.' }); }
+        setWalking(false);
     };
 
     const handlePhoneBlur = () => {
@@ -277,6 +300,12 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
             }
         }
 
+        // Nobody picked: a new enquiry stays with the person who added it.
+        if (!isEditMode && !submissionData.assignedTo && userProfile?.uid) {
+            submissionData.assignedTo = userProfile.uid;
+            submissionData.assignedByName = userProfile.name || '';
+        }
+
         let result;
         if (isEditMode) {
             // Prevent accidentally overwriting the `source` string if the original had a different source
@@ -294,7 +323,7 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                 studentName: '', aadhar: '', phone: '', parentPhone: '', course: '',
                 source: userProfile?.role === 'BDE' ? 'BDE' : 'WALK_IN',
                 location: '', school: '', // Reset
-                assignedTo: '', board: '', currentStandard: '', address: '', remarks: ''
+                assignedTo: '', board: '', currentStandard: '', address: '', city: 'Nashik', remarks: ''
             });
             if (onSuccess) onSuccess();
         } else {
@@ -310,20 +339,20 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
     const phoneDup = duplicateWarning?.type === 'PHONE';
     const COURSES = [['MHT_CET_12', 'MHT CET (1 Year)'], ['MHT_CET_11', 'MHT CET (2 Year)'], ['NEET_11_1Y', 'NEET 11th (1 Year)'], ['NEET_11', 'NEET 11th (2 Year)'], ['NEET_12', 'NEET 12th (1 Year)'],
         ['JEE_11_1Y', 'JEE 11th (1 Year)'], ['JEE_11', 'JEE 11th (2 Year)'], ['JEE_12', 'JEE 12th (1 Year)'], ['FOUNDATION_8', 'Foundation Class 8'], ['FOUNDATION_9', 'Foundation Class 9'], ['FOUNDATION_10', 'Foundation Class 10']];
-    const lbl = (text, req) => <span className="block text-[12.5px] font-bold mb-1.5">{text}{req && <span style={{ color: 'var(--late)' }}> *</span>}</span>;
+    const lbl = (text, req) => <span className="block text-[12.5px] font-bold mb-1.5">{ic(text)}{req && <span style={{ color: 'var(--late)' }}> *</span>}</span>;
 
     return (
         <div className="jb-card flex flex-col max-h-[92vh] overflow-hidden" style={{ padding: 0 }}>
-            {sheet}
+            {ic(sheet)}
             <div className="shrink-0 flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-4" style={{ borderBottom: '1px solid var(--line)' }}>
                 <div className="flex items-center gap-3 min-w-0">
-                    <span aria-hidden="true" className="w-11 h-11 rounded-2xl flex items-center justify-center text-[20px] shrink-0" style={{ background: isEditMode ? 'var(--t-butter)' : 'var(--t-blue)' }}>{isEditMode ? '✏️' : '📥'}</span>
+                    <span aria-hidden="true" className="w-11 h-11 rounded-2xl flex items-center justify-center text-[20px] shrink-0" style={{ background: isEditMode ? 'var(--t-butter)' : 'var(--t-blue)' }}>{ic(isEditMode ? '✏️' : '📥')}</span>
                     <div className="min-w-0">
-                        <h2 className="jb-h text-[21px] leading-tight">{isEditMode ? 'Edit enquiry' : 'New enquiry'}</h2>
+                        <h2 className="jb-h text-[21px] leading-tight">{ic(isEditMode ? 'Edit enquiry' : 'New enquiry')}</h2>
                         <p className="text-[12.5px]" style={{ color: 'var(--muted)' }}>Phone first: we check it against every enquiry before saving.</p>
                     </div>
                 </div>
-                {onClose && <button type="button" onClick={onClose} aria-label="Close" className="w-10 h-10 rounded-full flex items-center justify-center text-[15px] font-bold shrink-0" style={{ background: 'var(--cream)' }}>✕</button>}
+                {onClose && <button type="button" onClick={onClose} aria-label="Close" className="w-10 h-10 rounded-full flex items-center justify-center text-[15px] font-bold shrink-0" style={{ background: 'var(--cream)' }}><Ico e="✕" /></button>}
             </div>
 
             <form onSubmit={handleSubmit} className="flex flex-col min-h-0 flex-1">
@@ -343,20 +372,26 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                     </div>
                     {phoneDup && (
                         <div role="alert" className="jb-pop flex items-start gap-3 p-3.5 rounded-2xl" style={{ background: 'var(--t-coral)' }}>
-                            <span aria-hidden="true" className="text-[20px]">⛔</span>
+                            <span aria-hidden="true" className="text-[20px]"><Ico e="⛔" /></span>
                             <div className="text-[13px]"><b className="block text-[14px]">This number is already in the system</b>
-                                {duplicateWarning.name} · with {duplicateWarning.assignedTo} · added {duplicateWarning.date}. Search the number at the top to open that enquiry instead.</div>
+                                {ic(duplicateWarning.name)} · with {ic(duplicateWarning.assignedTo)} · added {ic(duplicateWarning.date)}. {duplicateWarning.tele ? 'If the parents came to meet us, move it to Admissions. Its calls stay with it.' : 'Search the number at the top to open that enquiry instead.'}
+                                {duplicateWarning.tele && (
+                                    <span className="flex flex-wrap gap-2 mt-2.5">
+                                        {!meCounsellor && counselors.map(c => <button key={c.uid} type="button" onClick={() => set('assignedTo', c.uid)} aria-pressed={formData.assignedTo === c.uid} className="rounded-full px-3 py-[7px] text-[12.5px] font-semibold" style={chipStyle(formData.assignedTo === c.uid)}>{ic(c.name)}</button>)}
+                                        <button type="button" disabled={walking || (!meCounsellor && !counselors.some(c => c.uid === formData.assignedTo))} onClick={takeTele} className="jb-act jb-act-ink !py-2 disabled:opacity-50">{ic(walking ? 'Moving…' : meCounsellor ? 'Take it to my Admissions' : 'Send to this counsellor')}</button>
+                                    </span>
+                                )}</div>
                         </div>
                     )}
 
                     <div className="grid sm:grid-cols-2 gap-3">
                         <label className="block">{lbl('Student name', true)}
                             <input required type="text" placeholder="Full name" className="jb-input" value={formData.studentName} onChange={(e) => set('studentName', e.target.value)} onBlur={handleNameBlur} />
-                            {duplicateWarning?.type === 'NAME' && <span className="block mt-1.5 text-[12px] px-3 py-2 rounded-xl" style={{ background: 'var(--t-butter)' }}>⚠️ A {duplicateWarning.name} already exists ({duplicateWarning.source}). Check it is not the same student.</span>}</label>
+                            {duplicateWarning?.type === 'NAME' && <span className="block mt-1.5 text-[12px] px-3 py-2 rounded-xl" style={{ background: 'var(--t-butter)' }}><Ico e="⚠️" /> A {ic(duplicateWarning.name)} already exists ({ic(duplicateWarning.source)}). Check it is not the same student.</span>}</label>
                         <label className="block">{lbl('Course interest', strict)}
                             <select className="jb-input" value={formData.course} onChange={(e) => set('course', e.target.value)}>
                                 <option value="">Pick a course</option>
-                                {COURSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                                {COURSES.map(([v, l]) => <option key={v} value={v}>{ic(l)}</option>)}
                             </select></label>
                     </div>
 
@@ -374,7 +409,7 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                                         setFormData(prev => ({ ...prev, bdeId: id, bdeName: name, sourceDetails: name }));
                                     }}>
                                         <option value="">Pick the BDE</option>
-                                        {bdeList.map((b, idx) => <option key={(b.id || b) + idx} value={b.id || b}>{b.name || b}{b.centerId ? ` (${b.centerId})` : ''}</option>)}
+                                        {bdeList.map((b, idx) => <option key={(b.id || b) + idx} value={b.id || b}>{ic(b.name || b)}{ic(b.centerId ? ` (${b.centerId})` : '')}</option>)}
                                     </select>
                                 )}</label>
                         )}
@@ -387,7 +422,11 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                         </div>
                     </div>
 
-                    <label className="block">{lbl('Area they live in')}<input className="jb-input" placeholder="e.g. College Road, Nashik" value={formData.address} onChange={(e) => set('address', e.target.value)} /></label>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                        <label className="block">{lbl('City')}<input className="jb-input" placeholder="e.g. Nashik" list="kap-cities" value={formData.city} onChange={(e) => set('city', e.target.value)} />
+                            <datalist id="kap-cities">{['Nashik', 'Sinnar', 'Igatpuri', 'Niphad', 'Dindori', 'Malegaon', 'Ozar', 'Pimpalgaon', 'Trimbak', 'Yeola', 'Satana', 'Manmad', 'Chandwad', 'Lasalgaon'].map(c => <option key={c} value={c} />)}</datalist></label>
+                        <label className="block">{lbl('Area they live in')}<input className="jb-input" placeholder="e.g. College Road" value={formData.address} onChange={(e) => set('address', e.target.value)} /></label>
+                    </div>
                     <label className="block">{lbl('Notes')}<textarea rows={2} className="jb-input resize-none" placeholder="Anything the counsellor should know" value={formData.remarks} onChange={(e) => set('remarks', e.target.value)} /></label>
 
                     {canAssign && (
@@ -397,7 +436,7 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                                 {!strict && <button type="button" onClick={() => set('assignedTo', '')} aria-pressed={!formData.assignedTo} className="rounded-2xl px-3 py-2.5 text-left text-[13px] font-semibold" style={chipStyle(!formData.assignedTo)}>Keep in pool</button>}
                                 {counselors.map(c => (
                                     <button key={c.uid} type="button" onClick={() => set('assignedTo', c.uid)} aria-pressed={formData.assignedTo === c.uid}
-                                        className="rounded-2xl px-3 py-2.5 text-left text-[13px] font-semibold truncate" style={chipStyle(formData.assignedTo === c.uid)}>{c.name}</button>
+                                        className="rounded-2xl px-3 py-2.5 text-left text-[13px] font-semibold truncate" style={chipStyle(formData.assignedTo === c.uid)}>{ic(c.name)}</button>
                                 ))}
                                 {counselors.length === 0 && <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>No counsellors found for this centre.</span>}
                             </div>
@@ -407,7 +446,7 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
 
                 <div className="shrink-0 flex items-center justify-end gap-2 px-5 sm:px-6 py-4" style={{ borderTop: '1px solid var(--line)', background: 'var(--panel)' }}>
                     {onClose && <button type="button" onClick={onClose} className="jb-act jb-act-soft">Cancel</button>}
-                    <button type="submit" disabled={loading || phoneDup} className="jb-act jb-act-ink disabled:opacity-50">{loading ? 'Saving…' : isEditMode ? 'Save changes' : 'Save enquiry'}</button>
+                    <button type="submit" disabled={loading || phoneDup} className="jb-act jb-act-ink disabled:opacity-50">{ic(loading ? 'Saving…' : isEditMode ? 'Save changes' : 'Save enquiry')}</button>
                 </div>
             </form>
         </div>

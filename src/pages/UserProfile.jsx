@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { fetchActiveSessions, terminateSession } from '../services/sessionService';
 import { Smartphone, Monitor, LogOut } from 'lucide-react';
 import { Avatar, Empty } from '../components/j';
+import RecordingCheck from '../components/j/RecordingCheck';
+import { ic } from '../components/Ico';
 
 const UserProfile = ({ userProfile }) => {
     const [sessions, setSessions] = useState([]);
@@ -47,11 +49,13 @@ const UserProfile = ({ userProfile }) => {
             <section className="jb-rise rounded-[24px] p-6 flex items-center gap-5 flex-wrap" style={{ background: 'var(--t-sage)' }}>
                 <Avatar name={userProfile?.name || 'User'} size={72} />
                 <div className="min-w-0">
-                    <h2 className="jb-h text-[22px] leading-tight break-words">{userProfile?.name || 'User'}</h2>
-                    <p className="text-[14px] font-medium break-all" style={{ color: 'var(--sub)' }}>{userProfile?.email}</p>
-                    {role && <span className="inline-block mt-2 px-3 py-1 rounded-full text-[12px] font-bold capitalize" style={{ background: 'var(--panel)' }}>{role}</span>}
+                    <h2 className="jb-h text-[22px] leading-tight break-words">{ic(userProfile?.name || 'User')}</h2>
+                    <p className="text-[14px] font-medium break-all" style={{ color: 'var(--sub)' }}>{ic(userProfile?.email)}</p>
+                    {role && <span className="inline-block mt-2 px-3 py-1 rounded-full text-[12px] font-bold capitalize" style={{ background: 'var(--panel)' }}>{ic(role)}</span>}
                 </div>
             </section>
+
+            <RecordingCheck />
 
             <div className="jb-card jb-rise overflow-hidden" style={{ padding: 0, animationDelay: '60ms' }}>
                 <div className="px-5 pt-5 pb-4">
@@ -75,10 +79,10 @@ const UserProfile = ({ userProfile }) => {
                                 </span>
                                 <div className="min-w-0">
                                     <p className="font-bold text-[15px] flex items-center gap-2 flex-wrap">
-                                        {session.deviceName}
+                                        {ic(session.deviceName)}
                                         {isCurrent && <span className="px-2 py-0.5 rounded-full text-[11px] font-bold" style={{ background: 'var(--t-sage)' }}>This device</span>}
                                     </p>
-                                    <p className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{session.browser} on {session.os} · {loginTime}</p>
+                                    <p className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{ic(session.browser)} on {ic(session.os)} · {ic(loginTime)}</p>
                                 </div>
                             </div>
                             {!isCurrent && (

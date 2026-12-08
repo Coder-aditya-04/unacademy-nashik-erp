@@ -12,6 +12,7 @@ import { Seg, Card, Empty, Contact, Avatar, Count } from '../../components/j';
 import { useToast } from '../../components/j/context';
 import { inr, lakh, toMs, DAY, dayStart } from '../../components/j/util';
 import { CENTRES, CENTRE_NAME, centreOf, paymentsOf, phoneOf, programLabel, dateLabel, ago } from '../j/data';
+import { Ico, ic } from '../../components/Ico';
 
 const AGES = [
     { id: 'ALL', label: 'All', test: () => true },
@@ -65,7 +66,7 @@ const RiskGauge = ({ risk }) => {
                 <circle cx="100" cy="100" r="8" style={{ fill: 'var(--ink)' }} />
             </svg>
             <p className="text-center -mt-1 text-[13px] font-bold" style={{ color: ['var(--ok)', 'var(--butter-ink)', 'var(--late)'][level] }}>
-                {['Low', 'Medium', 'High'][level]} chance this stays unpaid · {risk}
+                {ic(['Low', 'Medium', 'High'][level])} chance this stays unpaid · {ic(risk)}
             </p>
         </div>
     );
@@ -113,27 +114,27 @@ const Dossier = ({ a, userProfile, onSaved }) => {
             <div className="flex items-center gap-3">
                 <Avatar name={a.studentName} size={46} />
                 <Link to={`/staff/student/${a.id}`} className="flex-1 min-w-0">
-                    <p className="text-[18px] font-extrabold truncate">{a.studentName}</p>
-                    <p className="text-[12.5px] truncate" style={{ color: 'var(--muted)' }}>{programLabel(a.program)} · {CENTRE_NAME[centreOf(a)]}{a.rollNumber ? ` · ${a.rollNumber}` : ''}</p>
+                    <p className="text-[18px] font-extrabold truncate">{ic(a.studentName)}</p>
+                    <p className="text-[12.5px] truncate" style={{ color: 'var(--muted)' }}>{programLabel(a.program)} · {ic(CENTRE_NAME[centreOf(a)])}{ic(a.rollNumber ? ` · ${a.rollNumber}` : '')}</p>
                 </Link>
             </div>
             <div className="flex items-end justify-between mt-4">
                 <div><p className="text-[12px]" style={{ color: 'var(--muted)' }}>Overdue</p><p className="text-[30px] font-extrabold leading-none">{inr(d.balance)}</p></div>
-                <span className="jb-tag jb-tag-late">{d.daysOverdue} days late</span>
+                <span className="jb-tag jb-tag-late">{ic(d.daysOverdue)} days late</span>
             </div>
             <div className="mt-3"><RiskGauge risk={risk} /></div>
             <p className="text-[12.5px] text-center mt-1" style={{ color: 'var(--muted)' }}>{whyOf(a, d)}</p>
 
             <p className="mt-4 mb-1.5 text-[12px] font-bold tracking-[.06em] uppercase" style={{ color: 'var(--muted)' }}>Every payment so far</p>
             <div className="flex flex-wrap gap-1.5">
-                {pays.map((p, i) => <span key={i} title={`${inr(p.amount)} · ${dateLabel(p.ms)}`} className="jb-pop h-7 px-2 rounded-lg text-[11px] font-bold flex items-center" style={{ background: 'var(--t-sage)', animationDelay: `${i * 60}ms` }}>✓ {dateLabel(p.ms)}</span>)}
+                {pays.map((p, i) => <span key={i} title={`${inr(p.amount)} · ${dateLabel(p.ms)}`} className="jb-pop h-7 px-2 rounded-lg text-[11px] font-bold flex items-center" style={{ background: 'var(--t-sage)', animationDelay: `${i * 60}ms` }}><Ico e="✓" /> {dateLabel(p.ms)}</span>)}
                 <span className="jb-pop h-7 px-2 rounded-lg text-[11px] font-bold flex items-center" style={{ background: 'var(--t-coral)', animationDelay: `${pays.length * 60}ms` }}>Due {dateLabel(d.due)}</span>
             </div>
 
             <div className="flex gap-2 mt-4">
                 <Contact name={a.studentName} phone={phoneOf(a)} size="lg"
                     message={`Namaste, a reminder from Unacademy Nashik: ${a.studentName}'s fee of ${inr(d.balance)} is pending since ${dateLabel(d.due)}. Please pay at the earliest or call us. Thank you.`} />
-                <a href={`tel:+91${String(phoneOf(a)).replace(/\D/g, '').slice(-10)}`} className="jb-act jb-act-ink flex-1 justify-center">📞 Call parent</a>
+                <a href={`tel:+91${String(phoneOf(a)).replace(/\D/g, '').slice(-10)}`} data-name={a.studentName} className="jb-act jb-act-ink flex-1 justify-center"><Ico e="📞" /> Call parent</a>
             </div>
 
             <p className="mt-5 mb-2 text-[14px] font-extrabold">How did the call go?</p>
@@ -141,7 +142,7 @@ const Dossier = ({ a, userProfile, onSaved }) => {
                 {OUTCOMES.map(o => (
                     <button key={o.id} type="button" aria-pressed={outcome === o.id} onClick={() => setOutcome(o.id)}
                         className="jb-act justify-center !py-2.5" style={{ background: outcome === o.id ? 'var(--ink)' : 'var(--cream2)', color: outcome === o.id ? 'var(--on-ink)' : 'var(--ink)' }}>
-                        <span aria-hidden="true">{o.e}</span>{o.label}
+                        <span aria-hidden="true">{ic(o.e)}</span>{ic(o.label)}
                     </button>
                 ))}
             </div>
@@ -156,7 +157,7 @@ const Dossier = ({ a, userProfile, onSaved }) => {
                     <label className="sr-only" htmlFor="rec-note">Note</label>
                     <textarea id="rec-note" rows={2} value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder={outcome === 'PAID' ? 'Mode and reference, so Accounts can match it' : 'Short note (optional)'}
                         className="w-full px-3 py-2 rounded-xl border text-[14px]" />
-                    <button type="button" className="jb-act jb-act-ink w-full justify-center !py-3 mt-2" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</button>
+                    <button type="button" className="jb-act jb-act-ink w-full justify-center !py-3 mt-2" disabled={saving} onClick={save}>{ic(saving ? 'Saving…' : 'Save')}</button>
                     {outcome === 'PAID' && <p className="text-[12px] mt-1.5" style={{ color: 'var(--muted)' }}>Only Accounts records the money. This note tells them to check it.</p>}
                 </div>
             )}
@@ -166,7 +167,7 @@ const Dossier = ({ a, userProfile, onSaved }) => {
                     <p className="mt-5 mb-1.5 text-[12px] font-bold tracking-[.06em] uppercase" style={{ color: 'var(--muted)' }}>Last calls</p>
                     <ul className="flex flex-col gap-1.5">
                         {history.map((h, i) => (
-                            <li key={i} className="text-[12.5px]"><b>{h.outcome}</b>{h.message ? ` · ${h.message}` : ''} <span style={{ color: 'var(--muted)' }}>· {ago(toMs(h.date))} · {h.by}</span></li>
+                            <li key={i} className="text-[12.5px]"><b>{ic(h.outcome)}</b>{ic(h.message ? ` · ${h.message}` : '')} <span style={{ color: 'var(--muted)' }}>· {ago(toMs(h.date))} · {ic(h.by)}</span></li>
                         ))}
                     </ul>
                 </>
@@ -216,13 +217,13 @@ const RecoveryDesk = ({ userProfile }) => {
             <div className="flex flex-col 2xl:flex-row 2xl:items-end justify-between gap-4 jb-rise">
                 <div>
                     <h2 className="jb-h text-[32px] sm:text-[40px] leading-tight">Recovery desk</h2>
-                    <p className="jb-sub text-[14px] mt-1">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · {allCentres ? (centre === 'ALL' ? 'all centres' : CENTRE_NAME[centre]) : CENTRE_NAME[scope] || scope}</p>
+                    <p className="jb-sub text-[14px] mt-1">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · {ic(allCentres ? (centre === 'ALL' ? 'all centres' : CENTRE_NAME[centre]) : CENTRE_NAME[scope] || scope)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {allCentres && <Seg label="Centre" options={CENTRES} value={centre} onChange={setCentre} />}
                     <label className="relative">
                         <span className="sr-only">Search</span>
-                        <span aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[14px]">🔎</span>
+                        <span aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[14px]"><Ico e="🔎" /></span>
                         <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Name, phone or roll no."
                             className="pl-10 pr-4 py-2.5 rounded-full text-[14px] w-[240px]" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }} />
                     </label>
@@ -234,25 +235,25 @@ const RecoveryDesk = ({ userProfile }) => {
             ) : (<>
                 <div className="jb-grid4">
                     <div className="jb-rise flex flex-col rounded-[24px] p-5" style={{ background: 'var(--pine)', color: '#FFFFFF', minHeight: 140 }}>
-                        <div className="flex justify-between"><span className="text-[13px] font-bold" style={{ color: '#C9D8BC' }}>Calls left today</span><span aria-hidden="true" className="text-[20px]">📞</span></div>
+                        <div className="flex justify-between"><span className="text-[13px] font-bold" style={{ color: '#C9D8BC' }}>Calls left today</span><span aria-hidden="true" className="text-[20px]"><Ico e="📞" /></span></div>
                         <p className="text-[40px] font-extrabold leading-none mt-2"><Count value={v.left} /></p>
-                        <p className="text-[12.5px] mt-1" style={{ color: '#DCE8D2' }}>{v.called} done · oldest and biggest first</p>
+                        <p className="text-[12.5px] mt-1" style={{ color: '#DCE8D2' }}>{ic(v.called)} done · oldest and biggest first</p>
                         <div className="h-2 rounded-full mt-auto overflow-hidden" style={{ background: 'rgba(255,255,255,.18)' }}>
                             <div className="jb-growx h-full rounded-full" style={{ width: `${v.overdue.length ? (v.called / v.overdue.length) * 100 : 100}%`, background: '#9FD3B0' }} />
                         </div>
                     </div>
                     <div className="jb-rise rounded-[24px] p-5" style={{ background: 'var(--t-coral)', animationDelay: '60ms' }}>
-                        <div className="flex justify-between"><span className="text-[13px] font-bold">Overdue</span><span aria-hidden="true" className="text-[20px]">⏰</span></div>
+                        <div className="flex justify-between"><span className="text-[13px] font-bold">Overdue</span><span aria-hidden="true" className="text-[20px]"><Ico e="⏰" /></span></div>
                         <p className="text-[30px] font-extrabold mt-3"><Count value={v.total} format={lakh} /></p>
-                        <p className="text-[12.5px]" style={{ color: 'var(--sub)' }}>{v.overdue.length} students</p>
+                        <p className="text-[12.5px]" style={{ color: 'var(--sub)' }}>{ic(v.overdue.length)} students</p>
                     </div>
                     <div className="jb-rise rounded-[24px] p-5" style={{ background: 'var(--t-sage)', animationDelay: '120ms' }}>
-                        <div className="flex justify-between"><span className="text-[13px] font-bold">Promises this week</span><span aria-hidden="true" className="text-[20px]">🤝</span></div>
+                        <div className="flex justify-between"><span className="text-[13px] font-bold">Promises this week</span><span aria-hidden="true" className="text-[20px]"><Ico e="🤝" /></span></div>
                         <p className="text-[30px] font-extrabold mt-3"><Count value={v.promises.length} /></p>
                         <p className="text-[12.5px]" style={{ color: 'var(--sub)' }}>{lakh(v.promises.reduce((x, r) => x + (Number(r.a.promisedAmount) || r.d.balance), 0))} promised</p>
                     </div>
                     <div className="jb-rise rounded-[24px] p-5" style={{ background: 'var(--t-butter)', animationDelay: '180ms' }}>
-                        <div className="flex justify-between"><span className="text-[13px] font-bold">Broken promises</span><span aria-hidden="true" className="text-[20px]">💔</span></div>
+                        <div className="flex justify-between"><span className="text-[13px] font-bold">Broken promises</span><span aria-hidden="true" className="text-[20px]"><Ico e="💔" /></span></div>
                         <p className="text-[30px] font-extrabold mt-3"><Count value={v.broken} /></p>
                         <p className="text-[12.5px]" style={{ color: 'var(--sub)' }}>Call these first</p>
                     </div>
@@ -274,10 +275,10 @@ const RecoveryDesk = ({ userProfile }) => {
                                             onClick={() => setSelId(r.a.id)}>
                                             <Avatar name={r.a.studentName} size={38} />
                                             <button type="button" className="flex-1 min-w-0 text-left" onClick={() => setSelId(r.a.id)} aria-pressed={on}>
-                                                <b className="text-[14px]">{r.a.studentName}</b>{called && <span className="ml-1.5 text-[11.5px] font-bold" style={{ color: 'var(--ok)' }}>✓ called</span>}
-                                                <p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>{programLabel(r.a.program)} · {r.d.lastNote ? `${r.d.lastNote.outcome}` : 'not called yet'}</p>
+                                                <b className="text-[14px]">{ic(r.a.studentName)}</b>{called && <span className="ml-1.5 text-[11.5px] font-bold" style={{ color: 'var(--ok)' }}><Ico e="✓" /> called</span>}
+                                                <p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>{programLabel(r.a.program)} · {ic(r.d.lastNote ? `${r.d.lastNote.outcome}` : 'not called yet')}</p>
                                             </button>
-                                            <span className={`jb-tag ${r.d.daysOverdue > 21 ? 'jb-tag-late' : 'jb-tag-next'} hidden sm:inline-flex`}>{r.d.daysOverdue} d</span>
+                                            <span className={`jb-tag ${r.d.daysOverdue > 21 ? 'jb-tag-late' : 'jb-tag-next'} hidden sm:inline-flex`}>{ic(r.d.daysOverdue)} d</span>
                                             <b className="text-[14.5px] min-w-[74px] text-right">{inr(r.d.balance)}</b>
                                             <Contact name={r.a.studentName} phone={phoneOf(r.a)} size="sm"
                                                 message={`Namaste, a reminder from Unacademy Nashik: ${r.a.studentName}'s fee of ${inr(r.d.balance)} is pending. Please pay at the earliest or call us. Thank you.`} />
@@ -288,11 +289,11 @@ const RecoveryDesk = ({ userProfile }) => {
                         </Card>
 
                         <div className="grid gap-4 lg:grid-cols-2">
-                            <Card title="Overdue by age" sub="Click a bar to filter the call list" delay={200}>
+                            <Card title="Overdue by age" sub="Tap a bar to filter the list" delay={200}>
                                 <div className="flex flex-col gap-3">
                                     {v.ages.map((g, i) => (
                                         <button key={g.id} type="button" onClick={() => setAge(age === g.id ? 'ALL' : g.id)} aria-pressed={age === g.id} className="text-left">
-                                            <div className="flex justify-between text-[13px] mb-1"><span className="font-semibold">{g.label} <span style={{ color: 'var(--muted)' }}>· {g.n}</span></span><b>{lakh(g.amt)}</b></div>
+                                            <div className="flex justify-between text-[13px] mb-1"><span className="font-semibold">{ic(g.label)} <span style={{ color: 'var(--muted)' }}>· {ic(g.n)}</span></span><b>{lakh(g.amt)}</b></div>
                                             <div className="h-2.5 rounded-full overflow-hidden" style={{ background: 'var(--track)' }}>
                                                 <span className="jb-growx block h-full rounded-full" style={{ width: `${(g.amt / maxAge) * 100}%`, background: ['var(--sage2)', 'var(--t-butter)', 'var(--coral)', 'var(--late)'][i], opacity: age === 'ALL' || age === g.id ? 1 : .35, animationDelay: `${i * 70}ms` }} />
                                             </div>
@@ -305,16 +306,16 @@ const RecoveryDesk = ({ userProfile }) => {
                                 <ul className="flex flex-col gap-2">
                                     {v.promises.slice(0, 6).map(({ a, d }) => (
                                         <li key={a.id} className="flex items-center gap-2.5">
-                                            <span className={`jb-tag ${d.promiseBroken ? 'jb-tag-late' : d.promiseToday ? 'jb-tag-ok' : 'jb-tag-soft'} w-[64px] justify-center`}>{d.promiseToday ? 'Today' : dateLabel(d.promisedDate)}</span>
-                                            <button type="button" className="flex-1 min-w-0 text-left text-[13.5px] font-semibold truncate" onClick={() => setSelId(a.id)}>{a.studentName}</button>
+                                            <span className={`jb-tag ${d.promiseBroken ? 'jb-tag-late' : d.promiseToday ? 'jb-tag-ok' : 'jb-tag-soft'} w-[64px] justify-center`}>{ic(d.promiseToday ? 'Today' : dateLabel(d.promisedDate))}</span>
+                                            <button type="button" className="flex-1 min-w-0 text-left text-[13.5px] font-semibold truncate" onClick={() => setSelId(a.id)}>{ic(a.studentName)}</button>
                                             <b className="text-[13px]">{inr(Number(a.promisedAmount) || d.balance)}</b>
                                         </li>
                                     ))}
                                 </ul>
                                 {v.manager.length > 0 && (
                                     <div className="mt-4 rounded-2xl p-3" style={{ background: 'var(--latebg)' }}>
-                                        <p className="text-[13px] font-bold" style={{ color: 'var(--late)' }}>🧑‍💼 Needs Manager · {v.manager.length}</p>
-                                        <p className="text-[12px] mt-0.5" style={{ color: 'var(--muted)' }}>{v.manager.slice(0, 3).map(r => r.a.studentName).join(', ')}{v.manager.length > 3 ? '…' : ''}</p>
+                                        <p className="text-[13px] font-bold" style={{ color: 'var(--late)' }}><Ico e="🧑‍💼" /> Needs Manager · {ic(v.manager.length)}</p>
+                                        <p className="text-[12px] mt-0.5" style={{ color: 'var(--muted)' }}>{v.manager.slice(0, 3).map(r => r.a.studentName).join(', ')}{ic(v.manager.length > 3 ? '…' : '')}</p>
                                     </div>
                                 )}
                             </Card>
@@ -322,7 +323,7 @@ const RecoveryDesk = ({ userProfile }) => {
                     </div>
 
                     <div className="min-w-0 lg:sticky lg:top-[84px]">
-                        {sel ? <Dossier a={sel.a} userProfile={userProfile} /> : <Card><Empty>Nobody overdue. 🎉</Empty></Card>}
+                        {sel ? <Dossier a={sel.a} userProfile={userProfile} /> : <Card><Empty>Nobody overdue. <span className="kap-emo" aria-hidden="true">🎉</span></Empty></Card>}
                     </div>
                 </div>
             </>)}

@@ -60,7 +60,7 @@ export const entryFor = (t = {}) => {
         detail = t.from && (t.from.temperature || t.from.stars) ? `was ${ratingText(t.from)}` : '';
     }
     if (t.talkSeconds) detail = [detail, `talked ${Math.round(t.talkSeconds / 60) || '<1'} min`].filter(Boolean).join(' · ');
-    return { ms: toMs(t.date || t.at), kind, emoji, title, detail, by: t.by || '', role: t.role || '' };
+    return { ms: toMs(t.date || t.at), kind, emoji, title, detail, by: t.by || '', role: t.role || '', ...(t.callId ? { callId: t.callId } : {}) };
 };
 
 // Whole story for a lead and (optionally) its admission, newest first.
@@ -80,7 +80,11 @@ export const buildTimeline = ({ lead, admission } = {}) => {
 };
 
 // Converts telecalling activity into lead timeline entries (on promotion).
-export const fromTeleActivity = (activity = [], stageLabel = (s) => s) => activity.map(a => (a.type === 'RATING' ? a : {
-    type: 'CALL', result: stageLabel(a.stage), note: a.note || '', date: a.at, by: a.by || 'Telecaller', role: 'Telecaller',
+export const fromTeleActivity = (activity = [], stageLabel = (s) => s) => activity.map(a => (a.type === 'RATING' ? a : a.type === 'HANDOVER' ? {
+    type: 'ASSIGN', result: `Telecaller: ${a.to}`, note: `Given from ${a.from} for a fresh call`, date: a.at, by: a.by || 'Manager', role: a.role || 'Manager',
+} : a.type === 'VISIT' ? {
+    type: 'VISIT', result: 'Parents visited the centre', note: a.note || '', date: a.at, by: a.by || 'Manager', role: a.role || 'Manager',
+} : {
+    type: 'CALL', ...(a.callId ? { callId: a.callId } : {}), result: stageLabel(a.stage), note: a.note || '', date: a.at, by: a.by || 'Telecaller', role: 'Telecaller',
     ...(a.talkSeconds ? { talkSeconds: a.talkSeconds } : {}),
 }));

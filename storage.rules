@@ -28,12 +28,26 @@ service firebase.storage {
     // app uploads the phone recorder's file once; only that telecaller and
     // a Manager or Director can listen. Never overwritten or deleted here.
     match /call_recordings/{uid}/{file} {
-      allow read: if isVerifiedStaff()
-                  && (request.auth.uid == uid || staffProfile().get('role', '').upper() in ['DIRECTOR', 'MANAGER']);
-      allow create: if resource == null && isVerifiedStaff() && request.auth.uid == uid
+      // Your own folder is checked from the sign-in alone (no Firestore
+      // lookup), so uploading and hearing your own calls never depends on
+      // Storage being able to read the users collection.
+      allow read: if request.auth != null
+                  && (request.auth.uid == uid
+                      || (isVerifiedStaff() && staffProfile().get('role', '').upper() in ['DIRECTOR', 'MANAGER']));
+      allow create: if resource == null && request.auth != null && request.auth.uid == uid
                     && request.resource.size <= 25 * 1024 * 1024
                     && request.resource.contentType.matches('audio/.*');
       allow update, delete: if false;
+    }
+
+    // Student photos for the ID card (7 Dec 2026): student_photos/{admissionId}.jpg.
+    // Staff add or retake the photo (image, 3 MB max). KAP Connect shows it
+    // through the download URL saved on the admission (photoUrl).
+    match /student_photos/{file} {
+      allow write: if isVerifiedStaff()
+                   && request.resource != null
+                   && request.resource.size <= 3 * 1024 * 1024
+                   && request.resource.contentType.matches('image/(jpeg|png|webp)');
     }
 
     // Everything else: staff-only reads. Images already shared by download

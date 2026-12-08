@@ -2,7 +2,7 @@
 // Needs Java (firebase-tools and @firebase/rules-unit-testing are devDependencies).
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { doc, getDoc, setDoc, updateDoc, writeBatch, collection, query, where, getDocs, addDoc, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, writeBatch, collection, query, where, getDocs, addDoc, deleteDoc, increment, serverTimestamp, limit } from 'firebase/firestore';
 const env = await initializeTestEnvironment({ projectId: 'demo-erp', firestore: { rules: readFileSync(process.argv[2], 'utf8'), host: '127.0.0.1', port: 8080 } });
 await env.withSecurityRulesDisabled(async (c) => {
   const db = c.firestore();
@@ -22,6 +22,8 @@ await env.withSecurityRulesDisabled(async (c) => {
   await setDoc(doc(db, 'admissions', 'r1'), { status: 'PENDING_APPROVAL', centerId: 'UN_COLLEGE', bookedById: 'staff1' });
   await setDoc(doc(db, 'admissions', 'r2'), { status: 'PENDING_APPROVAL', centerId: 'UN_COLLEGE', bookedById: 'staff1' });
   await setDoc(doc(db, 'admissions', 'a2'), { status: 'ACTIVE', centerId: 'UN_NASHIK_RD', bookedById: 'staff2', amount: 100000, totalPaid: 5000 });
+  await setDoc(doc(db, 'leads', 'ln'), { phone: '9876500001', centerId: 'UN_NASHIK_RD', status: 'NEW' });
+  await setDoc(doc(db, 'leads', 'lold'), { phone: '9876500002', status: 'NEW' });
   await setDoc(doc(db, 'settings', 'front_desk'), { password: 'secret' });
   await setDoc(doc(db, 'batches', 'b1'), { status: 'UPCOMING', name: 'JEE' });
   await setDoc(doc(db, 'batches', 'b2'), { status: 'CLOSED', name: 'Old' });
@@ -172,9 +174,94 @@ await t('telecaller attaches recording to own call', updateDoc(doc(tc1, 'calls',
 await t('telecaller cannot change call result later', updateDoc(doc(tc1, 'calls', 'c1'), { result: 'CONNECTED' }), false);
 await t('other telecaller cannot read the call', getDoc(doc(tc2, 'calls', 'c1')), false);
 await t('manager reads centre calls', getDocs(query(collection(mgr, 'calls'), where('centerId', '==', 'UN_COLLEGE'))), true);
-await t('recovery cannot log calls on tele leads', addDoc(collection(rec, 'calls'), { byUid: 'rec1', centerId: 'UN_COLLEGE' }), false);
+await t('recovery saves its own app call', addDoc(collection(rec, 'calls'), { byUid: 'rec1', centerId: 'UN_COLLEGE', kind: 'STAFF' }), true);
+await t('recovery cannot save a call as someone else', addDoc(collection(rec, 'calls'), { byUid: 'tc1', centerId: 'UN_COLLEGE' }), false);
+await t('unapproved staff cannot save a call', addDoc(collection(pending, 'calls'), { byUid: 'pending1', centerId: 'UN_COLLEGE' }), false);
 await t('manager creates an upload record', addDoc(collection(mgr, 'lead_uploads'), { centerId: 'UN_COLLEGE', fileName: 'a.csv' }), true);
 await t('telecaller cannot see uploads', getDocs(query(collection(tc1, 'lead_uploads'), where('centerId', '==', 'UN_COLLEGE'))), false);
+// Front desk "Take payment": a PENDING note for Accounts, settled only by Accounts/Director
+const intake = (by, extra = {}) => ({ status: 'PENDING', takenById: by, admissionId: 'a1', amount: 5000, mode: 'Cash', ...extra });
+await t('staff files a pending payment for own centre', setDoc(doc(staff, 'payment_intakes', 'pi1'), intake('staff1')), true);
+await t('staff cannot file an already-verified payment', setDoc(doc(staff, 'payment_intakes', 'pi2'), intake('staff1', { status: 'VERIFIED' })), false);
+await t('staff cannot file in someone else\'s name', setDoc(doc(staff, 'payment_intakes', 'pi3'), intake('staff2')), false);
+await t('staff cannot file a zero amount', setDoc(doc(staff, 'payment_intakes', 'pi4'), intake('staff1', { amount: 0 })), false);
+await t('staff cannot file for another centre\'s student', setDoc(doc(staff, 'payment_intakes', 'pi5'), intake('staff1', { admissionId: 'a2' })), false);
+await t('recovery cannot take payments', setDoc(doc(rec, 'payment_intakes', 'pi6'), intake('rec1')), false);
+await t('staff reads own intake', getDoc(doc(staff, 'payment_intakes', 'pi1')), true);
+await t('other staff cannot read the intake', getDoc(doc(staff2, 'payment_intakes', 'pi1')), false);
+await t('staff cannot verify own intake', updateDoc(doc(staff, 'payment_intakes', 'pi1'), { status: 'VERIFIED' }), false);
+await t('manager cannot verify an intake', updateDoc(doc(mgr, 'payment_intakes', 'pi1'), { status: 'VERIFIED' }), false);
+await t('accountant cannot change the amount', updateDoc(doc(acc, 'payment_intakes', 'pi1'), { status: 'VERIFIED', amount: 1 }), false);
+await t('accountant verifies the intake', updateDoc(doc(acc, 'payment_intakes', 'pi1'), { status: 'VERIFIED', settledById: 'acc1', paymentId: 'p1' }), true);
+await t('a settled intake cannot be reopened', updateDoc(doc(acc, 'payment_intakes', 'pi1'), { status: 'REJECTED' }), false);
+await t('nobody deletes an intake', deleteDoc(doc(dir, 'payment_intakes', 'pi1')), false);
+// Talk-time targets and the leaderboard (perf_days)
+const day = '2026-12-03';
+const pd = (uid, extra = {}) => ({ uid, day, name: 'X', role: 'COUNSELLOR', centerId: 'UN_COLLEGE', ...extra });
+await t('staff adds a call to own day', setDoc(doc(staff, 'perf_days', `${day}_staff1`), pd('staff1', { talkSeconds: increment(300), calls: increment(1), connected: increment(1), warm: increment(0) }), { merge: true }), true);
+await t('staff adds another call', setDoc(doc(staff, 'perf_days', `${day}_staff1`), { talkSeconds: increment(600), calls: increment(1), connected: increment(0), warm: increment(0) }, { merge: true }), true);
+await t('staff cannot add more than 4 hours at once', setDoc(doc(staff, 'perf_days', `${day}_staff1`), { talkSeconds: increment(20000) }, { merge: true }), false);
+await t('staff cannot lower own talk time', updateDoc(doc(staff, 'perf_days', `${day}_staff1`), { talkSeconds: 10 }), false);
+await t('staff cannot write someone else\'s day', setDoc(doc(staff, 'perf_days', `${day}_staff2`), pd('staff2', { talkSeconds: 60 })), false);
+await t('staff cannot file under a wrong doc id', setDoc(doc(staff, 'perf_days', `2026-12-04_staff1`), pd('staff1', { talkSeconds: 60 })), false);
+await t('staff writes a reason for missing the target', setDoc(doc(staff, 'perf_days', `${day}_staff1`), { reason: 'Seminar at school' }, { merge: true }), true);
+await t('staff adds a parent counselled', setDoc(doc(staff, 'perf_days', `${day}_staff1`), { sessionsManual: increment(1) }, { merge: true }), true);
+await t('staff cannot write the manager note', setDoc(doc(staff, 'perf_days', `${day}_staff1`), { managerNote: 'all good' }, { merge: true }), false);
+await t('other staff read the leaderboard', getDocs(query(collection(staff2, 'perf_days'), where('day', '>=', day), where('day', '<=', day))), true);
+await t('manager adds a meeting note', updateDoc(doc(mgr, 'perf_days', `${day}_staff1`), { managerNote: 'Talked, will catch up', managerBy: 'Mgr' }), true);
+await t('manager cannot change the talk time', updateDoc(doc(mgr, 'perf_days', `${day}_staff1`), { talkSeconds: 99999 }), false);
+await t('recovery has no talk-time day', setDoc(doc(rec, 'perf_days', `${day}_rec1`), pd('rec1', { talkSeconds: 60 })), false);
+await t('manager edits targets', setDoc(doc(mgr, 'settings', 'targets'), { telecallerMin: 180, counsellorMin: 180, sessionMin: 15 }), true);
+await t('counsellor cannot edit targets', setDoc(doc(staff, 'settings', 'targets'), { telecallerMin: 10 }), false);
+// Team chat
+const cm = (uid, text = 'Hello team') => ({ text, by: 'Name', byUid: uid, role: 'COUNSELOR', createdAt: serverTimestamp() });
+await t('staff writes in the whole-team room', addDoc(collection(staff, 'chat_rooms', 'ALL', 'messages'), cm('staff1')), true);
+await t('staff writes in own centre room', addDoc(collection(staff, 'chat_rooms', 'UN_COLLEGE', 'messages'), cm('staff1')), true);
+await t('staff cannot write in another centre room', addDoc(collection(staff, 'chat_rooms', 'UN_NASHIK_RD', 'messages'), cm('staff1')), false);
+await t('staff cannot read another centre room', getDocs(collection(staff, 'chat_rooms', 'UN_NASHIK_RD', 'messages')), false);
+await t('staff cannot write as someone else', addDoc(collection(staff, 'chat_rooms', 'ALL', 'messages'), cm('staff2')), false);
+await t('staff cannot send an empty message', addDoc(collection(staff, 'chat_rooms', 'ALL', 'messages'), cm('staff1', '')), false);
+await t('staff cannot add extra fields', addDoc(collection(staff, 'chat_rooms', 'ALL', 'messages'), { ...cm('staff1'), pinned: true }), false);
+await t('unapproved staff cannot chat', addDoc(collection(pending, 'chat_rooms', 'ALL', 'messages'), cm('pending1')), false);
+await t('signed-out cannot read chat', getDocs(collection(anon, 'chat_rooms', 'ALL', 'messages')), false);
+await t('other centre staff read the whole-team room', getDocs(collection(staff2, 'chat_rooms', 'ALL', 'messages')), true);
+await t('director reads every centre room', getDocs(collection(dir, 'chat_rooms', 'UN_COLLEGE', 'messages')), true);
+{
+  const m = await getDocs(collection(dir, 'chat_rooms', 'ALL', 'messages'));
+  const id = m.docs[0].id;
+  await t('nobody edits a message', updateDoc(doc(staff, 'chat_rooms', 'ALL', 'messages', id), { text: 'changed' }), false);
+  await t('staff cannot delete a message', deleteDoc(doc(staff, 'chat_rooms', 'ALL', 'messages', id)), false);
+  await t('director deletes a message', deleteDoc(doc(dir, 'chat_rooms', 'ALL', 'messages', id)), true);
+}
+// Centre Manager sees only their own centre (5 Dec 2026).
+await t('manager reads own centre leads', getDocs(query(collection(mgr, 'leads'), where('centerId', 'in', ['UN_COLLEGE', '']))), true);
+await t('manager cannot read another centre lead', getDoc(doc(mgr, 'leads', 'ln')), false);
+await t('manager reads an old College Road lead with no centre', getDoc(doc(mgr, 'leads', 'lold')), true);
+await t('manager cannot query another centre leads', getDocs(query(collection(mgr, 'leads'), where('centerId', '==', 'UN_NASHIK_RD'))), false);
+await t('manager cannot read another centre admission', getDoc(doc(mgr, 'admissions', 'a2')), false);
+await t('manager cannot query another centre admissions', getDocs(query(collection(mgr, 'admissions'), where('centerId', '==', 'UN_NASHIK_RD'))), false);
+await t('manager reads own centre admissions', getDocs(query(collection(mgr, 'admissions'), where('centerId', 'in', ['UN_COLLEGE', '']))), true);
+await t('manager cannot change another centre admission', updateDoc(doc(mgr, 'admissions', 'a2'), { remarks: 'x' }), false);
+await t('manager cannot create an admission for another centre', setDoc(doc(mgr, 'admissions', 'mx'), { status: 'ACTIVE', centerId: 'UN_NASHIK_RD' }), false);
+await t('manager cannot delete another centre lead', deleteDoc(doc(mgr, 'leads', 'ln')), false);
+await t('manager finds a number in another centre (duplicate check)', getDocs(query(collection(mgr, 'leads'), where('phone', '==', '9876500001'), limit(5))), true);
+await t('manager cannot pull a big list of another centre', getDocs(query(collection(mgr, 'admissions'), where('centerId', '==', 'UN_NASHIK_RD'), limit(500))), false);
+await t('manager starts a campaign for own centre', setDoc(doc(mgr, 'tele_campaigns', 'c1'), { name: 'Dec', centerId: 'UN_COLLEGE', team: [] }), true);
+await t('manager cannot start a campaign for another centre', setDoc(doc(mgr, 'tele_campaigns', 'c2'), { name: 'Dec', centerId: 'UN_NASHIK_RD', team: [] }), false);
+await t('telecaller cannot read campaigns', getDoc(doc(tc1, 'tele_campaigns', 'c1')), false);
+await t('counsellor moves the stage of a promoted tele lead', (async () => { await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'tele_leads', 'tp1'), { phone: '9000000099', centerId: 'UN_COLLEGE', assignedTo: 'tc1', promotedLeadId: 'l1', stage: 'VISIT_SCHEDULED' })); return updateDoc(doc(staff, 'tele_leads', 'tp1'), { stage: 'VISIT_PENDING' }); })(), true);
+await t('counsellor cannot reassign a promoted tele lead', updateDoc(doc(staff, 'tele_leads', 'tp1'), { assignedTo: 'staff1' }), false);
+await t('counsellor cannot touch a tele lead not on Admissions', updateDoc(doc(staff, 'tele_leads', 't3'), { stage: 'WARM' }), false);
+await t('one-to-one: member sends', addDoc(collection(staff, 'chat_rooms', 'dm__mgr1__staff1', 'messages'), cm('staff1', 'Hi')), true);
+await t('one-to-one: member reads', getDocs(collection(mgr, 'chat_rooms', 'dm__mgr1__staff1', 'messages')), true);
+await t('one-to-one: others cannot read', getDocs(collection(staff2, 'chat_rooms', 'dm__mgr1__staff1', 'messages')), false);
+await t('one-to-one: others cannot write', addDoc(collection(staff2, 'chat_rooms', 'dm__mgr1__staff1', 'messages'), cm('staff2', 'x')), false);
+await t('one-to-one: thread saved by member', setDoc(doc(staff, 'chat_threads', 'dm__mgr1__staff1'), { members: ['mgr1', 'staff1'], names: {}, lastText: 'Hi', lastBy: 'staff1', lastAt: serverTimestamp() }), true);
+await t('one-to-one: thread cannot add a stranger', setDoc(doc(staff, 'chat_threads', 'dm__mgr1__staff1'), { members: ['mgr1', 'staff2'], names: {}, lastText: 'Hi', lastBy: 'staff1', lastAt: serverTimestamp() }), false);
+await t('one-to-one: list my threads', getDocs(query(collection(mgr, 'chat_threads'), where('members', 'array-contains', 'mgr1'))), true);
+await t('director still reads every admission', getDocs(collection(dir, 'admissions')), true);
+await t('counsellor still reads leads', getDoc(doc(staff, 'leads', 'ln')), true);
+
 console.log(r.join('\n'));
 if (r.some((l) => l.startsWith('FAIL'))) process.exitCode = 1;
 await env.cleanup();

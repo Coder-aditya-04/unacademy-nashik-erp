@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { syncTeleStage } from '../../../services/teleService';
 import { useParams, useNavigate } from 'react-router-dom';
 import { db } from '../../../firebase';
 import { doc, getDoc, updateDoc, serverTimestamp, increment, arrayUnion } from 'firebase/firestore';
@@ -8,7 +9,12 @@ import { saveAdmissionWithRoll, findRollOwner, ROLL_PATTERN } from '../../../ser
 import { PROGRAMS } from '../../../utils/feeData'; // Import Data
 import { Upload } from 'lucide-react';
 import { Money } from '../../../components/Money';
+import { Ico, ic } from '../../../components/Ico';
 import { CENTERS } from '../../../utils/centers'; // Import centers
+import { shrinkImage } from '../../../utils/shrinkImage';
+
+// Same list as the admission form (Aditya, 5 Dec 2026), so the picked caste shows here.
+const CASTES = ['General (Open)', 'OBC', 'SC', 'ST', 'VJ / DT (NT-A)', 'NT-B', 'NT-C', 'NT-D', 'SBC', 'SEBC', 'EWS', 'Other'];
 
 const FinalizeAdmission = ({ userProfile }) => {
     const { id } = useParams(); // Admission ID
@@ -54,6 +60,7 @@ const FinalizeAdmission = ({ userProfile }) => {
                     dob: data.dob || '',
                     gender: data.gender || 'Male',
                     category: data.category || 'General', // FIXED: Load Category
+                    caste: data.caste || '', // the admission form's caste (NT-B, VJ…)
                     aadhar: data.aadhar || '',             // FIXED: Load Aadhar
                     fatherName: data.fatherName || '',
                     fatherPhone: data.parentPhone || '',
@@ -157,6 +164,7 @@ const FinalizeAdmission = ({ userProfile }) => {
             if (fullData.leadId) {
                 try {
                     const leadRef = doc(db, "leads", fullData.leadId);
+                    getDoc(leadRef).then(s => s.exists() && syncTeleStage(s.data(), 'CONVERTED', userProfile)).catch(() => {});
                     await updateDoc(leadRef, {
                         status: 'CONVERTED',
                         timeline: arrayUnion({
@@ -216,9 +224,7 @@ const FinalizeAdmission = ({ userProfile }) => {
     const onProof = (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        const reader = new FileReader();
-        reader.onloadend = async () => {
-            const base64Img = reader.result;
+        shrinkImage(file).then(async (base64Img) => {
             setFormData({ ...formData, proofImage: base64Img });
             // Save straight away so it isn't lost on refresh
             try {
@@ -228,8 +234,7 @@ const FinalizeAdmission = ({ userProfile }) => {
                 console.error("Auto-save failed:", err);
                 alert("Failed to instantly auto-save image to server: " + err.message);
             }
-        };
-        reader.readAsDataURL(file);
+        }).catch(() => alert('Could not read this photo. Try another one.'));
     };
     const counsellor = fullData?.counsellorName || fullData?.counselorName || fullData?.bookedBy || 'Not recorded';
 
@@ -262,15 +267,15 @@ const FinalizeAdmission = ({ userProfile }) => {
                 <div className="jb-rise rounded-[24px] p-5" style={{ background: 'var(--t-sage)' }}>
                     <p className="text-[13px] font-bold">Token received</p>
                     <p className="jb-h text-[26px] mt-1"><Money value={Number(fullData?.totalPaid || fullData?.amount || 0)} /></p>
-                    {fullData?.batchName && <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>Batch: {fullData.batchName}</p>}
+                    {fullData?.batchName && <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>Batch: {ic(fullData.batchName)}</p>}
                 </div>
                 <div className="jb-rise rounded-[24px] p-5" style={{ background: 'var(--t-blue)', animationDelay: '40ms' }}>
                     <p className="text-[13px] font-bold">Counsellor</p>
-                    <p className="jb-h text-[20px] mt-1 break-words">{counsellor}</p>
+                    <p className="jb-h text-[20px] mt-1 break-words">{ic(counsellor)}</p>
                 </div>
                 <div className="jb-rise rounded-[24px] p-5" style={{ background: formData.proofImage ? 'var(--t-sage)' : 'var(--t-coral)', animationDelay: '80ms' }}>
                     <p className="text-[13px] font-bold">Payment proof</p>
-                    <p className="jb-h text-[20px] mt-1">{formData.proofImage ? '✓ Uploaded' : 'Missing'}</p>
+                    <p className="jb-h text-[20px] mt-1">{ic(formData.proofImage ? '✓ Uploaded' : 'Missing')}</p>
                     {!formData.proofImage && <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>Can't confirm without it</p>}
                 </div>
             </div>
@@ -282,11 +287,14 @@ const FinalizeAdmission = ({ userProfile }) => {
                         <label className="block md:col-span-2"><span className="fa-lab">Full name</span>
                             <input name="studentName" value={formData.studentName} onChange={handleChange} className="jb-input" required /></label>
                         <label className="block"><span className="fa-lab">Date of birth</span>
-                            <input type="date" name="dob" value={formData.dob} onChange={handleChange} className="jb-input" required /></label>
+                            <input type="date" name="dob" value={formData.dob} onChange={handleChange} className="jb-input" /></label>
                         <label className="block"><span className="fa-lab">Gender</span>
                             <select name="gender" value={formData.gender} onChange={handleChange} className="jb-input"><option>Male</option><option>Female</option><option>Other</option></select></label>
-                        <label className="block"><span className="fa-lab">Category</span>
-                            <select name="category" value={formData.category} onChange={handleChange} className="jb-input"><option>General</option><option>OBC</option><option>SC/ST</option><option>EWS</option></select></label>
+                        <label className="block"><span className="fa-lab">Caste category</span>
+                            <select name="caste" value={formData.caste || ''} onChange={handleChange} className="jb-input">
+                                <option value="">Not given</option>
+                                {[...new Set([...CASTES, ...(formData.caste ? [formData.caste] : [])])].map(c => <option key={c} value={c}>{c}</option>)}
+                            </select></label>
                         <label className="block"><span className="fa-lab">Aadhaar number</span>
                             <input name="aadhar" value={formData.aadhar} onChange={handleChange} className="jb-input" placeholder="12 digits" /></label>
                     </div>
@@ -298,7 +306,7 @@ const FinalizeAdmission = ({ userProfile }) => {
                         <label className="block"><span className="fa-lab">Father's name</span>
                             <input name="fatherName" value={formData.fatherName} onChange={handleChange} className="jb-input" required /></label>
                         <label className="block"><span className="fa-lab">Father's phone</span>
-                            <input name="fatherPhone" value={formData.fatherPhone} onChange={handleChange} className="jb-input" inputMode="tel" required /></label>
+                            <input name="fatherPhone" value={formData.fatherPhone} onChange={handleChange} className="jb-input" inputMode="tel" /></label>
                         <label className="block"><span className="fa-lab">Mother's name</span>
                             <input name="motherName" value={formData.motherName} onChange={handleChange} className="jb-input" /></label>
                         <label className="block"><span className="fa-lab">City</span>
@@ -334,11 +342,11 @@ const FinalizeAdmission = ({ userProfile }) => {
                                 <img src={formData.proofImage} alt="" className="w-full h-full object-cover" />
                             </button>
                         ) : (
-                            <span className="w-24 h-24 rounded-2xl inline-flex items-center justify-center text-[28px]" style={{ background: 'var(--panel)' }} aria-hidden="true">🧾</span>
+                            <span className="w-24 h-24 rounded-2xl inline-flex items-center justify-center text-[28px]" style={{ background: 'var(--panel)' }} aria-hidden="true"><Ico e="🧾" /></span>
                         )}
                         <div>
                             <label className="jb-act jb-act-soft cursor-pointer inline-flex items-center gap-2">
-                                <Upload className="w-4 h-4" /> {formData.proofImage ? 'Change proof' : 'Upload proof'}
+                                <Upload className="w-4 h-4" /> {ic(formData.proofImage ? 'Change proof' : 'Upload proof')}
                                 <input type="file" accept="image/*" className="hidden" onChange={onProof} />
                             </label>
                             <p className="text-[11.5px] mt-1.5" style={{ color: 'var(--sub)' }}>You can replace a wrong screenshot from the counsellor.</p>
@@ -347,14 +355,14 @@ const FinalizeAdmission = ({ userProfile }) => {
                 </section>
 
                 <div className="jb-card jb-rise flex flex-wrap items-center justify-between gap-3" style={{ padding: 20 }}>
-                    <p className="text-[13px] max-w-md" style={{ color: 'var(--sub)' }}>Confirming means the token is in the bank or cash drawer. The centre manager places the student in a batch afterwards.</p>
+                    <p className="text-[13px] max-w-md" style={{ color: 'var(--sub)' }}>Confirm only once the token is in the bank or cash drawer.</p>
                     <button type="submit" disabled={submitting} className="jb-act jb-act-ink disabled:opacity-50" style={{ padding: '12px 22px' }}>
-                        {submitting ? 'Confirming…' : '✓ Confirm payment & activate'}
+                        {ic(submitting ? 'Confirming…' : '✓ Confirm payment & activate')}
                     </button>
                 </div>
             </form>
 
-            <style>{`.fa-lab{display:block;font-size:12px;font-weight:700;color:var(--sub);margin-bottom:4px}`}</style>
+            <style>{ic(`.fa-lab{display:block;font-size:12px;font-weight:700;color:var(--sub);margin-bottom:4px}`)}</style>
         </div>
     );
 };

@@ -1,3 +1,5 @@
+import { canExport } from '../../../utils/canExport';
+import { centreIds, managerCentre } from '../../../services/scope';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { assignLead, deleteLead, subscribeToLeads } from '../../../services/leadService';
@@ -6,7 +8,9 @@ import { CENTERS } from '../../../utils/centers'; // Import CENTERS
 import { Download } from 'lucide-react';
 import { Card, Tile, Count, Empty, Avatar, Contact, Seg, Layer } from '../../../components/j';
 import { programLabel } from '../../j/data';
+import { Ico, ic } from '../../../components/Ico';
 import AddLead from './AddLead'; // Import logic-rich form
+import { isClosedStatus } from '../../../utils/leadOptions';
 
 const LeadDashboard = ({ userProfile }) => {
     const navigate = useNavigate();
@@ -119,13 +123,13 @@ const LeadDashboard = ({ userProfile }) => {
         
         const fixBrokenLeads = async () => {
             try {
-                const { doc, updateDoc, collection, getDocs, query } = await import('firebase/firestore');
+                const { doc, updateDoc, collection, getDocs, query, where } = await import('firebase/firestore');
                 const { db } = await import('../../../firebase.js');
 
                 // 1. Fix broken assigned statuses (Whitelist REFUNDED)
                 const corruptedLeads = leads.filter(l => 
                     l.admissionId && 
-                    !['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN', 'CLOSED', 'LOST', 'REJECTED', 'REFUNDED'].includes(l.status)
+                    !['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN', 'UNDER_VERIFICATION'].includes(l.status) && !isClosedStatus(l.status)
                 );
                 
                 if (corruptedLeads.length > 0) {
@@ -136,7 +140,7 @@ const LeadDashboard = ({ userProfile }) => {
                 }
 
                 // 2. Restore Refunded Leads (In case they were accidentally overwritten to CONVERTED)
-                const admissionsSnap = await getDocs(query(collection(db, "admissions")));
+                const admissionsSnap = await getDocs(managerCentre() ? query(collection(db, "admissions"), where("centerId", "in", centreIds(managerCentre()))) : query(collection(db, "admissions")));
                 const allAdmissions = admissionsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
                 const refundedAdmissions = allAdmissions.filter(a => a.status === 'REFUNDED');
                 
@@ -302,7 +306,7 @@ const LeadDashboard = ({ userProfile }) => {
 
         let matchesStatus = true;
         if (filterStatus === "PENDING_ALL") { // NEW: Special Filter for "Pending Follow Ups" Card
-            const isConverted = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN', 'CLOSED', 'LOST', 'REJECTED'].includes(l.status);
+            const isConverted = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'].includes(l.status) || isClosedStatus(l.status);
             if (isConverted) {
                 matchesStatus = false;
             } else {
@@ -452,7 +456,7 @@ const LeadDashboard = ({ userProfile }) => {
     const stats = {
         total: filteredLeads.length,
         followUps: filteredLeads.filter(l => {
-            const isConverted = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN', 'CLOSED', 'LOST', 'REJECTED'].includes(l.status);
+            const isConverted = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'].includes(l.status) || isClosedStatus(l.status);
             if (isConverted) return false; // Don't count converted/rejected leads as pending
 
             // Date Check (Local Date String Comparison)
@@ -499,18 +503,18 @@ const LeadDashboard = ({ userProfile }) => {
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <p className="text-[13px] font-semibold" style={{ color: 'var(--muted)' }}>{currentTime.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-                    <h1 className="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-tight">{greeting().replace(/ (\w)/, (m, c) => ' ' + c.toLowerCase())}, {first}</h1>
-                    <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{loading ? 'Loading enquiries…' : `${filteredLeads.length} enquiries · tap one to open it`}</p>
+                    <h1 className="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-tight">{greeting().replace(/ (\w)/, (m, c) => ' ' + c.toLowerCase())}, {ic(first)}</h1>
+                    <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{ic(loading ? 'Loading enquiries…' : `${filteredLeads.length} enquiries · tap one to open it`)}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={exportToCSV} className="jb-act jb-act-soft"><Download className="w-4 h-4" /> Export</button>
+                    {canExport(userProfile) && <button type="button" onClick={exportToCSV} className="jb-act jb-act-soft"><Download className="w-4 h-4" /> Export</button>}
                     <button type="button" onClick={() => setEditingLead({})} className="jb-act jb-act-ink">＋ New enquiry</button>
                 </div>
             </div>
 
             {isDirector && (
                 <div className="max-w-full overflow-x-auto jb-scroll self-start"><Seg label="Centre" value={viewCenter} onChange={setViewCenter} size="sm"
-                    options={[{ value: 'ALL', label: 'All centres' }, { value: 'UN_COLLEGE', label: 'College Road' }, { value: 'UN_NASHIK_RD', label: 'Nashik Road' }, { value: 'PRAYAS', label: 'Prayaas' }]} /></div>
+                    options={[{ value: 'ALL', label: 'All centres' }, { value: 'UN_COLLEGE', label: 'College Road' }, { value: 'UN_NASHIK_RD', label: 'Nashik Road' }]} /></div>
             )}
 
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
@@ -524,7 +528,7 @@ const LeadDashboard = ({ userProfile }) => {
             <Card pad={16}>
                 <div className="flex flex-col xl:flex-row gap-3 xl:items-center">
                     <label className="flex items-center gap-2 flex-1 rounded-full px-4 h-[44px]" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
-                        <span aria-hidden="true">🔎</span><span className="sr-only">Search enquiries</span>
+                        <span aria-hidden="true"><Ico e="🔎" /></span><span className="sr-only">Search enquiries</span>
                         <input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Name or phone" className="flex-1 min-w-0 outline-none text-[14px]" style={{ border: 0, boxShadow: 'none', background: 'transparent' }} />
                     </label>
                     <div className="flex flex-wrap gap-2 items-center">
@@ -543,15 +547,15 @@ const LeadDashboard = ({ userProfile }) => {
                         )}
                         {canManageLeads && (
                             <select aria-label="Counsellor" value={selectedCounselor} onChange={(e) => setSelectedCounselor(e.target.value)} className={`${sel} max-w-[200px]`}>
-                                <option value="ALL">All counsellors</option>{staffList.map(st => <option key={st.uid} value={st.uid}>{st.name}</option>)}
+                                <option value="ALL">All counsellors</option>{staffList.map(st => <option key={st.uid} value={st.uid}>{ic(st.name)}</option>)}
                             </select>
                         )}
                         <span className="inline-flex items-center gap-1.5 rounded-full px-3 h-[38px] text-[13px]" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
-                            <span aria-hidden="true">📅</span>
+                            <span aria-hidden="true"><Ico e="📅" /></span>
                             <input type="date" aria-label="From" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="bg-transparent outline-none" style={{ border: 0 }} />
                             <span style={{ color: 'var(--muted)' }}>to</span>
                             <input type="date" aria-label="To" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="bg-transparent outline-none" style={{ border: 0 }} />
-                            {(startDate || endDate) && <button type="button" aria-label="Clear dates" onClick={() => { setStartDate(''); setEndDate(''); }} className="font-bold" style={{ color: 'var(--coral)' }}>✕</button>}
+                            {(startDate || endDate) && <button type="button" aria-label="Clear dates" onClick={() => { setStartDate(''); setEndDate(''); }} className="font-bold" style={{ color: 'var(--coral)' }}><Ico e="✕" /></button>}
                         </span>
                     </div>
                 </div>
@@ -559,10 +563,10 @@ const LeadDashboard = ({ userProfile }) => {
 
             {canManageLeads && selectedLeads.length > 0 && (
                 <div className="jb-pop flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl" style={{ background: 'var(--ink)', color: 'var(--on-ink)' }}>
-                    <span className="text-[14px] font-bold">{selectedLeads.length} selected <button type="button" onClick={() => setSelectedLeads([])} className="ml-2 text-[12.5px] underline opacity-80">Clear</button></span>
+                    <span className="text-[14px] font-bold">{ic(selectedLeads.length)} selected <button type="button" onClick={() => setSelectedLeads([])} className="ml-2 text-[12.5px] underline opacity-80">Clear</button></span>
                     <div className="flex flex-wrap gap-2">
                         <select aria-label="Send selected to" value="" onChange={(e) => handleBulkAssign(e.target.value)} className="jb-input !w-auto !py-2 !rounded-full text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
-                            <option value="" disabled>Send to counsellor…</option>{staffList.map(st => <option key={st.uid} value={st.uid}>{st.name}</option>)}
+                            <option value="" disabled>Send to counsellor…</option>{staffList.map(st => <option key={st.uid} value={st.uid}>{ic(st.name)}</option>)}
                         </select>
                         <button type="button" onClick={handleBulkDelete} className="jb-act !py-2" style={{ background: 'var(--t-coral)', color: 'var(--ink)' }}>Delete</button>
                     </div>
@@ -593,29 +597,29 @@ const LeadDashboard = ({ userProfile }) => {
                                     <div className="flex items-center gap-3 min-w-0">
                                         <Avatar name={lead.studentName} size={38} />
                                         <div className="min-w-0">
-                                            <b className="block text-[14.5px] truncate">{lead.studentName || 'No name'}</b>
+                                            <b className="block text-[14.5px] truncate">{ic(lead.studentName || 'No name')}</b>
                                             <span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{[lead.phone || 'No phone', ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''].filter(Boolean).join(' · ')}
                                                 {dup && <span className="ml-1.5 text-[11px] font-bold px-1.5 py-0.5 rounded-full" style={{ background: 'var(--t-coral)', color: 'var(--ink)' }}>Duplicate</span>}</span>
                                         </div>
                                     </div>
-                                    <span className="hidden lg:block text-[13px] font-semibold truncate">{programLabel(lead.courseInterest) || '—'}</span>
-                                    <span className="hidden lg:block text-[12.5px] min-w-0"><b className="block truncate">{lead.source || '—'}</b><span className="block truncate" style={{ color: 'var(--muted)' }}>{src}</span></span>
+                                    <span className="hidden lg:block text-[13px] font-semibold truncate">{ic(programLabel(lead.courseInterest) || '—')}</span>
+                                    <span className="hidden lg:block text-[12.5px] min-w-0"><b className="block truncate">{ic(lead.source || '—')}</b><span className="block truncate" style={{ color: 'var(--muted)' }}>{ic(src)}</span></span>
                                     <span className="justify-self-end lg:justify-self-start text-[11.5px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap" style={{ background: STATUS_BG[lead.status] || 'var(--t-sage)' }}>{statusText(lead.status)}</span>
                                     <div className={`min-w-0 ${canManageLeads ? 'col-start-2 lg:col-start-auto' : ''}`} onClick={(e) => { if (isDirector || isManager) e.stopPropagation(); }}>
                                         {isDirector || isManager ? (
                                             <select aria-label={`Counsellor for ${lead.studentName}`} value={lead.assignedTo || ''} onChange={(e) => handleAssignChange(lead.id, e.target.value)} className="jb-input !py-1.5 !rounded-full text-[12.5px] font-semibold">
                                                 <option value="" disabled>Send to…</option>
-                                                {lead.assignedTo && !staffList.find(st => st.uid === lead.assignedTo) && <option value={lead.assignedTo} disabled>{lead.assignedByName || 'Unknown'} (not in list)</option>}
-                                                {staffList.map(st => <option key={st.uid} value={st.uid}>{st.name}{isDirector && st.centerId ? ` · ${st.centerId.replace('UN_', '').replace('_', ' ')}` : ''}</option>)}
+                                                {lead.assignedTo && !staffList.find(st => st.uid === lead.assignedTo) && <option value={lead.assignedTo} disabled>{ic(lead.assignedByName || 'Unknown')} (not in list)</option>}
+                                                {staffList.map(st => <option key={st.uid} value={st.uid}>{ic(st.name)}{ic(isDirector && st.centerId ? ` · ${st.centerId.replace('UN_', '').replace('_', ' ')}` : '')}</option>)}
                                             </select>
-                                        ) : <span className="text-[12.5px] font-semibold truncate block" style={{ color: 'var(--muted)' }}>{lead.assignedByName || 'Not assigned'}</span>}
+                                        ) : <span className="text-[12.5px] font-semibold truncate block" style={{ color: 'var(--muted)' }}>{ic(lead.assignedByName || 'Not assigned')}</span>}
                                     </div>
                                     <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                                         <Contact name={lead.studentName} phone={lead.parentPhone || lead.phone} size="sm" />
                                         {canManageLeads && (
                                             <>
-                                                <button type="button" onClick={(e) => handleEdit(lead, e)} aria-label={`Edit ${lead.studentName}`} className="w-8 h-8 rounded-full text-[13px]" style={{ background: 'var(--cream)' }}>✏️</button>
-                                                <button type="button" onClick={(e) => handleDelete(lead.id, e)} aria-label={`Delete ${lead.studentName}`} className="w-8 h-8 rounded-full text-[13px]" style={{ background: 'var(--t-coral)' }}>🗑️</button>
+                                                <button type="button" onClick={(e) => handleEdit(lead, e)} aria-label={`Edit ${lead.studentName}`} className="w-8 h-8 rounded-full text-[13px]" style={{ background: 'var(--cream)' }}><Ico e="✏️" /></button>
+                                                <button type="button" onClick={(e) => handleDelete(lead.id, e)} aria-label={`Delete ${lead.studentName}`} className="w-8 h-8 rounded-full text-[13px]" style={{ background: 'var(--t-coral)' }}><Ico e="🗑️" /></button>
                                             </>
                                         )}
                                     </div>

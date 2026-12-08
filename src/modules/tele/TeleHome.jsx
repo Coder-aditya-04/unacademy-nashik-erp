@@ -16,7 +16,7 @@ import {
 import { FIELDS, guessMapping, parseCsv, buildLeads, splitLeads } from './sheet';
 import { STAGE, STAGES, RESULT, resultOf } from './constants';
 import { TeleLeads, Campaigns } from './TeleCrm';
-import { subscribeCampaigns, createCampaign, AUTO_RULES } from '../../services/teleService';
+import { subscribeCampaigns, createCampaign, AUTO_RULES, deleteUpload } from '../../services/teleService';
 import { Ico, ic } from '../../components/Ico';
 import LeadOptionsEditor from './LeadOptionsEditor';
 import HistoryImport from './HistoryImport';
@@ -390,6 +390,30 @@ const CallsToday = ({ centre, people }) => {
 };
 
 /* ---------------- Page ---------------- */
+// Director: remove a wrong upload (its leads and the campaign made from it).
+const UndoUpload = ({ u }) => {
+    const toast = useToast();
+    const [ask, setAsk] = useState(false);
+    const [busy, setBusy] = useState('');
+    const go = async () => {
+        setBusy('Removing…');
+        try {
+            const r = await deleteUpload(u, (n, t) => setBusy(`Removing ${n} of ${t}…`));
+            toast?.('🗑️', `Removed ${r.deleted} leads${r.campaignsDeleted ? ' and the campaign' : ''}${r.kept ? `. ${r.kept} already on the Admissions board were kept` : ''}`);
+        } catch (e) { console.error(e); toast?.('⚠️', 'Could not remove the upload'); }
+        setBusy(''); setAsk(false);
+    };
+    if (busy) return <span className="ml-2 text-[12px] font-semibold">{ic(busy)}</span>;
+    if (!ask) return <button type="button" className="jb-act jb-act-line ml-2" style={{ padding: '5px 9px', fontSize: 12 }} onClick={() => setAsk(true)}>Remove</button>;
+    return (
+        <span className="ml-2 inline-flex items-center gap-1.5 text-[12px]">
+            <span>{ic(`Remove ${u.saved ?? 0} leads?`)}</span>
+            <button type="button" className="jb-act jb-act-ink" style={{ padding: '5px 9px', fontSize: 12, background: 'var(--late, #B4442A)' }} onClick={go}>Yes, remove</button>
+            <button type="button" className="jb-act jb-act-line" style={{ padding: '5px 9px', fontSize: 12 }} onClick={() => setAsk(false)}>Cancel</button>
+        </span>
+    );
+};
+
 const TeleHome = ({ userProfile }) => {
     const role = normaliseRole(userProfile?.role);
     const isDir = role === 'DIRECTOR';
@@ -447,7 +471,8 @@ const TeleHome = ({ userProfile }) => {
                                         <td className="tabular-nums" style={{ color: 'var(--muted)' }}>{(u.duplicates || 0) + (u.invalid || 0)}</td>
                                         <td>{ic(u.by)}</td>
                                         <td style={{ color: 'var(--muted)' }}>{ic(toMs(u.createdAt) ? `${dateLabel(toMs(u.createdAt))} · ${ago(toMs(u.createdAt))}` : 'now')}</td>
-                                        <td><button type="button" className="jb-act jb-act-line" style={{ padding: '5px 9px', fontSize: 12 }} onClick={() => { setUploadId(u.id); setTab('ALLOCATE'); }}>Allocate ›</button></td>
+                                        <td className="whitespace-nowrap"><button type="button" className="jb-act jb-act-line" style={{ padding: '5px 9px', fontSize: 12 }} onClick={() => { setUploadId(u.id); setTab('ALLOCATE'); }}>Allocate ›</button>
+                                            {role === 'DIRECTOR' && <UndoUpload u={u} />}</td>
                                     </tr>))}</tbody>
                             </table>
                         )}

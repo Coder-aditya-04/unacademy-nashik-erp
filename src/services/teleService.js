@@ -6,7 +6,7 @@ import { db } from '../firebase';
 import { bumpPerf } from './perfService';
 import {
     collection, doc, getDoc, getDocs, query, where, writeBatch, addDoc, updateDoc, onSnapshot,
-    serverTimestamp, Timestamp, increment, arrayUnion, limit, getCountFromServer,
+    serverTimestamp, Timestamp, increment, arrayUnion, arrayRemove, limit, getCountFromServer, deleteDoc,
 } from 'firebase/firestore';
 import { STAGE, VISITED } from '../modules/tele/constants';
 import { fromTeleActivity } from '../utils/timeline';
@@ -78,6 +78,31 @@ export const subscribeUploads = (centerId, cb) => onSnapshot(
     centerId && centerId !== 'ALL' ? query(collection(db, UPLOADS), where('centerId', '==', centerId)) : collection(db, UPLOADS),
     (s) => cb(rows(s).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))),
     (e) => { console.error(e); cb([]); });
+
+// Undo a wrong upload (Director only): deletes the upload's telecalling
+// leads, the upload record and any campaign made only from it. Leads already
+// sent to the Admissions board are kept, so no counselling work is lost.
+export const deleteUpload = async (u, onProgress = () => {}) => {
+    const all = rows(await getDocs(query(collection(db, TELE), where('centerId', '==', u.centerId), where('uploadId', '==', u.id))));
+    const keep = all.filter(l => l.promotedLeadId);
+    const gone = all.filter(l => !l.promotedLeadId);
+    for (let i = 0; i < gone.length; i += 400) {
+        const b = writeBatch(db);
+        gone.slice(i, i + 400).forEach(l => b.delete(doc(db, TELE, l.id)));
+        await b.commit();
+        onProgress(Math.min(i + 400, gone.length), gone.length);
+    }
+    const camps = rows(await getDocs(query(collection(db, CAMPAIGNS), where('centerId', '==', u.centerId), where('uploadIds', 'array-contains', u.id))));
+    let campaignsDeleted = 0;
+    for (const c of camps) {
+        const left = (c.uploadIds || []).filter(x => x !== u.id);
+        if (!left.length && !keep.some(l => l.campaignId === c.id)) { await deleteDoc(doc(db, CAMPAIGNS, c.id)); campaignsDeleted += 1; }
+        else await updateDoc(doc(db, CAMPAIGNS, c.id), { uploadIds: arrayRemove(u.id), total: increment(-gone.filter(l => l.campaignId === c.id).length) });
+    }
+    if (!keep.length) await deleteDoc(doc(db, UPLOADS, u.id));
+    else await updateDoc(doc(db, UPLOADS, u.id), { saved: keep.length, status: 'UNDONE' });
+    return { deleted: gone.length, kept: keep.length, campaignsDeleted };
+};
 
 // Leads waiting for a telecaller (optionally from one upload).
 export const fetchUnassigned = async (centerId, uploadId) => {

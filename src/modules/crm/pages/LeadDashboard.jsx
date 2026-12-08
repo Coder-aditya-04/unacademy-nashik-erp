@@ -129,7 +129,7 @@ const LeadDashboard = ({ userProfile }) => {
                 // 1. Fix broken assigned statuses (Whitelist REFUNDED)
                 const corruptedLeads = leads.filter(l => 
                     l.admissionId && 
-                    !['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'].includes(l.status) && !isClosedStatus(l.status)
+                    !['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN', 'UNDER_VERIFICATION'].includes(l.status) && !isClosedStatus(l.status)
                 );
                 
                 if (corruptedLeads.length > 0) {

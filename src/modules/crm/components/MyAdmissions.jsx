@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAcademicYear } from '../../../components/AcademicYear';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { fetchMyAdmissions } from '../../../services/leadService';
 import { Card, Tile, Count, Empty, Avatar, Contact, Seg } from '../../../components/j';
@@ -18,9 +19,10 @@ const MyAdmissions = ({ userProfile }) => {
     const [periodFilter, setPeriodFilter] = useState("ALL TIME"); // Default to All Time
     const [filterYear, setFilterYear] = useState(new Date().getFullYear()); // Default to Current Year
 
+    const { session } = useAcademicYear();
     useEffect(() => {
         loadData();
-    }, [userProfile]);
+    }, [userProfile, session]);
 
     // From the counsellor home: open that student's fee plan in the profile.
     useEffect(() => {
@@ -34,7 +36,10 @@ const MyAdmissions = ({ userProfile }) => {
         setLoading(false);
     };
 
-    const filteredAdmissions = admissions.filter(adm => {
+    // Not verified by Accounts yet: shown apart, not counted as admissions.
+    const waitingStates = ['PENDING_APPROVAL', 'UNDER_VERIFICATION'];
+    const waiting = admissions.filter(adm => waitingStates.includes(adm.status));
+    const filteredAdmissions = admissions.filter(adm => !waitingStates.includes(adm.status) && adm.status !== 'REJECTED').filter(adm => {
         // 1. Search Query
         const matchesSearch = (adm.studentName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
             String(adm.phone || "").includes(searchTerm);
@@ -218,6 +223,20 @@ const MyAdmissions = ({ userProfile }) => {
                 <Tile tone="coral" emoji="⏳" title="Still to pay" value={<Money value={totals.due} />} sub="follow up on these" size="sm" delay={80} />
                 <Tile tone="blue" emoji="🎉" title="Fees cleared" value={<Count value={totals.clear} />} sub="fully paid" size="sm" delay={120} />
             </div>
+
+            {waiting.length > 0 && (
+                <Card pad={16}>
+                    <b className="block text-[14px] mb-2"><Ico e="⏳" /> {ic(`Waiting for Accounts to verify (${waiting.length})`)}</b>
+                    <p className="text-[12.5px] mb-2.5" style={{ color: 'var(--muted)' }}>These move into your admissions once Accounts checks the payment and gives the roll number.</p>
+                    <div className="flex flex-wrap gap-2">
+                        {waiting.map(a => (
+                            <button key={a.id} type="button" onClick={() => open(a)} className="rounded-full px-3.5 py-2 text-[13px] font-semibold" style={{ background: 'var(--t-butter)' }}>
+                                {ic(a.studentName || 'Student')} · Under verification
+                            </button>
+                        ))}
+                    </div>
+                </Card>
+            )}
 
             <Card pad={16}>
                 <label className="flex items-center gap-2 rounded-full px-4 h-[44px]" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>

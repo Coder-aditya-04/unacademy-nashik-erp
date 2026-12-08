@@ -272,7 +272,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                 if (!snapName.empty) potentialLead = { id: snapName.docs[0].id, ...snapName.docs[0].data() };
             }
 
-            if (potentialLead) {
+            if (potentialLead && potentialLead.id !== leadData?.id) {
                 setExistingLead(potentialLead);
             }
         } catch (error) {
@@ -349,7 +349,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                         centerId: centerId,
                         counsellorId: userProfile?.uid || userProfile?.id || "unknown",
                         counsellorName: userProfile?.name || "Team",
-                        status: 'CONVERTED',
+                        status: 'UNDER_VERIFICATION', // becomes CONVERTED when Accounts verifies
                         source: LEAD_SOURCES.find(x => x[0] === formData.leadSource)?.[1] || 'Direct admission',
                         sourceDetails: { enteredBy: userProfile?.name || 'Team', directAdmission: true },
                         admissionId: admissionId,
@@ -447,10 +447,18 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                     by: userProfile.name || "Team"
                 };
 
+                // The counsellor may correct the name (e.g. a spelling mistake in the
+                // enquiry); the enquiry takes the corrected name too.
+                const newName = formData.studentName.trim();
+                const oldName = (leadData?.studentName || '').trim();
+                const renamed = newName && oldName && newName !== oldName;
+                const entries = [timelineEntry];
+                if (renamed) entries.push({ type: 'CHANGE', field: 'studentName', from: oldName, to: newName, result: 'Name corrected', note: `Name corrected from "${oldName}" to "${newName}" at admission`, date: new Date(), by: userProfile.name || 'Team', role: userProfile.role || '' });
                 await updateDoc(leadRef, {
                     status: 'UNDER_VERIFICATION',
                     admissionId: admissionId,
-                    timeline: arrayUnion(timelineEntry)
+                    ...(renamed ? { studentName: newName } : {}),
+                    timeline: arrayUnion(...entries)
                 });
                 if (leadData?.teleLeadId) syncTeleStage(leadData, 'UNDER_VERIFICATION', userProfile);
             }
@@ -627,7 +635,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                                         </div>
                                     </div>
                                 </div>
-                                <Field label="Full name" req icon="👤" ok={!!formData.studentName.trim()}>{input('studentName', { onBlur: checkLeadExistence, placeholder: 'Student name' })}</Field>
+                                <Field label="Full name" req icon="👤" ok={!!formData.studentName.trim()} hint={leadData?.id ? 'Fix any spelling here. The enquiry gets the corrected name too.' : ''}>{input('studentName', { onBlur: checkLeadExistence, placeholder: 'Student name' })}</Field>
                                 <Field label="Date of birth" icon="🎂">{input('dob', { type: 'date' })}</Field>
                                 <Chips label="Gender" value={formData.gender} onPick={(v) => set('gender', v)} list={[['Female', 'Female'], ['Male', 'Male'], ['Other', 'Other']]} />
                                 <Field label="Aadhaar number" icon="🪪" ok={digits(formData.aadhar).length === 12} hint="12 digits">{input('aadhar', { inputMode: 'numeric', maxLength: 12, placeholder: '12-digit number', onChange: (e) => set('aadhar', digits(e.target.value).slice(0, 12)) })}</Field>
@@ -722,7 +730,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                                 ) : <div />}
                                 <div>
                                     <span className="block text-[12.5px] font-bold mb-1.5">Token paid now <span style={{ color: 'var(--late)' }}>*</span></span>
-                                    <div className="flex flex-wrap gap-2 mb-2">{[2000, 5000, 10000].map(v => (
+                                    <div className="flex flex-wrap gap-2 mb-2">{[5000, 10000, 15000, 20000].map(v => (
                                         <button key={v} type="button" aria-pressed={Number(formData.tokenAmount) === v} onClick={() => set('tokenAmount', v)} className="rounded-full px-3.5 py-[9px] text-[13px] font-semibold" style={Number(formData.tokenAmount) === v ? { background: 'var(--ink)', color: 'var(--on-ink)' } : { background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>{inr(v)}</button>
                                     ))}</div>
                                     <Field label="" icon="₹">{input('tokenAmount', { inputMode: 'numeric', placeholder: 'Or type the amount', onChange: (e) => set('tokenAmount', digits(e.target.value)) })}</Field>

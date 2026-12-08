@@ -6,7 +6,7 @@ import { setSessionFilter } from '../services/cacheService';
 import { currentSessionKey, sessionFor, setSessionStart } from '../utils/academicYear';
 import { Ico, ic } from './Ico';
 
-// Academic session picked in the header. Director, Manager and Accountant
+// Academic session picked in the header. Director, Manager, Accountant and Counsellor
 // see the current session by default and can switch; other roles see every
 // session (their screens are about their own students and dues).
 const YearCtx = createContext({ session: 'ALL', setSession: () => {}, canPick: false });
@@ -15,18 +15,20 @@ const YearCtx = createContext({ session: 'ALL', setSession: () => {}, canPick: f
 // survive page changes within the tab.
 let lastPicked = null;
 
-export const AcademicYearProvider = ({ canPick, children }) => {
-    const [session, setSessionState] = useState(canPick ? (lastPicked || currentSessionKey()) : 'ALL');
+// startAll: counsellors start on "All sessions" (their students span years)
+// and can narrow it down.
+export const AcademicYearProvider = ({ canPick, startAll = false, children }) => {
+    const [session, setSessionState] = useState(canPick ? (lastPicked || (startAll ? 'ALL' : currentSessionKey())) : 'ALL');
     const setSession = (key) => { lastPicked = key; setSessionState(key); };
 
     // Start date can be changed by the Director in settings/academic_year.
     useEffect(() => {
         let live = true;
         getDoc(doc(db, 'settings', 'academic_year'))
-            .then(snap => { if (live && snap.exists()) { setSessionStart(snap.data()); if (canPick && !lastPicked) setSessionState(currentSessionKey()); } })
+            .then(snap => { if (live && snap.exists()) { setSessionStart(snap.data()); if (canPick && !lastPicked && !startAll) setSessionState(currentSessionKey()); } })
             .catch(() => { /* not readable yet: keep the 1 December default */ });
         return () => { live = false; };
-    }, [canPick]);
+    }, [canPick, startAll]);
 
     useEffect(() => { setSessionFilter(session); }, [session]);
 

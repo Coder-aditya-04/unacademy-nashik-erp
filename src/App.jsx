@@ -95,7 +95,7 @@ const StaffLayout = ({ children, user, userProfile, handleLogout, currentCenter,
   const isDirector = role === 'DIRECTOR';
 
   return (
-    <AcademicYearProvider key={role} canPick={isDirector || role === 'MANAGER' || role === 'ACCOUNTANT'}>
+    <AcademicYearProvider key={role} canPick={isDirector || ['MANAGER', 'ACCOUNTANT', 'COUNSELLOR', 'COUNSELOR'].includes(role)} startAll={['COUNSELLOR', 'COUNSELOR'].includes(role)}>
       <StaffShell userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
         <MoneyVisibilityProvider maskable={isDirector}>
           {ic(children)}

@@ -402,7 +402,11 @@ service cloud.firestore {
     // the centre Manager or Director gives a target ('set'). Neither touches
     // the other's part.
     match /month_goals/{goalId} {
-      allow read: if isVerified() && (resource.data.get('uid', '') == request.auth.uid || isLeadBoss(resource.data.get('centerId', '')));
+      // A missing goal (first visit of the month) is readable as "nothing yet"
+      // by its owner; otherwise the listener is denied and the app stalls.
+      allow read: if isVerified() && (resource == null
+                    ? goalId.matches('.*_' + request.auth.uid)
+                    : (resource.data.get('uid', '') == request.auth.uid || isLeadBoss(resource.data.get('centerId', ''))));
       allow create, update: if isVerified()
                     && request.resource.data.get('uid', '') is string
                     && goalId == request.resource.data.get('month', '') + '_' + request.resource.data.get('uid', '')

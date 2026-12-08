@@ -24,6 +24,7 @@ import { calculateInstallments, calculateFee, courseDeposit } from '../../../uti
 import { useHostelFees } from '../../../services/hostelService';
 import { HostelFeesSheet } from '../../../components/j/HostelFees';
 import { Ico, ic } from '../../../components/Ico';
+import { saveStudentPhoto } from '../../../services/inventoryService';
 
 // Form pieces for the K2 admission screen (outside the component so inputs keep focus).
 const bare = { border: 0, boxShadow: 'none', background: 'transparent', outline: 'none' };
@@ -96,6 +97,8 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
     // Duplicate Check State
     const [existingLead, setExistingLead] = useState(null);
     const [admitted, setAdmitted] = useState(null); // active admission already on this student phone
+    const [photo, setPhoto] = useState(null); // { file, url } student photo, uploaded after the admission is saved
+    useEffect(() => () => { if (photo?.url) URL.revokeObjectURL(photo.url); }, [photo]);
 
     // Form State
     const [formData, setFormData] = useState({
@@ -426,6 +429,12 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
 
             await setDoc(admissionRef, admissionData);
             clearAdmissionsCache();
+            // Student photo (optional). A failed upload never blocks the admission;
+            // it can be added later on the profile or the ID card page.
+            if (photo?.file) {
+                try { await saveStudentPhoto(admissionRef.id, photo.file); }
+                catch (err) { console.error('Photo upload failed', err); }
+            }
 
             // 2. Update Lead Status (if exists and not newly created)
             if (finalLeadId && !isNewLeadCreated) {
@@ -602,6 +611,22 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
 
                         {step === 0 && (
                             <div className="grid sm:grid-cols-2 gap-4">
+                                <div className="sm:col-span-2 flex items-center gap-4 rounded-[18px] p-3.5" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
+                                    {photo?.url
+                                        ? <img src={photo.url} alt="Student photo" className="w-[72px] h-[72px] rounded-[22px] object-cover shrink-0" />
+                                        : <span aria-hidden="true" className="w-[72px] h-[72px] rounded-[22px] grid place-items-center shrink-0 text-[22px]" style={{ background: 'var(--t-lilac)' }}><Ico e="📸" /></span>}
+                                    <div className="min-w-0 flex-1">
+                                        <b className="block text-[14px]">Student photo</b>
+                                        <span className="block text-[12.5px]" style={{ color: 'var(--muted)' }}>Shows on the profile and the ID card. You can add it later too.</span>
+                                        <div className="flex flex-wrap gap-2 mt-2">
+                                            <label className="jb-act jb-act-ink !py-1.5 cursor-pointer">
+                                                <input type="file" accept="image/*" capture="user" className="sr-only" aria-label="Student photo" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setPhoto({ file: f, url: URL.createObjectURL(f) }); }} />
+                                                <Ico e="📸" /> {photo ? 'Change photo' : 'Add photo'}
+                                            </label>
+                                            {photo && <button type="button" className="jb-act jb-act-line !py-1.5" onClick={() => setPhoto(null)}>Remove</button>}
+                                        </div>
+                                    </div>
+                                </div>
                                 <Field label="Full name" req icon="👤" ok={!!formData.studentName.trim()}>{input('studentName', { onBlur: checkLeadExistence, placeholder: 'Student name' })}</Field>
                                 <Field label="Date of birth" icon="🎂">{input('dob', { type: 'date' })}</Field>
                                 <Chips label="Gender" value={formData.gender} onPick={(v) => set('gender', v)} list={[['Female', 'Female'], ['Male', 'Male'], ['Other', 'Other']]} />
@@ -745,7 +770,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                 <aside className="flex flex-col gap-4 min-w-0 lg:sticky lg:top-4">
                     <Card delay={60}>
                         <div className="flex items-center gap-3">
-                            <Avatar name={formData.studentName || '?'} size={48} />
+                            {photo?.url ? <img src={photo.url} alt="" className="w-12 h-12 rounded-full object-cover shrink-0" /> : <Avatar name={formData.studentName || '?'} size={48} />}
                             <div className="min-w-0"><b className="block text-[16px] truncate">{ic(formData.studentName || 'New student')}</b><span className="block text-[12.5px] truncate" style={{ color: 'var(--muted)' }}>{ic([courseName, formData.batchName].filter(Boolean).join(' · ') || 'Course not picked yet')}</span></div>
                         </div>
                         <div className="grid grid-cols-2 gap-2.5 mt-4">

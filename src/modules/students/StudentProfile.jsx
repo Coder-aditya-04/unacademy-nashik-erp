@@ -24,6 +24,7 @@ import { buildTimeline } from '../../utils/timeline';
 import HostelCard from '../../components/j/HostelCard';
 import { rememberRecent } from '../../utils/recent';
 import { Ico, ic } from '../../components/Ico';
+import { saveStudentPhoto } from '../../services/inventoryService';
 
 const CAN_COLLECT = ['DIRECTOR', 'MANAGER', 'ACCOUNTANT'];
 
@@ -92,6 +93,31 @@ const FeesCard = ({ v, onMore, bare = false }) => {
     );
     if (bare) return body;
     return <Card title="💰 Fees" right={onMore && <button type="button" className="text-[12.5px] font-bold" style={{ color: 'var(--muted)' }} onClick={onMore}>Plan ›</button>}>{ic(body)}</Card>;
+};
+
+// Student photo in the profile hero. Tap to add or change it; the same photo
+// prints on the ID card.
+const StudentPhoto = ({ a, canEdit, toast, initials: ini }) => {
+    const [busy, setBusy] = useState(false);
+    const face = a.photoUrl
+        ? <img src={a.photoUrl} alt={`Photo of ${a.studentName}`} className="w-[96px] h-[96px] rounded-[30px] object-cover" />
+        : <span className="w-[96px] h-[96px] rounded-[30px] flex items-center justify-center text-[34px] font-extrabold tracking-tight" style={{ background: 'var(--t-lilac)' }}>{ini}</span>;
+    if (!canEdit) return face;
+    return (
+        <label className="block cursor-pointer group" title={a.photoUrl ? 'Change photo' : 'Add photo'}>
+            {face}
+            <input type="file" accept="image/*" capture="user" className="hidden" disabled={busy} aria-label={a.photoUrl ? 'Change photo' : 'Add photo'} onChange={async (e) => {
+                const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+                setBusy(true);
+                try { await saveStudentPhoto(a.id, f); toast?.('📸', 'Photo saved. It shows on the ID card too'); }
+                catch (err) { console.error(err); toast?.('⚠️', err.message || 'Could not save the photo'); }
+                setBusy(false);
+            }} />
+            <span className="absolute -left-1 -bottom-1 h-[26px] px-2 rounded-full flex items-center gap-1 text-[11px] font-extrabold" style={{ background: 'var(--panel)', color: 'var(--ink)', boxShadow: '0 0 0 1px var(--line), 0 4px 10px rgba(29,42,34,.12)' }}>
+                <Ico e="📸" /> {ic(busy ? 'Saving…' : a.photoUrl ? 'Change' : 'Add photo')}
+            </span>
+        </label>
+    );
 };
 
 const FamilyCard = ({ a, role }) => (
@@ -289,7 +315,7 @@ const StudentProfile = ({ userProfile }) => {
                 <span aria-hidden="true" className="absolute rounded-full" style={{ right: 150, top: -120, width: 200, height: 200, background: 'var(--t-butter)', opacity: .45 }} />
                 <div className="relative flex flex-col lg:flex-row lg:items-center gap-5">
                     <div className="relative w-[96px] h-[96px] shrink-0">
-                        <span className="w-[96px] h-[96px] rounded-[30px] flex items-center justify-center text-[34px] font-extrabold tracking-tight" style={{ background: 'var(--t-lilac)' }}>{initials(a.studentName)}</span>
+                        <StudentPhoto a={a} canEdit={role !== 'RECOVERY'} toast={toast} initials={initials(a.studentName)} />
                         <span title={statusTag[1]} className="absolute -right-1 -bottom-1 w-[26px] h-[26px] rounded-full flex items-center justify-center text-[13px] font-extrabold" style={{ background: active ? 'var(--ok)' : statusTag[0] === 'jb-tag-late' ? 'var(--late)' : '#E0A526', color: 'var(--on-ink)', boxShadow: '0 0 0 3px var(--panel)' }}>{ic(active ? '✓' : statusTag[0] === 'jb-tag-late' ? '↩' : '…')}</span>
                     </div>
                     <div className="flex-1 min-w-0">

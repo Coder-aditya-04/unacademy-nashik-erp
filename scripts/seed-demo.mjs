@@ -22,6 +22,7 @@ const argProject = process.argv.find((a) => a.startsWith('--project='))?.split('
 const onEmulator = !!process.env.FIRESTORE_EMULATOR_HOST;
 const remove = process.argv.includes('--remove');
 const directorOnly = process.argv.includes('--director-only'); // one test Director login, no demo data
+const loginOnly = process.argv.find((a) => a.startsWith('--login='))?.split('=')[1]; // one test login by role key, no demo data
 if (argProject === LIVE_PROJECT || (!onEmulator && !argProject)) {
   console.error('Refusing: demo data goes to staging or the emulators only, never live.');
   process.exit(1);
@@ -166,12 +167,13 @@ async function add() {
   STAFF.forEach((x) => console.log(`  ${x.role.padEnd(11)} ${x.email}`));
 }
 
-async function directorLogin() {
-  const st = STAFF[0];
+async function directorLogin(key = 'director') {
+  const st = STAFF.find((x) => x.email === `demo.${key}@kap.test`);
+  if (!st) { console.error(`No demo login called ${key}`); process.exit(1); }
   await auth.getUser(st.uid).then(() => auth.updateUser(st.uid, { password: PASSWORD }))
     .catch(() => auth.createUser({ uid: st.uid, email: st.email, password: PASSWORD, displayName: st.name }));
   await db.doc(`users/${st.uid}`).set({ ...st, id: st.uid, verified: true, isActive: true, demo: true, createdAt: Timestamp.now() });
-  console.log(`Test Director login ready: ${st.email}. No demo records added.`);
+  console.log(`Test login ready: ${st.email} (${st.role}). No demo records added.`);
 }
 
-await (remove ? removeAll() : directorOnly ? directorLogin() : add());
+await (remove ? removeAll() : directorOnly ? directorLogin() : loginOnly ? directorLogin(loginOnly) : add());

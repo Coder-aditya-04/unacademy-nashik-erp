@@ -15,7 +15,7 @@ import { Money, MoneyToggle } from '../components/Money';
 import { StatCard, QuickLink, Segmented } from '../components/ui';
 import { greetingFor } from '../utils/greeting'; // NEW IMPORT
 import DirectorHome from '../modules/director/DirectorHome';
-import { Card as JCard, Avatar as JAvatar, Empty as JEmpty } from '../components/j';
+import { Card as JCard, Avatar as JAvatar, Empty as JEmpty, Layer } from '../components/j';
 import { Ico, ic } from '../components/Ico';
 
 // Hardened DirectorDashboard.jsx
@@ -764,16 +764,16 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
 
             {
                 isAddUserModalOpen && (
-                    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                        <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
-                            <div className="g4-hero !border-0 !border-b-[3px] !rounded-none p-6 text-white flex justify-between items-center"><h3 className="font-bold text-lg">Add a staff login</h3><button onClick={() => setIsAddUserModalOpen(false)}><X className="w-5 h-5" /></button></div>
-                            <form onSubmit={handleCreateUser} className="p-6 space-y-4">
-                                <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Name</label><input required className="w-full p-3 border rounded-lg" value={newUser.name} onChange={e => setNewUser({ ...newUser, name: e.target.value })} /></div>
-                                <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Email</label><input type="email" required className="w-full p-3 border rounded-lg" value={newUser.email} onChange={e => setNewUser({ ...newUser, email: e.target.value })} /></div>
+                    <Layer><div className="fixed inset-0 flex items-center justify-center z-[80] p-4" style={{ background: 'rgba(20,28,22,.42)', backdropFilter: 'blur(4px)' }} onClick={e => { if (e.target === e.currentTarget) setIsAddUserModalOpen(false); }} role="dialog" aria-modal="true" aria-label="Add a staff login">
+                        <div className="w-full max-w-md overflow-hidden" style={{ background: 'var(--panel, #fff)', borderRadius: 24, boxShadow: '0 24px 60px rgba(29,42,34,.18)' }}>
+                            <div className="px-6 pt-6 pb-1 flex justify-between items-start gap-3"><div><h3 className="font-extrabold text-[20px]" style={{ letterSpacing: '-.02em' }}>Add a staff login</h3><p className="text-[13px] mt-0.5" style={{ color: 'var(--muted)' }}>They sign in with this email and password.</p></div><button type="button" aria-label="Close" className="w-9 h-9 rounded-full grid place-items-center shrink-0" style={{ background: 'var(--cream)' }} onClick={() => setIsAddUserModalOpen(false)}><X className="w-4 h-4" /></button></div>
+                            <form onSubmit={handleCreateUser} className="px-6 pt-4 pb-6 space-y-3.5">
+                                <div><label className="block text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>Name</label><input required className="jb-input" value={newUser.name} onChange={e => setNewUser({ ...newUser, name: e.target.value })} /></div>
+                                <div><label className="block text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>Email</label><input type="email" required className="jb-input" value={newUser.email} onChange={e => setNewUser({ ...newUser, email: e.target.value })} /></div>
                                 <div>
-                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Role</label>
+                                    <label className="block text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>Role</label>
                                     <select
-                                        className="w-full p-3 border rounded-lg bg-white"
+                                        className="jb-input"
                                         value={newUser.role || 'COUNSELOR'}
                                         onChange={e => setNewUser({ ...newUser, role: e.target.value })}
                                     >
@@ -788,9 +788,9 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Center</label>
+                                    <label className="block text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>Centre</label>
                                     <select
-                                        className="w-full p-3 border rounded-lg bg-white"
+                                        className="jb-input"
                                         value={isManager ? (userProfile?.centerId || 'UN_COLLEGE') : (newUser.centerId || 'UN_COLLEGE')}
                                         onChange={e => setNewUser({ ...newUser, centerId: e.target.value })}
                                         disabled={isManager} // Mangers can only add to their center
@@ -799,11 +799,11 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                                         <option value="UN_NASHIK_RD">Nashik Road</option>
                                     </select>
                                 </div>
-                                <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Password</label><input required minLength="6" className="w-full p-3 border rounded-lg" value={newUser.password} onChange={e => setNewUser({ ...newUser, password: e.target.value })} /></div>
-                                <button type="submit" disabled={creatingUser} className="w-full py-3 bg-slate-900 text-white font-bold rounded-lg">{ic(creatingUser ? 'Creating...' : 'Create login')}</button>
+                                <div><label className="block text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>Password</label><input required minLength="6" className="jb-input" value={newUser.password} onChange={e => setNewUser({ ...newUser, password: e.target.value })} /></div>
+                                <button type="submit" disabled={creatingUser} className="jb-act jb-act-ink w-full justify-center !py-3 mt-1 disabled:opacity-60">{ic(creatingUser ? 'Creating...' : 'Create login')}</button>
                             </form>
                         </div>
-                    </div>
+                    </div></Layer>
                 )
             }
 

@@ -30,7 +30,7 @@ on:
       demo_data:
         description: Demo data (ids demo_*, names "(Demo)"); never touches real records
         type: choice
-        options: [none, add, remove, director_login, counsellor_login]
+        options: [none, add, remove, director_login, counsellor_login, manager_login]
         default: none
 
 concurrency:
@@ -101,7 +101,7 @@ jobs:
         if: env.HAS_KEY == 'true' && github.event_name == 'workflow_dispatch' && inputs.demo_data != 'none'
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
-        run: node scripts/seed-demo.mjs --project=$STAGING_PROJECT ${{ inputs.demo_data == 'remove' && '--remove' || inputs.demo_data == 'director_login' && '--director-only' || inputs.demo_data == 'counsellor_login' && '--login=counsellor1' || '' }}
+        run: node scripts/seed-demo.mjs --project=$STAGING_PROJECT ${{ inputs.demo_data == 'remove' && '--remove' || inputs.demo_data == 'director_login' && '--director-only' || inputs.demo_data == 'counsellor_login' && '--login=counsellor1' || inputs.demo_data == 'manager_login' && '--login=manager' || '' }}
 
       - name: Remove key
         if: always()

@@ -119,7 +119,7 @@ const TABS = {
     RECOVERY: [['/staff/dashboard', '📞', 'Calls']],
     INVENTORY: [['/staff/inventory', '📦', 'Stock'], ['/staff/chat', '💬', 'Chat']],
     TELECALLER: [['/staff/tele/queue', '🎧', 'Queue'], ['/staff/leaderboard', '🏆', 'Ranks'], ['/staff/my-day', '📅', 'My day']],
-    BDE: [['/staff/leads', '🎓', 'Leads'], ['/staff/calculator', '🧮', 'Quote']],
+    BDE: [['/staff/dashboard', '🏠', 'Home'], ['/staff/leads', '🎓', 'Pipeline'], ['/staff/calculator', '🧮', 'Quote']],
     FRONT_DESK: [['/staff/front-desk', '🛎️', 'Desk'], ['/staff/calculator', '🧮', 'Quote']],
 };
 const TabBar = ({ role }) => {

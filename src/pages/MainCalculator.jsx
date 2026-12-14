@@ -267,14 +267,19 @@ const MainCalculator = ({ center, userProfile }) => {
         const p = String(phone).replace(/\D/g, '').slice(-10);
         window.open(`https://wa.me/${p.length === 10 ? '91' + p : ''}?text=${encodeURIComponent(waText())}`, '_blank', 'noopener');
     };
-    const savedKey = useRef('');
+    // The admission can start only from a quote saved on the enquiry
+    // (Aditya, 14 Dec 2026). Any change to the quote after saving needs a
+    // fresh save, so Accounts sees what the parent was actually quoted.
+    const [savedKey, setSavedKey] = useState('');
+    const quoteKey = result && leadId ? `${leadId}|${JSON.stringify(quoteData())}` : '';
+    const quoteSaved = !!quoteKey && savedKey === quoteKey;
     const saveQuote = async (quiet = false) => {
         if (!leadId) return false;
-        const k = `${leadId}|${result?.landingFee}|${plan}`;
-        if (quiet === true && savedKey.current === k) return true;
+        const k = quoteKey;
+        if (quiet === true && savedKey === k) return true;
         setSaving(true);
         const r = await saveQuoteToHistory(leadId, quoteData(), userProfile);
-        if (r.success) savedKey.current = k;
+        if (r.success) setSavedKey(k);
         toast(r.success ? '💾' : '⚠️', r.success ? (r.counselled ? 'Quote saved · counselling marked done' : 'Quote saved to the enquiry history') : (r.error || 'Could not save the quote'));
         setSaving(false);
         return r.success;
@@ -492,10 +497,10 @@ const MainCalculator = ({ center, userProfile }) => {
                         <button type="button" disabled={!result} onClick={() => setView('parent')} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50"><Ico e="👨‍👩‍👧" /> Show parent view</button>
                         <button type="button" disabled={!canQuote} onClick={whatsapp} className="jb-act justify-center !py-3 disabled:opacity-50" style={{ background: '#63B868', color: '#FFFFFF' }}>Send on WhatsApp</button>
                         <button type="button" disabled={!canQuote} onClick={pdf} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50"><Ico e="⬇️" /> Quote PDF</button>
-                        <button type="button" disabled={!canQuote || !leadId || saving} onClick={() => saveQuote()} title={leadId ? '' : 'Pick an enquiry to save the quote to it'} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50">{ic(saving ? 'Saving…' : '💾 Save to enquiry')}</button>
-                        <button type="button" disabled={!canQuote} onClick={startAdmission} className="col-span-2 jb-act jb-act-ink justify-center !py-3.5 disabled:opacity-50">Start admission with this quote →</button>
+                        <button type="button" disabled={!canQuote || !leadId || saving || quoteSaved} onClick={() => saveQuote()} title={leadId ? '' : 'Pick an enquiry to save the quote to it'} className="jb-act jb-act-soft justify-center !py-3 disabled:opacity-50" style={quoteSaved ? { color: 'var(--ok)' } : undefined}>{ic(saving ? 'Saving…' : quoteSaved ? '✓ Quote saved' : '💾 Save quote')}</button>
+                        <button type="button" disabled={!canQuote || !quoteSaved} onClick={startAdmission} className="col-span-2 jb-act jb-act-ink justify-center !py-3.5 disabled:opacity-50">Start admission with this quote →</button>
                     </div>
-                    {!canQuote && result && <p className="text-[12.5px] -mt-2" style={{ color: 'var(--muted)' }}>{ic(!leadId ? 'Pick the enquiry first. A quote is saved to an enquiry, and that marks counselling done.' : !name.trim() ? 'Type the student name to send or start the admission.' : needsNote ? 'Write the reason for the discount to unlock the quote.' : needsApproval ? 'Waiting for the Director to approve the discount.' : '')}</p>}
+                    {result && (!canQuote || !quoteSaved) && <p className="text-[12.5px] -mt-2" style={{ color: 'var(--muted)' }}>{ic(!leadId ? 'Pick the enquiry first. A quote is saved to an enquiry, and that marks counselling done.' : !name.trim() ? 'Type the student name to send or start the admission.' : needsNote ? 'Write the reason for the discount to unlock the quote.' : needsApproval ? 'Waiting for the Director to approve the discount.' : savedKey ? 'The quote changed. Save it again to start the admission.' : 'Save the quote first. The admission starts only from a saved quote.')}</p>}
                 </aside>
             </div>
         </div>

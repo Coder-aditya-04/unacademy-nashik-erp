@@ -15,7 +15,7 @@ export const NAV_GROUPS = [
     {
         label: null,
         items: [
-            { to: '/staff/dashboard', emoji: '🏠', label: 'Home', icon: LayoutDashboard, roles: ALL.filter(r => r !== 'FRONT_DESK' && r !== 'BDE' && r !== 'TELECALLER' && r !== 'INVENTORY') },
+            { to: '/staff/dashboard', emoji: '🏠', label: 'Home', icon: LayoutDashboard, roles: ALL.filter(r => r !== 'FRONT_DESK' && r !== 'TELECALLER' && r !== 'INVENTORY') },
             { to: '/staff/front-desk', emoji: '🛎️', label: 'Front desk', icon: ConciergeBell, roles: ['FRONT_DESK', 'DIRECTOR', 'MANAGER'] },
             { to: '/staff/chat', emoji: '💬', label: 'Team chat', icon: MessagesSquare, roles: ALL },
         ],

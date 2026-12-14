@@ -26,6 +26,7 @@ const CalendarPage = lazy(() => import('./modules/crm/CalendarPage'));
 const CampaignsPage = lazy(() => import('./modules/crm/CampaignsPage'));
 const RefundsPage = lazy(() => import('./modules/accounts/RefundsPage'));
 const LeadsHome = lazy(() => import('./modules/crm/LeadsHome'));
+const BdeHome = lazy(() => import('./modules/crm/BdeHome'));
 const LeadDetails = lazy(() => import('./modules/crm/pages/LeadDetails'));
 import Login from './pages/Login';
 import { Capacitor } from '@capacitor/core';
@@ -95,7 +96,10 @@ const StaffLayout = ({ children, user, userProfile, handleLogout, currentCenter,
   const isDirector = role === 'DIRECTOR';
 
   return (
-    <AcademicYearProvider key={role} canPick={isDirector || ['MANAGER', 'ACCOUNTANT', 'COUNSELLOR', 'COUNSELOR'].includes(role)} startAll={['COUNSELLOR', 'COUNSELOR'].includes(role)}>
+    // Every role has the academic-year picker (Aditya, 14 Dec 2026). Director,
+    // Manager and Accounts start on the current session; the others start on
+    // "All sessions" because their students and leads span years.
+    <AcademicYearProvider key={role} canPick startAll={!(isDirector || ['MANAGER', 'ACCOUNTANT'].includes(role))}>
       <StaffShell userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
         <MoneyVisibilityProvider maskable={isDirector}>
           {ic(children)}
@@ -245,7 +249,7 @@ function App() {
               // Explicit Redirection for Front Desk to prevent unauthorized access to Counsellor Dashboard logic
               <Navigate to="/staff/front-desk" replace />
             ) : (userProfile?.role?.toUpperCase() === 'BDE') ? (
-              <Navigate to="/staff/leads" replace />
+              <BdeHome userProfile={userProfile} />
             ) : (userProfile?.role?.toUpperCase() === 'RECOVERY') ? (
               <RecoveryDashboard userProfile={userProfile} />
             ) : (userProfile?.role?.toUpperCase() === 'TELECALLER') ? (

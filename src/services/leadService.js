@@ -925,6 +925,9 @@ export const saveQuoteToHistory = async (leadId, quoteData, userProfile) => {
         await updateDoc(leadRef, {
             timeline: arrayUnion(...entries),
             budgetQuoted: quoteData.finalFee,
+            // The whole saved quote, so the admission form opened later from
+            // the enquiry gets the same course, discount, plan and batch.
+            lastQuote: { ...quoteData, savedAt: Timestamp.now(), by: userProfile?.name || 'Team', byId: userProfile?.uid || '' },
             counselledOn: today,
             ...(['NEW', 'ASSIGNED', 'CONTACTED', 'INTERESTED', ''].includes(String(snap.data().status || '').toUpperCase()) ? { status: 'COUNSELLING_DONE' } : {}),
             lastUpdated: serverTimestamp()
@@ -937,6 +940,12 @@ export const saveQuoteToHistory = async (leadId, quoteData, userProfile) => {
         return { success: false, error: error.message };
     }
 };
+
+// A counsellor takes an admission only after a fee quote was saved on the
+// enquiry (Aditya, 14 Dec 2026): enquiry -> saved quote -> admission form.
+export const hasSavedQuote = (lead) =>
+    !!lead && (!!lead.lastQuote || Number(lead.budgetQuoted) > 0
+        || (Array.isArray(lead.timeline) && lead.timeline.some(t => String(t?.type).toUpperCase() === 'QUOTE')));
 
 // 9. FETCH MY ADMISSIONS (From Admissions Collection) - ROBUST UPDATE
 export const fetchMyAdmissions = async (userProfile) => {

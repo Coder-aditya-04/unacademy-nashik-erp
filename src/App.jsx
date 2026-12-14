@@ -282,7 +282,7 @@ function App() {
 
         <Route path="/staff/calculator" element={
           <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
-            <MainCalculator center={currentCenter} userProfile={userProfile} />
+            {userProfile?.role?.toUpperCase() === 'BDE' ? <Navigate to="/staff/dashboard" replace /> : <MainCalculator center={currentCenter} userProfile={userProfile} />}
           </StaffLayout>
         } />
 
@@ -295,7 +295,7 @@ function App() {
         <Route path="/staff/leads" element={
           <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
             {/* HIDE CRM FROM FRONT DESK */}
-            {userProfile?.role === 'FRONT_DESK' ? <div className="text-center p-10 text-slate-400">Access Restricted</div> : userProfile?.role?.toUpperCase() === 'RECOVERY' ? <NoAccess /> : <LeadsHome userProfile={userProfile} />}
+            {userProfile?.role === 'FRONT_DESK' ? <div className="text-center p-10 text-slate-400">Access Restricted</div> : userProfile?.role?.toUpperCase() === 'RECOVERY' ? <NoAccess /> : userProfile?.role?.toUpperCase() === 'BDE' ? <Navigate to="/staff/dashboard" replace /> : <LeadsHome userProfile={userProfile} />}
           </StaffLayout>
         } />
 
@@ -362,7 +362,7 @@ function App() {
 
         <Route path="/staff/take-admission" element={
           <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
-            <TakeAdmission userProfile={userProfile} currentCenter={currentCenter} />
+            {userProfile?.role?.toUpperCase() === 'BDE' ? <Navigate to="/staff/dashboard" replace /> : <TakeAdmission userProfile={userProfile} currentCenter={currentCenter} />}
           </StaffLayout>
         } />
 

@@ -1,6 +1,7 @@
 // BDE home (Aditya, 14 Dec 2026): the field team's own screen in the
-// board J / reel look. A BDE brings enquiries from schools and events, so
-// the page is about what they brought in: today, this month, how many
+// board J / reel look. A BDE's job is only to fill enquiries (no quote,
+// no admission, no pipeline), so this page is their whole login. It is
+// about what they brought in: today, this month, how many
 // visited and joined, which schools work, and their own enquiry list.
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -154,12 +155,6 @@ const BdeHome = ({ userProfile }) => {
                                 ))}
                             </ul>
                         )}
-                    </Card>
-                    <Card title="🧭 Quick links" delay={160}>
-                        <div className="grid grid-cols-2 gap-2.5">
-                            <button type="button" className="jb-act jb-act-soft justify-center !py-3" onClick={() => navigate('/staff/calculator')}><Ico e="📊" /> Fee quote</button>
-                            <button type="button" className="jb-act jb-act-soft justify-center !py-3" onClick={() => navigate('/staff/leads')}><Ico e="🎓" /> Pipeline</button>
-                        </div>
                     </Card>
                 </div>
             </div>

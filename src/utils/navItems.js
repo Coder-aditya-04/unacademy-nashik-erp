@@ -23,7 +23,7 @@ export const NAV_GROUPS = [
     {
         label: 'Admissions',
         items: [
-            { to: '/staff/leads', emoji: '🎓', label: 'Admissions', icon: Users, roles: ['DIRECTOR', 'MANAGER', 'COUNSELLOR', 'BDE'] },
+            { to: '/staff/leads', emoji: '🎓', label: 'Admissions', icon: Users, roles: ['DIRECTOR', 'MANAGER', 'COUNSELLOR'] },
             { to: '/staff/tele/queue', emoji: '🎧', label: 'Calling queue', icon: Headphones, roles: ['TELECALLER', 'COUNSELLOR'] },
             { to: '/staff/tele', emoji: '☎️', label: 'Telecalling', icon: Headphones, roles: ['DIRECTOR', 'MANAGER'] },
             { to: '/staff/leaderboard', emoji: '🏆', label: 'Leaderboard', icon: Trophy, roles: ['DIRECTOR', 'MANAGER', 'COUNSELLOR', 'TELECALLER'] },
@@ -32,7 +32,7 @@ export const NAV_GROUPS = [
             { to: '/staff/campaigns', emoji: '📣', label: 'Campaigns', icon: Megaphone, roles: ['DIRECTOR', 'MANAGER'] },
             { to: '/staff/take-admission', emoji: '📝', label: 'New admission', icon: UserPlus, roles: ['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'COUNSELLOR'] },
             { to: '/staff/my-admissions', emoji: '📁', label: 'My admissions', icon: FolderOpen, roles: ['COUNSELLOR'] },
-            { to: '/staff/calculator', emoji: '🧮', label: 'Fee calculator', icon: Calculator, roles: ['DIRECTOR', 'MANAGER', 'COUNSELLOR', 'FRONT_DESK', 'BDE'] },
+            { to: '/staff/calculator', emoji: '🧮', label: 'Fee calculator', icon: Calculator, roles: ['DIRECTOR', 'MANAGER', 'COUNSELLOR', 'FRONT_DESK'] },
         ],
     },
     {

@@ -813,17 +813,14 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
     );
 };
 
-const COUNSELLOR_ROLES = ['COUNSELLOR', 'COUNSELOR', 'BDE'];
-
-// Counsellor order (Aditya, 14 Dec 2026): enquiry first, then a fee quote
-// saved on it, then the admission form. Director, Manager and Accounts can
-// still take a direct admission.
+// Admission order (Aditya, 14 Dec 2026): enquiry first, then a fee quote
+// saved on it, then the admission form. No role takes an admission
+// directly, Director, Manager and Accounts included.
 const AdmissionForm = (props) => {
-    const { userProfile } = props;
     const location = useLocation();
     const navigate = useNavigate();
     const lead = location.state?.lead;
-    const gated = COUNSELLOR_ROLES.includes(String(userProfile?.role || '').toUpperCase());
+    const gated = true;
     const [check, setCheck] = useState(gated ? { state: 'loading' } : { state: 'ok' });
 
     useEffect(() => {

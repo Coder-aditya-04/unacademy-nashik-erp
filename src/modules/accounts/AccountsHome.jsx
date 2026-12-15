@@ -16,6 +16,8 @@ import { subscribePendingIntakes, verifyIntake, rejectIntake, intakeMs } from '.
 import { useToast } from '../../components/j/context';
 import { hostelBalance, hostelLabel, hostelPaidOf } from '../../services/hostelPay';
 import { Ico, ic } from '../../components/Ico';
+import { useAcademicYear } from '../../components/AcademicYear';
+import { getSessionStart } from '../../utils/academicYear';
 
 // One payment the front desk took: open proof, Verify (adds it to the
 // student's fees in one go) or Send back with a reason.
@@ -64,7 +66,17 @@ const DeskRow = ({ i, admission, userProfile, now, delay }) => {
     );
 };
 
-const PERIODS = [{ value: 'TODAY', label: 'Today' }, { value: 'MONTH', label: 'This month' }, { value: 'SESSION', label: 'Session' }];
+const PERIODS = [{ value: 'TODAY', label: 'Today' }, { value: 'MONTH', label: 'This month' }, { value: 'SESSION', label: 'Session' }, { value: 'ALL', label: 'All time' }];
+
+// [from, to) for the period. "Session" follows the year picked in the header
+// (the current one when "All sessions" is picked); "All time" has no limit.
+const periodRange = (period, sessionKey, now) => {
+    if (period === 'ALL') return [0, Number.MAX_SAFE_INTEGER];
+    const m = /^(\d{4})-\d{2}$/.exec(String(sessionKey || ''));
+    if (period !== 'SESSION' || !m) return rangeFor(period, now);
+    const st = getSessionStart(), y = Number(m[1]);
+    return [new Date(y, st.month - 1, st.day).getTime(), new Date(y + 1, st.month - 1, st.day).getTime()];
+};
 const QUEUE = ['TOKEN_PAID', 'CONVERTED', 'PENDING_APPROVAL'];
 const MODES = [
     { key: 'UPI', e: '📱', n: 'UPI', test: m => m.includes('UPI') || m.includes('GPAY') || m.includes('PHONEPE') || m.includes('ONLINE'), c: '#5F86B3', bg: 'var(--t-blue)' },
@@ -231,6 +243,7 @@ const ListSheet = ({ list, onClose }) => {
 const AccountsHome = ({ onFullTools, userProfile }) => {
     const [centre, setCentre] = useState('ALL');
     const [period, setPeriod] = useState('MONTH');
+    const { session: yearKey } = useAcademicYear();
     const [tab, setTab] = useState('VERIFY');
     const [admissions, setAdmissions] = useState(null);
     const [sel, setSel] = useState(null);
@@ -251,7 +264,7 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
     const v = useMemo(() => {
         const all = (admissions || []).filter(a => inCentre(a, centre));
         const live = all.filter(isLive);
-        const range = rangeFor(period, now);
+        const range = periodRange(period, yearKey, now);
         const queue = (everyAdm || admissions || []).filter(a => inCentre(a, centre) && QUEUE.includes(a.status)).sort((x, y) => (createdMs(x) || 0) - (createdMs(y) || 0));
         const cheques = live.flatMap(a => paymentsOf(a).filter(p => modeOf(p.mode).key === 'CHEQUE' && p.ms > now - 45 * DAY).map(p => ({ a, p })))
             .sort((x, y) => y.p.ms - x.p.ms);
@@ -262,7 +275,7 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
         const dueInRange = live.filter(a => { const d = parseDay(a.nextPaymentDate); return d != null && d < range[1]; }).reduce((x, a) => x + balanceOf(a), 0);
         const promised = live.filter(a => { const d = parseDay(a.promisedDate); return d != null && d >= dayStart(now); }).reduce((x, a) => x + balanceOf(a), 0);
         const pays = live.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, range)).map(p => ({ ...p, a })));
-        const buckets = sparkBuckets(period, now);
+        const buckets = sparkBuckets(period === 'ALL' ? 'SESSION' : period, now);
 
         const by = {};
         pays.forEach(p => {
@@ -290,14 +303,14 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
             spark: buckets.map(b => collectedIn(live, b)),
             todayIn: collectedIn(live, rangeFor('TODAY', now)),
         };
-    }, [admissions, everyAdm, centre, period, now]);
+    }, [admissions, everyAdm, centre, period, now, yearKey]);
 
     const loading = admissions === null;
     const pctIn = v.collected + v.dueInRange > 0 ? Math.round((v.collected / (v.collected + v.dueInRange)) * 100) : 100;
     const maxCoun = Math.max(1, ...v.coun.map(c => c.v));
     const maxMonth = Math.max(1, ...v.months.map(m => Math.max(m.booked, m.got)));
     const rows = tab === 'VERIFY' ? v.queue : tab === 'CHEQUES' ? v.cheques : v.refunds;
-    const periodWord = { TODAY: 'today', MONTH: 'this month', SESSION: 'this session' }[period];
+    const periodWord = { TODAY: 'today', MONTH: 'this month', SESSION: yearKey === 'ALL' ? 'this session' : `session ${yearKey}`, ALL: 'all time' }[period];
     const TICKS = 40;
     const byMs = (x, y) => (y.p?.ms || 0) - (x.p?.ms || 0);
     const openPays = (title, keep) => setList({ title, rows: v.pays.filter(keep).map(p => ({ a: p.a, p })).sort(byMs) });

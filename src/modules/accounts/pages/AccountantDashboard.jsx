@@ -33,13 +33,24 @@ const payCat = (mode) => {
     return 'OTHER';
 };
 
-const periodText = (t, picked) => {
+// Start year of the session picked in the header ('2025-26' -> 2025).
+// "All sessions" falls back to the current session (Dec to Nov).
+const sessionStartYear = (key) => {
+    const m = /^(\d{4})-\d{2}$/.exec(String(key || ''));
+    if (m) return Number(m[1]);
     const now = new Date();
+    return now.getMonth() === 11 ? now.getFullYear() : now.getFullYear() - 1;
+};
+
+const periodText = (t, picked, sessionKey) => {
+    const now = new Date();
+    if (t === 'ALL_TIME') return 'since the start (all time)';
     if (t === 'TODAY') return 'today';
     if (t === 'MONTH') return `in ${now.toLocaleString('en-IN', { month: 'long', year: 'numeric' })}`;
     if (t === 'CUSTOM_MONTH') return `in ${new Date(picked || now).toLocaleString('en-IN', { month: 'long', year: 'numeric' })}`;
-    const y = now.getMonth() === 11 ? now.getFullYear() : now.getFullYear() - 1;
-    return `from 1 Dec ${y} to today`;
+    const y = sessionStartYear(sessionKey);
+    const end = new Date(y + 1, 10, 30);
+    return end < now ? `from 1 Dec ${y} to 30 Nov ${y + 1}` : `from 1 Dec ${y} to today`;
 };
 
 const AccountantDashboard = ({ userProfile }) => {
@@ -189,15 +200,8 @@ const AccountantDashboard = ({ userProfile }) => {
         const now = new Date();
         const todayDate = now.toDateString();
 
-        // FINANCIAL YEAR LOGIC (DEC - NOV)
-        // If Today is Dec 2025 -> FY is Dec 2025 to Nov 2026
-        // If Today is Jan 2026 -> FY is Dec 2025 to Nov 2026
-        const currentMonthIdx = now.getMonth(); // 0-11
-        const currentYear = now.getFullYear();
-
-        // Start Year of the current cycle
-        // If Dec (11), startYear is Current. Else (Jan-Nov), startYear is Prev.
-        const fyStartYear = currentMonthIdx === 11 ? currentYear : currentYear - 1;
+        // Session window (Dec - Nov). The session picked in the header wins; "All sessions" means the current one.
+        const fyStartYear = sessionStartYear(yearSession);
 
         // Define FY Range for "This Year" filtering
         const fyStartDate = new Date(fyStartYear, 11, 1); // Dec 1st
@@ -322,6 +326,8 @@ const AccountantDashboard = ({ userProfile }) => {
                             if (payDate.getMonth() === sDate.getMonth() && payDate.getFullYear() === sDate.getFullYear()) timeMatch = true;
                         } else if (tFilter === 'YEAR') {
                             if (payDate >= fyStartDate && payDate <= fyEndDate) timeMatch = true;
+                        } else if (tFilter === 'ALL_TIME') {
+                            timeMatch = true;
                         }
 
                         // Aggregation
@@ -394,7 +400,8 @@ const AccountantDashboard = ({ userProfile }) => {
         return () => {
             unsubAdmissions();
         };
-    }, [timeFilter, centerFilter, modeFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [timeFilter, centerFilter, modeFilter, yearSession]);
 
     // Filter Logic for Lists
     const filterStudentByMode = (student) => {
@@ -428,8 +435,10 @@ const AccountantDashboard = ({ userProfile }) => {
         } else if (timeFilter === 'CUSTOM_MONTH') {
             const sDate = selectedDate || new Date();
             checkDate = (d) => d.getMonth() === sDate.getMonth() && d.getFullYear() === sDate.getFullYear();
+        } else if (timeFilter === 'ALL_TIME') {
+            return true;
         } else if (timeFilter === 'YEAR') {
-            const fyStartYear = currentMonth === 11 ? currentYear : currentYear - 1;
+            const fyStartYear = sessionStartYear(yearSession);
             const fyStartDate = new Date(fyStartYear, 11, 1);
             const fyEndDate = new Date(fyStartYear + 1, 10, 30, 23, 59, 59);
             checkDate = (d) => d >= fyStartDate && d <= fyEndDate;
@@ -702,11 +711,11 @@ const AccountantDashboard = ({ userProfile }) => {
                     <p className="text-[13px] font-semibold" style={{ color: 'var(--muted)' }}>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
                     <h1 className="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-tight">Full ledger</h1>
                     <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{ic(centerFilter === 'ALL' ? 'All centres' : CENTERS[centerFilter]?.name)}{ic(lastSynced ? ` · synced ${lastSynced.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : '')}</p>
-                    <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>{ic(`Money received ${periodText(timeFilter, selectedDate)} · ${yearSession === 'ALL' ? 'all sessions' : `session ${yearSession}`}`)}</p>
+                    <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>{ic(`Money received ${periodText(timeFilter, selectedDate, yearSession)} · ${yearSession === 'ALL' ? 'all sessions' : `session ${yearSession}`}`)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <label className="led-filter kap-tone-coral"><Calendar className="w-4 h-4" /><select aria-label="Period" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)} className={accSel}>
-                        <option value="TODAY">Today</option><option value="MONTH">This month</option><option value="CUSTOM_MONTH">Pick a month</option><option value="YEAR">This session (Dec–Nov)</option>
+                        <option value="TODAY">Today</option><option value="MONTH">This month</option><option value="CUSTOM_MONTH">Pick a month</option><option value="YEAR">{ic(yearSession === 'ALL' ? 'This session (Dec–Nov)' : `Session ${yearSession} (Dec–Nov)`)}</option><option value="ALL_TIME">All time</option>
                     </select></label>
                     {timeFilter === 'CUSTOM_MONTH' && (
                         <>
@@ -730,7 +739,7 @@ const AccountantDashboard = ({ userProfile }) => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <Tile tone="sage" emoji="💰" title="Fees in" value={<>₹{stats.totalCollection.toLocaleString('en-IN')}</>} sub={`${timeFilter === 'TODAY' ? 'today' : timeFilter === 'MONTH' ? 'this month' : timeFilter === 'YEAR' ? 'this session' : 'picked month'}${modeFilter !== 'ALL' ? ` · ${modeFilter}` : ''}`} size="sm" />
+                <Tile tone="sage" emoji="💰" title="Fees in" value={<>₹{stats.totalCollection.toLocaleString('en-IN')}</>} sub={`${timeFilter === 'TODAY' ? 'today' : timeFilter === 'MONTH' ? 'this month' : timeFilter === 'YEAR' ? (yearSession === 'ALL' ? 'this session' : `session ${yearSession}`) : timeFilter === 'ALL_TIME' ? 'all time' : 'picked month'}${modeFilter !== 'ALL' ? ` · ${modeFilter}` : ''}`} size="sm" />
                 <Tile tone="coral" emoji="⏳" title="Still to collect" value={<>₹{Number(stats.totalOutstanding || 0).toLocaleString('en-IN')}</>} sub="from active students" size="sm" delay={40} />
                 <Tile tone="butter" emoji="🧾" title="Waiting for you" value={stats.pendingCount} sub="payments to verify · tap" size="sm" delay={80} onClick={() => setActiveTab('VERIFY')} />
             </div>

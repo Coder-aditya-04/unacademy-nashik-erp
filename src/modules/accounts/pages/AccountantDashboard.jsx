@@ -5,6 +5,7 @@ import { doc, getDoc, updateDoc, arrayUnion, increment, Timestamp, deleteDoc, se
 import { subscribeAdmissions } from '../../../services/cacheService';
 import { useAcademicYear } from '../../../components/AcademicYear';
 import AccountsHome from '../AccountsHome';
+import { admissionSession } from '../../../utils/academicYear';
 import {
     Search, CheckCircle, Clock, FileText, TrendingUp, Calendar, School, ArrowRight, Printer,
     Building2, Download, Filter, Wallet, AlertCircle,
@@ -44,7 +45,7 @@ const sessionStartYear = (key) => {
 
 const periodText = (t, picked, sessionKey) => {
     const now = new Date();
-    if (t === 'ALL_TIME') return 'since the start (all time)';
+    if (t === 'YEAR' && (!sessionKey || sessionKey === 'ALL')) return 'in all years';
     if (t === 'TODAY') return 'today';
     if (t === 'MONTH') return `in ${now.toLocaleString('en-IN', { month: 'long', year: 'numeric' })}`;
     if (t === 'CUSTOM_MONTH') return `in ${new Date(picked || now).toLocaleString('en-IN', { month: 'long', year: 'numeric' })}`;
@@ -200,8 +201,10 @@ const AccountantDashboard = ({ userProfile }) => {
         const now = new Date();
         const todayDate = now.toDateString();
 
-        // Session window (Dec - Nov). The session picked in the header wins; "All sessions" means the current one.
+        // Session window (Dec - Nov). The session picked in the header wins;
+        // with "All sessions" the Year period counts every payment.
         const fyStartYear = sessionStartYear(yearSession);
+        const allYears = !yearSession || yearSession === 'ALL';
 
         // Define FY Range for "This Year" filtering
         const fyStartDate = new Date(fyStartYear, 11, 1); // Dec 1st
@@ -267,7 +270,7 @@ const AccountantDashboard = ({ userProfile }) => {
 
                 // Active Count & Receivables (For Outstanding Card)
                 // Now includes TOKEN_PAID and COMPLETED to match Manager Dashboard
-                if (status === 'ACTIVE' || status === 'TOKEN_PAID' || status === 'COMPLETED') {
+                if ((status === 'ACTIVE' || status === 'TOKEN_PAID' || status === 'COMPLETED') && (allYears || admissionSession(item) === yearSession)) {
                     active++;
 
                     // Receivables Calc (Safe Casting)
@@ -325,9 +328,7 @@ const AccountantDashboard = ({ userProfile }) => {
                             const sDate = selectedDate || new Date();
                             if (payDate.getMonth() === sDate.getMonth() && payDate.getFullYear() === sDate.getFullYear()) timeMatch = true;
                         } else if (tFilter === 'YEAR') {
-                            if (payDate >= fyStartDate && payDate <= fyEndDate) timeMatch = true;
-                        } else if (tFilter === 'ALL_TIME') {
-                            timeMatch = true;
+                            if (allYears || (payDate >= fyStartDate && payDate <= fyEndDate)) timeMatch = true;
                         }
 
                         // Aggregation
@@ -391,12 +392,14 @@ const AccountantDashboard = ({ userProfile }) => {
     useEffect(() => {
         setLoading(true);
         // Subscribe to Admissions franchise-wide
+        // Every session: money counts by payment date. Only "Still to collect"
+        // follows the year picked at the top (see calculateStats).
         const unsubAdmissions = subscribeAdmissions('ALL', (data) => {
             setAllData(data);
             setLastSynced(new Date());
             calculateStats(data, timeFilter, centerFilter, modeFilter);
             setLoading(false);
-        });
+        }, { allSessions: true });
         return () => {
             unsubAdmissions();
         };
@@ -435,7 +438,7 @@ const AccountantDashboard = ({ userProfile }) => {
         } else if (timeFilter === 'CUSTOM_MONTH') {
             const sDate = selectedDate || new Date();
             checkDate = (d) => d.getMonth() === sDate.getMonth() && d.getFullYear() === sDate.getFullYear();
-        } else if (timeFilter === 'ALL_TIME') {
+        } else if (timeFilter === 'YEAR' && (!yearSession || yearSession === 'ALL')) {
             return true;
         } else if (timeFilter === 'YEAR') {
             const fyStartYear = sessionStartYear(yearSession);
@@ -691,7 +694,7 @@ const AccountantDashboard = ({ userProfile }) => {
 
 
     // Board L2: the new Accounts overview first; the older ledger tools stay one click away.
-    if (!fullTools) return <AccountsHome userProfile={userProfile} onFullTools={() => setFullTools(true)} />;
+    if (!fullTools) return <AccountsHome userProfile={userProfile} onFullTools={(c) => { if (c) setCenterFilter(c); setFullTools(true); }} />;
     const accSel = 'jb-input jb-pick';
     const mismatches = allData.filter(student => (centerFilter === 'ALL' || student.centerId === centerFilter)).map(s => {
         const sumPayments = (Array.isArray(s.payments) ? s.payments : []).reduce((sum, p) => sum + Number(p.amount || 0), 0);
@@ -711,11 +714,11 @@ const AccountantDashboard = ({ userProfile }) => {
                     <p className="text-[13px] font-semibold" style={{ color: 'var(--muted)' }}>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
                     <h1 className="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-tight">Full ledger</h1>
                     <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{ic(centerFilter === 'ALL' ? 'All centres' : CENTERS[centerFilter]?.name)}{ic(lastSynced ? ` · synced ${lastSynced.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : '')}</p>
-                    <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>{ic(`Money received ${periodText(timeFilter, selectedDate, yearSession)} · ${yearSession === 'ALL' ? 'all sessions' : `session ${yearSession}`}`)}</p>
+                    <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>{ic(`Money received ${periodText(timeFilter, selectedDate, yearSession)}, from every student`)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <label className="led-filter kap-tone-coral"><Calendar className="w-4 h-4" /><select aria-label="Period" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)} className={accSel}>
-                        <option value="TODAY">Today</option><option value="MONTH">This month</option><option value="CUSTOM_MONTH">Pick a month</option><option value="YEAR">{ic(yearSession === 'ALL' ? 'This session (Dec–Nov)' : `Session ${yearSession} (Dec–Nov)`)}</option><option value="ALL_TIME">All time</option>
+                        <option value="TODAY">Today</option><option value="MONTH">This month</option><option value="CUSTOM_MONTH">Pick a month</option><option value="YEAR">{ic(yearSession === 'ALL' ? 'All years (picked at top)' : `Year ${yearSession} (picked at top)`)}</option>
                     </select></label>
                     {timeFilter === 'CUSTOM_MONTH' && (
                         <>
@@ -739,8 +742,8 @@ const AccountantDashboard = ({ userProfile }) => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <Tile tone="sage" emoji="💰" title="Fees in" value={<>₹{stats.totalCollection.toLocaleString('en-IN')}</>} sub={`${timeFilter === 'TODAY' ? 'today' : timeFilter === 'MONTH' ? 'this month' : timeFilter === 'YEAR' ? (yearSession === 'ALL' ? 'this session' : `session ${yearSession}`) : timeFilter === 'ALL_TIME' ? 'all time' : 'picked month'}${modeFilter !== 'ALL' ? ` · ${modeFilter}` : ''}`} size="sm" />
-                <Tile tone="coral" emoji="⏳" title="Still to collect" value={<>₹{Number(stats.totalOutstanding || 0).toLocaleString('en-IN')}</>} sub="from active students" size="sm" delay={40} />
+                <Tile tone="sage" emoji="💰" title="Fees in" value={<>₹{stats.totalCollection.toLocaleString('en-IN')}</>} sub={`${timeFilter === 'TODAY' ? 'today' : timeFilter === 'MONTH' ? 'this month' : timeFilter === 'YEAR' ? (yearSession === 'ALL' ? 'all years' : yearSession) : 'picked month'}${modeFilter !== 'ALL' ? ` · ${modeFilter}` : ''}`} size="sm" />
+                <Tile tone="coral" emoji="⏳" title="Still to collect" value={<>₹{Number(stats.totalOutstanding || 0).toLocaleString('en-IN')}</>} sub={yearSession === 'ALL' ? 'from active students' : `from ${yearSession} students`} size="sm" delay={40} />
                 <Tile tone="butter" emoji="🧾" title="Waiting for you" value={stats.pendingCount} sub="payments to verify · tap" size="sm" delay={80} onClick={() => setActiveTab('VERIFY')} />
             </div>
 

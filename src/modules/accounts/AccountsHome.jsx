@@ -9,7 +9,7 @@ import { Seg, Tile, Card, Empty, Contact, Avatar, Count, Spark, Layer } from '..
 import { inr, lakh, DAY, dayStart } from '../../components/j/util';
 import {
     CENTRES, CENTRE_NAME, centreOf, inCentre, isLive, paymentsOf, createdMs, rangeFor, inRange,
-    collectedIn, sparkBuckets, phoneOf, balanceOf, programLabel, ago, dateLabel,
+    collectedIn, sparkBuckets, periodRange, yearWord, phoneOf, balanceOf, programLabel, ago, dateLabel,
 } from '../j/data';
 import { parseDay } from '../../utils/recovery';
 import { subscribePendingIntakes, verifyIntake, rejectIntake, intakeMs } from '../../services/paymentIntake';
@@ -17,7 +17,6 @@ import { useToast } from '../../components/j/context';
 import { hostelBalance, hostelLabel, hostelPaidOf } from '../../services/hostelPay';
 import { Ico, ic } from '../../components/Ico';
 import { useAcademicYear } from '../../components/AcademicYear';
-import { getSessionStart } from '../../utils/academicYear';
 
 // One payment the front desk took: open proof, Verify (adds it to the
 // student's fees in one go) or Send back with a reason.
@@ -66,17 +65,9 @@ const DeskRow = ({ i, admission, userProfile, now, delay }) => {
     );
 };
 
-const PERIODS = [{ value: 'TODAY', label: 'Today' }, { value: 'MONTH', label: 'This month' }, { value: 'SESSION', label: 'Session' }, { value: 'ALL', label: 'All time' }];
-
-// [from, to) for the period. "Session" follows the year picked in the header
-// (the current one when "All sessions" is picked); "All time" has no limit.
-const periodRange = (period, sessionKey, now) => {
-    if (period === 'ALL') return [0, Number.MAX_SAFE_INTEGER];
-    const m = /^(\d{4})-\d{2}$/.exec(String(sessionKey || ''));
-    if (period !== 'SESSION' || !m) return rangeFor(period, now);
-    const st = getSessionStart(), y = Number(m[1]);
-    return [new Date(y, st.month - 1, st.day).getTime(), new Date(y + 1, st.month - 1, st.day).getTime()];
-};
+// One year control: the year picked in the header. The page only adds Today
+// and This month; "Year" is that header year (all time for "All sessions").
+const periodsFor = (yearKey) => [{ value: 'TODAY', label: 'Today' }, { value: 'MONTH', label: 'This month' }, { value: 'YEAR', label: yearWord(yearKey) }];
 const QUEUE = ['TOKEN_PAID', 'CONVERTED', 'PENDING_APPROVAL'];
 const MODES = [
     { key: 'UPI', e: '📱', n: 'UPI', test: m => m.includes('UPI') || m.includes('GPAY') || m.includes('PHONEPE') || m.includes('ONLINE'), c: '#5F86B3', bg: 'var(--t-blue)' },
@@ -262,20 +253,23 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
     const desk = intakes.filter(i => centre === 'ALL' || inCentre({ centerId: i.centerId }, centre));
 
     const v = useMemo(() => {
+        // Money in counts every payment in the window, whatever session the
+        // student joined in. Balances follow the students of the header year.
         const all = (admissions || []).filter(a => inCentre(a, centre));
         const live = all.filter(isLive);
+        const liveEvery = (everyAdm || admissions || []).filter(a => inCentre(a, centre) && isLive(a));
         const range = periodRange(period, yearKey, now);
         const queue = (everyAdm || admissions || []).filter(a => inCentre(a, centre) && QUEUE.includes(a.status)).sort((x, y) => (createdMs(x) || 0) - (createdMs(y) || 0));
-        const cheques = live.flatMap(a => paymentsOf(a).filter(p => modeOf(p.mode).key === 'CHEQUE' && p.ms > now - 45 * DAY).map(p => ({ a, p })))
+        const cheques = liveEvery.flatMap(a => paymentsOf(a).filter(p => modeOf(p.mode).key === 'CHEQUE' && p.ms > now - 45 * DAY).map(p => ({ a, p })))
             .sort((x, y) => y.p.ms - x.p.ms);
         const refunds = all.filter(a => a.status === 'REFUNDED' || Number(a.refundAmount) > 0);
 
-        const collected = collectedIn(live, range);
+        const collected = collectedIn(liveEvery, range);
         const outstanding = live.reduce((x, a) => x + balanceOf(a), 0);
         const dueInRange = live.filter(a => { const d = parseDay(a.nextPaymentDate); return d != null && d < range[1]; }).reduce((x, a) => x + balanceOf(a), 0);
         const promised = live.filter(a => { const d = parseDay(a.promisedDate); return d != null && d >= dayStart(now); }).reduce((x, a) => x + balanceOf(a), 0);
-        const pays = live.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, range)).map(p => ({ ...p, a })));
-        const buckets = sparkBuckets(period === 'ALL' ? 'SESSION' : period, now);
+        const pays = liveEvery.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, range)).map(p => ({ ...p, a })));
+        const buckets = sparkBuckets(period, now);
 
         const by = {};
         pays.forEach(p => {
@@ -287,21 +281,21 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
         const landed = {};
         pays.forEach(p => { const m = modeOf(p.mode); landed[m.key] = landed[m.key] || { ...m, v: 0, cnt: 0 }; landed[m.key].v += p.amount; landed[m.key].cnt += 1; });
         const accts = Object.values(landed).sort((x, y) => y.v - x.v).map(m => ({
-            ...m, spark: buckets.map(b => live.reduce((x, a) => x + paymentsOf(a).filter(p => modeOf(p.mode).key === m.key && inRange(p.ms, b)).reduce((y, p) => y + p.amount, 0), 0)),
+            ...m, spark: buckets.map(b => liveEvery.reduce((x, a) => x + paymentsOf(a).filter(p => modeOf(p.mode).key === m.key && inRange(p.ms, b)).reduce((y, p) => y + p.amount, 0), 0)),
         }));
 
         const d = new Date(now);
         const months = Array.from({ length: 6 }, (_, i) => {
             const r = [new Date(d.getFullYear(), d.getMonth() - 5 + i, 1).getTime(), new Date(d.getFullYear(), d.getMonth() - 4 + i, 1).getTime()];
             const booked = live.filter(a => inRange(createdMs(a), r)).reduce((x, a) => x + (Number(a.amount) || 0), 0);
-            const got = collectedIn(live, r);
+            const got = collectedIn(liveEvery, r);
             return { l: new Date(r[0]).toLocaleDateString('en-IN', { month: 'short' }), booked, got, n: live.filter(a => inRange(createdMs(a), r)).length };
         });
 
         return {
-            pays, live, range, queue, cheques, refunds, collected, outstanding, dueInRange, promised, coun, accts, months, payCount: pays.length,
-            spark: buckets.map(b => collectedIn(live, b)),
-            todayIn: collectedIn(live, rangeFor('TODAY', now)),
+            pays, live, liveEvery, range, queue, cheques, refunds, collected, outstanding, dueInRange, promised, coun, accts, months, payCount: pays.length,
+            spark: buckets.map(b => collectedIn(liveEvery, b)),
+            todayIn: collectedIn(liveEvery, rangeFor('TODAY', now)),
         };
     }, [admissions, everyAdm, centre, period, now, yearKey]);
 
@@ -310,15 +304,15 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
     const maxCoun = Math.max(1, ...v.coun.map(c => c.v));
     const maxMonth = Math.max(1, ...v.months.map(m => Math.max(m.booked, m.got)));
     const rows = tab === 'VERIFY' ? v.queue : tab === 'CHEQUES' ? v.cheques : v.refunds;
-    const periodWord = { TODAY: 'today', MONTH: 'this month', SESSION: yearKey === 'ALL' ? 'this session' : `session ${yearKey}`, ALL: 'all time' }[period];
+    const periodWord = { TODAY: 'today', MONTH: 'this month', YEAR: yearKey === 'ALL' ? 'in all years' : `in ${yearKey}` }[period];
     const TICKS = 40;
     const byMs = (x, y) => (y.p?.ms || 0) - (x.p?.ms || 0);
     const openPays = (title, keep) => setList({ title, rows: v.pays.filter(keep).map(p => ({ a: p.a, p })).sort(byMs) });
-    const openToday = () => { const r = rangeFor('TODAY', now); setList({ title: 'Money in today', rows: v.live.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, r)).map(p => ({ a, p }))).sort(byMs) }); };
+    const openToday = () => { const r = rangeFor('TODAY', now); setList({ title: 'Money in today', rows: v.liveEvery.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, r)).map(p => ({ a, p }))).sort(byMs) }); };
     const openDue = (title, keep) => setList({ title, rows: v.live.filter(a => balanceOf(a) > 0 && keep(a)).sort((x, y) => balanceOf(y) - balanceOf(x)).map(a => ({ a })) });
     const openMonth = (i) => {
         const d = new Date(now); const r = [new Date(d.getFullYear(), d.getMonth() - 5 + i, 1).getTime(), new Date(d.getFullYear(), d.getMonth() - 4 + i, 1).getTime()];
-        setList({ title: `Money in ${v.months[i].l}`, rows: v.live.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, r)).map(p => ({ a, p }))).sort(byMs) });
+        setList({ title: `Money in ${v.months[i].l}`, rows: v.liveEvery.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, r)).map(p => ({ a, p }))).sort(byMs) });
     };
 
     return (
@@ -330,8 +324,8 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <Seg label="Centre" options={CENTRES} value={centre} onChange={setCentre} />
-                    <Seg label="Period" options={PERIODS} value={period} onChange={setPeriod} pillBg="var(--ink)" onInk="var(--on-ink)" />
-                    {onFullTools && <button type="button" className="jb-act jb-act-line" onClick={onFullTools}><Ico e="🛠️" /> Full ledger</button>}
+                    <Seg label="Period" options={periodsFor(yearKey)} value={period} onChange={setPeriod} pillBg="var(--ink)" onInk="var(--on-ink)" />
+                    {onFullTools && <button type="button" className="jb-act jb-act-line" onClick={() => onFullTools(centre)}><Ico e="🛠️" /> Full ledger</button>}
                 </div>
             </div>
 
@@ -341,7 +335,7 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                 <div className="jb-grid4">
                     <Tile tone="sage" title="Collected" emoji="💰" onClick={() => openPays(`Collected ${periodWord}`, () => true)} spark={v.spark} value={<Count value={v.collected} format={inr} />} sub={`${v.payCount} payments ${periodWord}`} />
                     <Tile tone="blue" title="Money in today" emoji="📥" delay={60} onClick={() => openToday()} value={<Count value={v.todayIn} format={inr} />} sub="All modes, all desks" />
-                    <Tile tone="coral" title="Still to collect" emoji="⏰" delay={120} onClick={() => openDue('Still to collect', () => true)} value={<Count value={v.outstanding} format={lakh} />} sub="Balance across live admissions" />
+                    <Tile tone="coral" title="Still to collect" emoji="⏰" delay={120} onClick={() => openDue('Still to collect', () => true)} value={<Count value={v.outstanding} format={lakh} />} sub={yearKey === 'ALL' ? 'Balance across live admissions' : `Balance of ${yearKey} students`} />
                     <div className="jb-rise flex flex-col rounded-[24px] p-5" style={{ background: 'var(--pine)', color: '#FFFFFF', animationDelay: '180ms', minHeight: 150 }}>
                         <div className="flex justify-between items-center"><span className="text-[13px] font-bold" style={{ color: '#C9D8BC' }}>Waiting for you</span><span aria-hidden="true" className="text-[20px]"><Ico e="✅" /></span></div>
                         <p className="text-[40px] font-extrabold leading-none mt-2"><Count value={v.queue.length + desk.length} /></p>

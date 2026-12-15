@@ -151,6 +151,32 @@ export const Gauge = ({ value, target, pace, children, color = 'var(--ok)', size
 };
 
 /* ---------------- KPI tile ---------------- */
+// One line of text that shrinks its font only when it would spill out of its
+// box, e.g. a long amount like ₹2,41,30,729 in a small tile. Short values keep
+// the normal size. Re-checks when the box resizes or the text changes
+// (count-up numbers).
+const FitLine = ({ className, children }) => {
+    const ref = useRef(null);
+    useLayoutEffect(() => {
+        const el = ref.current;
+        if (!el) return undefined;
+        const fit = () => {
+            el.style.fontSize = '';
+            if (el.scrollWidth > el.clientWidth + 1) {
+                const base = parseFloat(getComputedStyle(el).fontSize);
+                el.style.fontSize = `${Math.max(12, Math.floor(base * (el.clientWidth / el.scrollWidth) * 0.97))}px`;
+            }
+        };
+        fit();
+        const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
+        ro?.observe(el);
+        const mo = new MutationObserver(fit);
+        mo.observe(el, { childList: true, subtree: true, characterData: true });
+        return () => { ro?.disconnect(); mo.disconnect(); };
+    }, []);
+    return <div ref={ref} className={className} style={{ overflow: 'hidden', minWidth: 0 }}>{children}</div>;
+};
+
 export const Tile = ({ tone = 'sage', title, emoji, value, sub, spark, delay = 0, onClick, size }) => {
     const Tag = onClick ? 'button' : 'div';
     return (
@@ -161,7 +187,7 @@ export const Tile = ({ tone = 'sage', title, emoji, value, sub, spark, delay = 0
                 <span className="text-[14px] font-bold">{ic(title)}</span>
                 <span aria-hidden="true" className="text-[18px]">{ic(emoji)}</span>
             </div>
-            <div className={`${size === 'sm' ? 'text-[clamp(20px,2vw,27px)]' : 'text-[30px]'} font-extrabold tracking-[-0.03em] leading-none whitespace-nowrap`}>{ic(value)}</div>
+            <FitLine className={`${size === 'sm' ? 'text-[clamp(20px,2vw,27px)]' : 'text-[30px]'} font-extrabold tracking-[-0.03em] leading-none whitespace-nowrap`}>{ic(value)}</FitLine>
             <div className="flex items-end justify-between gap-2 mt-auto">
                 <span className="text-[12.5px] leading-snug" style={{ color: 'var(--sub)' }}>{ic(sub)}</span>
                 {spark && <Spark points={spark} />}

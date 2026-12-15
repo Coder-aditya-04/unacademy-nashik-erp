@@ -4,9 +4,10 @@ import { Eye, EyeOff } from 'lucide-react';
 import { formatINR } from '../utils/money';
 import { useCountUp } from '../hooks/useCountUp';
 
-// Money masking for the Director: amounts show as ₹ •••••• until the eye
-// button is pressed, and hide again on every page change. For other roles
-// amounts are shown as before (maskable = false).
+// Money masking for the Director: only the headline totals on Home that are
+// marked `hideable` show as ₹ •••••• until the eye button is pressed, and hide
+// again on every page change. Every other amount always shows (Aditya, 15 Dec
+// 2026). For other roles nothing is masked (maskable = false).
 const MoneyCtx = createContext({ maskable: false, visible: true, toggle: () => {} });
 
 export const MoneyVisibilityProvider = ({ maskable, children }) => {
@@ -27,8 +28,10 @@ const CountingMoney = ({ value, format }) => format(Math.round(useCountUp(value)
 
 // <Money value={1234} /> → ₹1,234, or ₹ •••••• while hidden.
 // `animate` counts the amount up when it appears (use on headline numbers only).
-export const Money = ({ value, format = formatINR, className, animate = false }) => {
-    const { visible } = useContext(MoneyCtx);
+// `hideable` lets the Hide amounts button mask it (Home headline totals only).
+export const Money = ({ value, format = formatINR, className, animate = false, hideable = false }) => {
+    const { visible: shown } = useContext(MoneyCtx);
+    const visible = shown || !hideable;
     return (
         <span className={className} aria-label={visible ? undefined : 'Amount hidden'}>
             {!visible ? '₹ ••••••' : animate ? <CountingMoney value={value} format={format} /> : format(value)}

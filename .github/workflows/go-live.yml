@@ -90,7 +90,7 @@ jobs:
         run: |
           TS=$(TZ=Asia/Kolkata date +%Y-%m-%d_%H%M)
           echo "TS=$TS" >> "$GITHUB_ENV"
-          gcloud firestore export "gs://$BACKUP_BUCKET/firestore/$TS" --async=false
+          gcloud firestore export "gs://$BACKUP_BUCKET/firestore/$TS"
       - name: Export the logins (kept in the bucket only)
         if: inputs.step == 'backup'
         run: |

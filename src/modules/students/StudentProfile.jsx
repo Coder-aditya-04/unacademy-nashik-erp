@@ -12,7 +12,7 @@ import StudentManager from '../../components/StudentManager';
 import RecordPayment from '../../components/j/RecordPayment';
 import { canRecordPayment, markLeft, LEFT_REASONS } from '../../services/recordPayment';
 import { updatePaymentReminder } from '../../services/paymentService';
-import { Money, MoneyToggle } from '../../components/Money';
+import { Money } from '../../components/Money';
 import { Card, Empty, Contact, Count, Layer, Seg } from '../../components/j';
 import { useToast } from '../../components/j/context';
 import { inr, toMs } from '../../components/j/util';
@@ -307,7 +307,7 @@ const StudentProfile = ({ userProfile }) => {
 
     return (
         <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-2"><button type="button" className="jb-act jb-act-soft" onClick={() => navigate(-1)}>← Back</button><MoneyToggle /></div>
+            <div className="flex items-center justify-between gap-2"><button type="button" className="jb-act jb-act-soft" onClick={() => navigate(-1)}>← Back</button></div>
 
             {/* Hero card (design L4) */}
             <section className="jb-card jb-rise relative overflow-hidden" style={{ padding: '24px 26px' }}>

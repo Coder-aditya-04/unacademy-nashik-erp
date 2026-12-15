@@ -14,12 +14,16 @@ import { useToast } from '../../components/j/context';
 import { inr, lakh, DAY, dayStart } from '../../components/j/util';
 import {
     CENTRES, CENTRE_NAME, CENTRE_TONE, centreOf, inCentre, isLive, paymentsOf, createdMs, rangeFor, inRange,
-    collectedIn, sparkBuckets, overdueList, phoneOf, balanceOf, programLabel, ago,
+    collectedIn, sparkBuckets, overdueList, periodRange, yearWord, phoneOf, balanceOf, programLabel, ago,
 } from '../j/data';
 import { parseDay } from '../../utils/recovery';
+import { admissionSession } from '../../utils/academicYear';
+import { useAcademicYear } from '../../components/AcademicYear';
 import { Ico, ic } from '../../components/Ico';
 
-const PERIODS = [{ value: 'TODAY', label: 'Today' }, { value: 'MONTH', label: 'This month' }, { value: 'SESSION', label: 'Session' }];
+// One year control: the year picked in the header. The page adds only Today
+// and This month; "Year" is that header year (all time for "All sessions").
+const periodsFor = (yearKey) => [{ value: 'TODAY', label: 'Today' }, { value: 'MONTH', label: 'This month' }, { value: 'YEAR', label: yearWord(yearKey) }];
 const DEFAULT_TARGET = { admissions: 60, collection: 3000000 };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -65,6 +69,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
     const toast = useToast();
     const [centre, setCentre] = useState(isManager ? (center?.id || 'UN_COLLEGE') : 'ALL');
     const [period, setPeriod] = useState('MONTH');
+    const { session: yearKey } = useAcademicYear();
     const [gaugeOf, setGaugeOf] = useState('admissions');
     const [pickDay, setPickDay] = useState(Math.min(5, Math.max(0, (new Date().getDay() + 6) % 7)));
     const [admissions, setAdmissions] = useState(null);
@@ -79,7 +84,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
 
     useEffect(() => {
         const sub = isManager ? (center?.id || 'UN_COLLEGE') : 'ALL';
-        const u1 = subscribeAdmissions(sub, (d) => setAdmissions(d || []));
+        const u1 = subscribeAdmissions(sub, (d) => setAdmissions(d || []), { allSessions: true });
         const u2 = subscribeLeads(sub, (d) => setLeads(d || []));
         const u3 = onSnapshot(query(collection(db, 'approvals'), where('status', '==', 'PENDING')),
             (s) => setApprovals(s.docs.map(x => ({ id: x.id, ...x.data() }))), (e) => console.error('Approvals', e));
@@ -90,21 +95,24 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
     }, [isManager, center?.id]);
 
     const v = useMemo(() => {
+        // Money, admissions and enquiries count by date in the window, whatever
+        // session the student is in. Overdue follows the header year's students.
         const all = (admissions || []).filter(a => inCentre(a, centre));
         const live = all.filter(isLive);
-        const range = rangeFor(period, now);
+        const yearLive = yearKey === 'ALL' ? live : live.filter(a => admissionSession(a) === yearKey);
+        const range = periodRange(period, yearKey, now);
         const month = rangeFor('MONTH', now);
         const buckets = sparkBuckets(period, now);
         const centreLeads = leads.filter(l => inCentre(l, centre));
 
         const collected = collectedIn(live, range);
         const prevRange = [range[0] - (range[1] - range[0]), range[0]];
-        const prevCollected = collectedIn(live, prevRange);
+        const prevCollected = period === 'YEAR' && yearKey === 'ALL' ? 0 : collectedIn(live, prevRange);
         const newAdm = live.filter(a => inRange(createdMs(a), range));
         const waitingDocs = live.filter(a => a.status === 'PENDING_APPROVAL').length;
         const enq = centreLeads.filter(l => inRange(createdMs(l), range));
         const enqJoined = enq.filter(l => l.status === 'CONVERTED' || l.admissionId).length;
-        const overdue = overdueList(live, now);
+        const overdue = overdueList(yearLive, now);
         const overdueSum = overdue.reduce((x, o) => x + o.d.balance, 0);
 
         const monthAdm = live.filter(a => inRange(createdMs(a), month)).length;
@@ -153,7 +161,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
                 enq: buckets.map(b => centreLeads.filter(l => inRange(createdMs(l), b)).length),
             },
         };
-    }, [admissions, leads, centre, period, targets, now]);
+    }, [admissions, leads, centre, period, targets, now, yearKey]);
 
     const asks = useMemo(() => {
         const list = approvals
@@ -208,7 +216,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
     const firstName = (userProfile?.name || 'there').split(' ')[0];
     const g = gaugeOf === 'admissions'
         ? { value: v.monthAdm, target: v.target.admissions, label: <><Count value={v.monthAdm} /></>, of: `of ${Math.round(v.target.admissions)} admissions` }
-        : { value: v.monthCol, target: v.target.collection, label: <Money value={v.monthCol} format={lakh} />, of: `of ${lakh(v.target.collection)} collected` };
+        : { value: v.monthCol, target: v.target.collection, label: <Money value={v.monthCol} format={lakh} hideable />, of: `of ${lakh(v.target.collection)} collected` };
     const expected = g.target * v.pace;
     const ahead = g.value >= expected;
     const behind = gaugeOf === 'admissions' ? `${Math.ceil(expected - g.value)} admissions` : lakh(expected - g.value);
@@ -217,7 +225,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
     const centreTotal = v.byCentre.reduce((x, c) => x + c.amount, 0) || 1;
     const maxLead = Math.max(1, ...v.leaders.map(l => l.count));
     const leadTarget = Math.max(1, Math.round(v.target.admissions / Math.max(3, v.leaders.length)));
-    const periodWord = { TODAY: 'today', MONTH: 'this month', SESSION: 'this session' }[period];
+    const periodWord = { TODAY: 'today', MONTH: 'this month', YEAR: yearKey === 'ALL' ? 'in all years' : `in ${yearKey}` }[period];
 
     return (
         <div className="flex flex-col gap-5">
@@ -231,7 +239,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {!isManager && <Seg label="Centre" options={CENTRES} value={centre} onChange={setCentre} />}
-                    <Seg label="Period" options={PERIODS} value={period} onChange={setPeriod} pillBg="var(--ink)" onInk="var(--on-ink)" />
+                    <Seg label="Period" options={periodsFor(yearKey)} value={period} onChange={setPeriod} pillBg="var(--ink)" onInk="var(--on-ink)" />
                     <MoneyToggle />
                 </div>
             </div>
@@ -265,8 +273,8 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
                             </div>
                             <div className="min-w-0">
                                 <p className="text-[13px] font-bold" style={{ color: '#C9D8BC' }}>Collected this month</p>
-                                <p className="text-[26px] font-extrabold leading-tight whitespace-nowrap"><Money value={v.monthCol} animate /></p>
-                                <p className="text-[12.5px] mt-0.5" style={{ color: '#DCE8D2' }}>Target <Money value={v.target.collection} format={lakh} /> · {ic(v.monthCol >= v.target.collection * v.pace ? '🚀 ahead of pace' : '⚠️ a little behind pace')}</p>
+                                <p className="text-[26px] font-extrabold leading-tight whitespace-nowrap"><Money value={v.monthCol} animate hideable /></p>
+                                <p className="text-[12.5px] mt-0.5" style={{ color: '#DCE8D2' }}>Target <Money value={v.target.collection} format={lakh} hideable /> · {ic(v.monthCol >= v.target.collection * v.pace ? '🚀 ahead of pace' : '⚠️ a little behind pace')}</p>
                             </div>
                         </>);
                     })()}
@@ -308,14 +316,14 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
                             </Card>
                             <div className="grid grid-cols-2 gap-4">
                                 <Tile size="sm" tone="sage" title="Collected" emoji="💰" delay={60} onClick={() => go(isManager ? '/staff/student-records' : '/staff/accounts')} spark={v.spark.col}
-                                    value={<Money value={v.collected} animate />}
+                                    value={<Money value={v.collected} animate hideable />}
                                     sub={growth == null ? `Fees received ${periodWord}` : `${growth >= 0 ? '▲' : '▼'} ${Math.abs(growth)}% on the period before`} />
                                 <Tile size="sm" tone="butter" title="New admissions" emoji="🎓" delay={120} onClick={() => go('/staff/student-records')} spark={v.spark.adm}
                                     value={<Count value={v.newAdm} />} sub={`${v.waitingDocs} waiting for Accounts`} />
                                 <Tile size="sm" tone="blue" title="Enquiries" emoji="📞" delay={180} onClick={() => go('/staff/leads')} spark={v.spark.enq}
                                     value={<Count value={v.enq} />} sub={v.enq ? `${Math.round((v.enqJoined / v.enq) * 100)}% joined` : `None ${periodWord}`} />
                                 <Tile size="sm" tone="coral" title="Overdue" emoji="⏰" delay={240} onClick={() => go('/staff/recovery')}
-                                    value={<Money value={v.overdueSum} animate />}
+                                    value={<Money value={v.overdueSum} animate hideable />}
                                     sub={v.overdue.length ? `${v.overdue.length} students, oldest ${v.overdue[0].d.daysOverdue} days` : 'Nobody is late 🎉'} />
                             </div>
                         </div>

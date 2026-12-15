@@ -41,6 +41,17 @@ export const rangeFor = (period, now = Date.now()) => {
     const start = new Date(s.startYear, st.month - 1, st.day).getTime();
     return [start, new Date(s.startYear + 1, st.month - 1, st.day).getTime()];
 };
+// The year picked in the header ('2025-26', or 'ALL') as a [from, to) range:
+// that session (Dec to Nov), or all time for 'ALL'.
+export const yearRange = (key) => {
+    const m = /^(\d{4})-\d{2}$/.exec(String(key || ''));
+    if (!m) return [0, Number.MAX_SAFE_INTEGER];
+    const st = getSessionStart(), y = Number(m[1]);
+    return [new Date(y, st.month - 1, st.day).getTime(), new Date(y + 1, st.month - 1, st.day).getTime()];
+};
+// Period switch on the money pages: Today, This month, or the header's year.
+export const periodRange = (period, yearKey, now = Date.now()) => (period === 'YEAR' ? yearRange(yearKey) : rangeFor(period, now));
+export const yearWord = (key) => (key && key !== 'ALL' ? key : 'All years');
 export const inRange = (ms, [a, b]) => ms != null && ms >= a && ms < b;
 
 export const collectedIn = (admissions, range) => admissions.reduce((sum, a) => sum + paymentsOf(a).filter(p => inRange(p.ms, range)).reduce((x, p) => x + p.amount, 0), 0);
@@ -48,7 +59,7 @@ export const collectedIn = (admissions, range) => admissions.reduce((sum, a) => 
 // Seven buckets ending now: days for Today and This month, months for Session.
 export const sparkBuckets = (period, now = Date.now()) => {
     const out = [];
-    if (period === 'SESSION') {
+    if (period === 'SESSION' || period === 'YEAR') {
         const d = new Date(now);
         for (let i = 6; i >= 0; i--) out.push([new Date(d.getFullYear(), d.getMonth() - i, 1).getTime(), new Date(d.getFullYear(), d.getMonth() - i + 1, 1).getTime()]);
     } else {

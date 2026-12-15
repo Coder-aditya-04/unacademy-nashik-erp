@@ -11,6 +11,7 @@ import { average, dur, isCounsellor, ranked } from '../../utils/targets';
 import TargetCard from './TargetCard';
 import { MonthGoalCard, MonthTargets } from './MonthGoal';
 import { Ico, ic } from '../../components/Ico';
+import { CENTRES } from '../j/data';
 
 const inr = (n) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
 const PERIODS = [{ value: 'TODAY', label: 'Today' }, { value: 'WEEK', label: 'Last 7 days' }, { value: 'MONTH', label: 'This month' }];
@@ -142,10 +143,12 @@ const NoteBox = ({ row, userProfile }) => {
     );
 };
 
-const Leaderboard = ({ userProfile, currentCenter }) => {
+const Leaderboard = ({ userProfile }) => {
     const role = String(userProfile?.role || '').toUpperCase();
     const boss = role === 'MANAGER' || role === 'DIRECTOR';
-    const centre = role === 'DIRECTOR' ? (currentCenter?.id || 'ALL') : (userProfile?.centerId || 'ALL');
+    // Director picks on the page: both centres together (default) or one.
+    const [dirCentre, setDirCentre] = useState('ALL');
+    const centre = role === 'DIRECTOR' ? dirCentre : (userProfile?.centerId || 'ALL');
     const [period, setPeriod] = useState('TODAY');
     const [who, setWho] = useState(role === 'TELECALLER' ? 'TELECALLER' : 'COUNSELLOR');
     const [sort, setSort] = useState('pct');
@@ -165,6 +168,7 @@ const Leaderboard = ({ userProfile, currentCenter }) => {
                     <p className="jb-sub text-[14px]">Talk time against the daily target{ic(counsellor ? ', parents counselled, admissions and money collected' : ', calls and interested leads')}.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    {role === 'DIRECTOR' && <Seg size="sm" label="Centre" value={dirCentre} onChange={setDirCentre} options={CENTRES.map(c => (c.value === 'ALL' ? { ...c, label: 'Both centres' } : c))} />}
                     {boss && <Seg size="sm" label="Team" value={who} onChange={(v) => { setWho(v); setSort('pct'); }} options={[{ value: 'COUNSELLOR', label: '🎓 Counsellors' }, { value: 'TELECALLER', label: '🎧 Telecallers' }]} />}
                     <Seg size="sm" label="Period" value={period} onChange={setPeriod} pillBg="var(--ink)" onInk="var(--on-ink)" options={PERIODS} />
                 </div>

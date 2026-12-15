@@ -35,10 +35,15 @@ export const AcademicYearProvider = ({ canPick, startAll = false, children }) =>
     return <YearCtx.Provider value={{ session, setSession, canPick }}>{ic(children)}</YearCtx.Provider>;
 };
 
-// The current session and the three before it, plus "All sessions".
+// The ERP started in December 2025, so 2025-26 is the first session with
+// students (Aditya, 15 Dec 2026). List from the current session back to it,
+// plus "All sessions".
+const FIRST_SESSION_START_YEAR = 2025;
 const recentSessions = () => {
     const now = sessionFor(new Date());
-    return [0, 1, 2, 3].map(i => `${now.startYear - i}-${String(now.endYear - i).slice(-2)}`);
+    const out = [];
+    for (let y = now.startYear; y >= Math.min(FIRST_SESSION_START_YEAR, now.startYear); y--) out.push(`${y}-${String(y + now.endYear - now.startYear).slice(-2)}`);
+    return out;
 };
 
 export const AcademicYearPicker = ({ className = '' }) => {

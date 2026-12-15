@@ -180,7 +180,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
     return (
         <div className={`kap min-h-screen ${fold ? 'lg:pl-[104px]' : 'lg:pl-64'} pb-24 lg:pb-0`} data-theme={theme} style={{ transition: 'padding-left .45s cubic-bezier(.65,0,.35,1), background-color .5s ease' }}>
             <SharedRecording userProfile={userProfile} />
-            <Watermark userProfile={userProfile} />
+            <Watermark />
             <AllFilesPrompt userProfile={userProfile} />
             <div className="kap-wash" aria-hidden="true" />
             {/* Desktop sidebar: folds into an icon rail with the ‹ button or the [ key */}
@@ -262,7 +262,9 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                     <div className="flex-1 sm:hidden" />
 
                     <GlobalSearch role={role} centerId={userProfile?.centerId} className="hidden xl:block" />
-                    {pathname.startsWith('/staff/accounts') ? null : isDirector ? (
+                    {/* Home, Accounts and Leaderboard have their own All / Nashik Road /
+                        College Road switch, so the header centre box would be a second, clashing one. */}
+                    {pathname.startsWith('/staff/accounts') || (isDirector && ['/staff/dashboard', '/staff/leaderboard'].includes(pathname)) ? null : isDirector ? (
                         <label className="hidden md:flex items-center gap-1.5 px-3 h-[42px] rounded-full text-[13px] font-semibold" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>
                             <span aria-hidden="true"><Ico e="📍" /></span>
                             <span className="sr-only">Centre</span>

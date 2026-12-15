@@ -11,7 +11,7 @@ import CounsellorCollectionReport from '../modules/admin/components/CounsellorCo
 import { exportToCSV, formatAdmissionsForExport } from '../utils/exportUtils';
 import { Trash2, UserPlus, Shield, AlertTriangle, Briefcase } from 'lucide-react'; // New Icons
 import BDEManager from '../components/BDEManager';
-import { Money, MoneyToggle } from '../components/Money';
+import { Money } from '../components/Money';
 import { StatCard, QuickLink, Segmented } from '../components/ui';
 import { greetingFor } from '../utils/greeting'; // NEW IMPORT
 import DirectorHome from '../modules/director/DirectorHome';
@@ -485,7 +485,6 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                         <input type="text" placeholder="Search students" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
                             className="w-full pl-9 pr-3 min-h-[40px] rounded-full kap-glass text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
                     </label>
-                    <MoneyToggle />
                     <button onClick={() => fetchData(true)} disabled={loading} title={lastSynced ? `Last synced ${lastSynced.toLocaleTimeString()}` : 'Sync'}
                         className="inline-flex items-center gap-2 px-4 min-h-[40px] rounded-full kap-glass text-xs font-[650] text-slate-600 hover:border-blue-300 hover:text-blue-800 active:scale-[.97] transition-[border-color,color,transform] duration-150 disabled:opacity-50">
                         <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> {ic(loading ? 'Syncing' : 'Sync')}

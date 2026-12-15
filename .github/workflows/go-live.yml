@@ -113,6 +113,16 @@ jobs:
         env:
           FIREBASE_PROJECT: unacademy-nashik-erp
         run: node scripts/academic-year-backfill.mjs
+      - name: Money report (read only)
+        if: inputs.step == 'check'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+        run: node scripts/money-check.mjs
+      - name: Leads per staff member (read only)
+        if: inputs.step == 'check'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+        run: node scripts/lead-owners.mjs
 
       # ---------- 3. deploy ----------
       - name: Need a backup from the last 24 hours

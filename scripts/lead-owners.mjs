@@ -20,5 +20,5 @@ const tally = async (col, idKey, nameKey) => {
   console.log(`\n${col} by ${idKey}: total, still open, has login`);
   [...m].sort((a, b) => b[1].n - a[1].n).forEach(([id, r]) => console.log(`  ${(r.name || id).slice(0, 28).padEnd(28)} ${String(r.n).padStart(5)} ${String(r.open).padStart(5)}  ${id === '(none)' ? '-' : users.has(id) ? 'yes' : 'NO LOGIN'}`));
 };
-await tally('leads', 'counsellorId', 'counsellorName');
+await tally('leads', 'assignedTo', 'assignedByName');
 await tally('tele_leads', 'assignedTo', 'assignedToName');

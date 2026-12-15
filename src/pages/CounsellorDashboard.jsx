@@ -5,7 +5,11 @@ import { fetchUpcomingInstallments } from '../services/paymentService';
 import { Calculator, Users, CheckCircle, PhoneCall, AlertCircle, Trophy, IndianRupee, ArrowRight, UserPlus, X, CalendarX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import AddLead from '../modules/crm/pages/AddLead';
+import { Layer } from '../components/j';
+import { useToast } from '../components/j/context';
 import DailyBriefing from '../modules/crm/components/DailyBriefing';
+import TargetCard from '../modules/perf/TargetCard';
+import { MonthGoalCard } from '../modules/perf/MonthGoal';
 import { Card, CardHeader, StatCard, QuickLink } from '../components/ui';
 import { greetingFor } from '../utils/greeting';
 import { formatINR } from '../utils/money';
@@ -20,6 +24,7 @@ const CounsellorDashboard = ({ userProfile, center }) => {
     const [stats, setStats] = useState({ totalAdmissions: 0 });
     const [, setLoading] = useState(true);
     const [showAddLead, setShowAddLead] = useState(false);
+    const toast = useToast();
     const navigate = useNavigate();
     // "My day" links here with ?plan=1 to open today's plan.
     const forcePlan = new URLSearchParams(useLocation().search).get('plan') === '1';
@@ -86,7 +91,7 @@ const CounsellorDashboard = ({ userProfile, center }) => {
                     <div>
                         <p className="text-sm text-slate-500">{currentTime.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
                         <h2 className="kap-title text-[24px] sm:text-[28px] tracking-[-0.9px] text-slate-900 flex flex-wrap items-center gap-3">
-                            {greetingFor(currentTime)}, {(userProfile?.name || 'there').split(' ')[0]}
+                            {greetingFor(currentTime)}, {(userProfile?.name || 'there').split(' ')[0]} <span className="kap-emo kap-wave" aria-hidden="true">👋</span>
                             {stats.totalAdmissions > 100 && (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-semibold border border-amber-200">
                                     <Trophy className="w-3.5 h-3.5" /> Century achiever
@@ -107,6 +112,10 @@ const CounsellorDashboard = ({ userProfile, center }) => {
                         </button>
                     </div>
                 </div>
+
+                {/* Talk-time target, parents counselled and my rank */}
+                <TargetCard userProfile={userProfile} />
+                <MonthGoalCard userProfile={userProfile} />
 
                 {/* Today in numbers */}
                 <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
@@ -249,11 +258,13 @@ const CounsellorDashboard = ({ userProfile, center }) => {
             )}
 
             {showAddLead && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(17,25,21,.4)' }}>
-                    <div className="max-w-2xl w-full">
-                        <AddLead userProfile={userProfile} onClose={() => setShowAddLead(false)} onSuccess={() => { setShowAddLead(false); loadData(); }} />
+                <Layer>
+                    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 shell-fade" style={{ background: 'rgba(17,25,21,.4)' }}>
+                        <div className="max-w-2xl w-full">
+                            <AddLead userProfile={userProfile} initialData={null} onClose={() => setShowAddLead(false)} onSuccess={() => { setShowAddLead(false); toast('📥', 'Enquiry added'); loadData(); }} />
+                        </div>
                     </div>
-                </div>
+                </Layer>
             )}
         </div>
     );

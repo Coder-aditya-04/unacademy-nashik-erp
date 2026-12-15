@@ -3,13 +3,15 @@ import { db } from '../firebase';
 import { doc, updateDoc, arrayUnion, Timestamp, runTransaction, collection, query, getDocs, where, getDoc, limit, deleteDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { clearAdmissionsCache } from '../services/cacheService';
 import { uploadProof, proofUrlFor, hasProof, checkProofFile, newPaymentId, PROOF_ACCEPT } from '../services/proofService';
-import { FileText, CheckCircle, Clock, Printer, CreditCard, X, Paperclip, Image as ImageIcon, Calendar, TrendingUp, AlertCircle, ArrowRight, Mail, User, Briefcase, School, Edit2, Trash2 } from 'lucide-react';
+import { FileText, CheckCircle, Printer, CreditCard, X, Paperclip, Image as ImageIcon, Calendar, TrendingUp, Mail, Briefcase, School, Edit2, Trash2, GraduationCap, Tag, UserRound, Undo2, Settings2, Banknote, QrCode, Landmark } from 'lucide-react';
 import { CENTERS } from '../utils/centers';
 import { PROGRAMS } from '../utils/feeData';
 import { estimateSchedule } from '../utils/feeSchedule';
 import { downloadOfficialReceipt } from '../utils/receipt';
 import { recordPayment } from '../services/recordPayment';
 import { useFeeStructure } from '../hooks/useFeeStructure';
+import { ic } from './Ico';
+import { Layer, Avatar, Contact, Count, Seg } from './j';
 
 const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
     const { feeStructures } = useFeeStructure();
@@ -633,677 +635,340 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
 
     const handleGenerateReceipt = (pay, idx) => downloadOfficialReceipt(student, idx, feeStructures);
 
+    const PAY_MODES = ['KAP Online (RTGS/NEFT)', 'Cash', 'Cheque', 'KAP QR (AXIS)', 'Ujjivan QR', 'POS - SHS', 'SHS Online (RTGS/NEFT)'];
+    const COURSE_GROUPS = [
+        ['JEE (Engineering)', ['11th JEE (2 Year)', '11th JEE (1 Year)', '12th JEE (1 Year)', 'Repeater JEE (1 Year)']],
+        ['NEET (Medical)', ['11th NEET (2 Year)', '11th NEET (1 Year)', '12th NEET (1 Year)', 'Repeater NEET (1 Year)']],
+        ['MHT-CET', ['MHT CET (1 Year)', 'MHT CET (2 Year)']],
+        ['Foundation', ['Class 8 Foundation', 'Class 9 Foundation', 'Class 10 Foundation', 'Foundation (2 Year)', 'Foundation (3 Year)']],
+    ];
+    const isRefund = transactionType === 'REFUND';
+    const paidPct = student.amount ? Math.min(100, Math.round((totalPaid / student.amount) * 100)) : 0;
+    const nextInst = displaySchedule.find(i => !i.paid && new Date(i.date) > new Date());
+    const money = (n) => `₹${Math.abs(Number(n) || 0).toLocaleString('en-IN')}`;
+    const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const emailReceipt = async (pay, idx) => {
+        try {
+            await handleGenerateReceipt(pay, idx);
+            if (student.email) {
+                const subject = encodeURIComponent(`Fee Receipt - ${student.studentName}`);
+                const body = encodeURIComponent(`Dear ${student.studentName},\n\nPlease find attached the fee receipt for your recent payment of Rs. ${Number(Math.abs(pay.amount)).toLocaleString()}.\n\nRegards,\nAccounts Team\nUnacademy Nashik`);
+                window.location.href = `mailto:${student.email}?subject=${subject}&body=${body}`;
+                setTimeout(() => alert("Receipt downloaded!\n\nEmail client opened. Please ATTACH the downloaded PDF file to the email before sending."), 1000);
+            } else {
+                alert("Receipt downloaded! (Student has no email address on file)");
+            }
+        } catch (err) {
+            console.error(err);
+            alert("Error: " + err.message);
+        }
+    };
+    const printReceipt = async (pay, idx) => {
+        try { await handleGenerateReceipt(pay, idx); } catch (err) { console.error(err); alert("Error generating receipt: " + err.message); }
+    };
+    const modeTone = (m = '') => /cash/i.test(m) ? 'sage' : /cheque/i.test(m) ? 'lilac' : /qr|ujjivan/i.test(m) ? 'coral' : /pos|shs/i.test(m) ? 'butter' : 'blue';
+
     return (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex justify-center items-center z-50 p-4 font-sans">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl overflow-hidden flex flex-col max-h-[90vh]">
+        <Layer>
+        <div className="sm-wrap" role="dialog" aria-modal="true" aria-label={`${student.studentName}: fees and payments`} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+            <div className="sm-backdrop" onClick={onClose} />
+            <div className="sm-sheet">
 
-                {/* 1. PREMIUM HEADER */}
-                <div className="g4-hero !border-0 !border-b-[3px] !rounded-none text-white p-6 flex justify-between items-start shrink-0">
-                    <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-full bg-indigo-500 flex items-center justify-center text-xl font-bold shadow-lg ring-2 ring-indigo-400">
-                            {student.studentName.charAt(0)}
+                {/* 1. Header: who the student is */}
+                <header className="sm-head">
+                    <Avatar name={student.studentName} size={58} />
+                    <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="text-[12.5px] font-semibold" style={{ color: 'var(--muted)' }}>Fees and payments{student.rollNumber ? <> · Roll <b className="tabular-nums" style={{ color: 'var(--ink)' }}>{ic(student.rollNumber)}</b></> : null}</p>
+                                <h2 className="text-[24px] sm:text-[28px] font-extrabold tracking-[-0.025em] leading-tight truncate">{ic(student.studentName)}</h2>
+                            </div>
+                            <button type="button" onClick={onClose} className="sm-x" aria-label="Close"><X className="w-5 h-5" /></button>
                         </div>
-                        <div>
-                            <h2 className="text-2xl font-bold tracking-tight">{student.studentName}</h2>
-                            <div className="flex flex-wrap items-center gap-4 text-slate-300 text-sm mt-2">
-                                <span className="bg-slate-800 px-2 py-0.5 rounded text-xs font-mono uppercase tracking-wide border border-slate-700">{student.category || 'GEN'}</span>
-                                <span className="flex items-center gap-1"><CreditCard className="w-3 h-3" /> {student.standard || student.program}</span>
-                                {recoveredCourse && (
-                                    <span className="flex items-center gap-1 text-cyan-300 font-bold bg-cyan-900/40 px-2 py-0.5 rounded border border-cyan-700/50">
-                                        <School className="w-3 h-3" /> Lead Course: {recoveredCourse}
-                                    </span>
-                                )}
-                                <span className="flex items-center gap-1"><ArrowRight className="w-3 h-3" /> +91 {student.phone}</span>
-                                <span className="flex items-center gap-1 text-orange-300 font-bold"><User className="w-3 h-3" /> Counsellor: {counsellorName}</span>
-                                {student.proofImage && (
-                                    <button
-                                        onClick={() => setShowProof(true)}
-                                        className="flex items-center gap-1 text-emerald-300 font-bold hover:text-emerald-100 hover:underline cursor-pointer bg-slate-800/50 px-2 py-0.5 rounded border border-slate-600"
-                                        title="View Admission Token Proof"
-                                    >
-                                        <FileText className="w-3 h-3" /> View Proof
-                                    </button>
-                                )}
-                            </div>
-
-                            {/* BATCH ASSIGNMENT CONTROL */}
-                            <div className="flex items-center gap-2 mt-3">
-                                <div className="flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700">
-                                    <Briefcase className="w-3 h-3 ml-2 mr-1 text-slate-400" />
-                                    <input
-                                        type="text"
-                                        list="batchOptions"
-                                        placeholder="Assign Batch..."
-                                        className="bg-transparent text-xs text-white placeholder-slate-500 border-none focus:ring-0 w-32"
-                                        value={batchAssigned}
-                                        onChange={(e) => setBatchAssigned(e.target.value)}
-                                    />
-                                    <datalist id="batchOptions">
-                                        {batchList.map((b, i) => (
-                                            <option key={i} value={b} />
-                                        ))}
-                                    </datalist>
-                                </div>
-                                {batchAssigned !== student.batchAssigned && (
-                                    <button
-                                        onClick={handleUpdateBatch}
-                                        disabled={savingBatch}
-                                        className="bg-green-600 hover:bg-green-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1"
-                                    >
-                                        {savingBatch ? '...' : <><CheckCircle className="w-3 h-3" /> Save</>}
-                                    </button>
-                                )}
-                            </div>
+                        <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                            <span className="sm-chip kap-tone-blue"><GraduationCap style={{ width: 14, height: 14 }} /> {ic(student.standard || student.program)}</span>
+                            <span className="sm-chip kap-tone-lilac"><Tag style={{ width: 14, height: 14 }} /> {ic(student.category || 'General')}</span>
+                            <span className="sm-chip kap-tone-butter"><UserRound style={{ width: 14, height: 14 }} /> {ic(counsellorName)}</span>
+                            {recoveredCourse && <span className="sm-chip kap-tone-teal"><School className="w-3.5 h-3.5" /> Lead course: {ic(recoveredCourse)}</span>}
+                            {student.proofImage && (
+                                <button type="button" onClick={() => setShowProof(true)} className="sm-chip kap-tone-sage sm-chip-btn" title="View admission token proof">
+                                    <FileText className="w-3.5 h-3.5" /> Token proof
+                                </button>
+                            )}
+                            {student.phone && <span className="inline-flex items-center gap-2 ml-0.5"><span className="text-[13px] font-semibold tabular-nums" style={{ color: 'var(--sub)' }}>+91 {ic(student.phone)}</span><Contact name={student.studentName} phone={student.phone} who="student" size="sm" /></span>}
+                        </div>
+                        <div className="sm-batch mt-3">
+                            <Briefcase className="w-4 h-4 shrink-0" style={{ color: 'var(--muted)' }} />
+                            <input type="text" list="batchOptions" placeholder="Assign a batch" aria-label="Batch"
+                                value={batchAssigned} onChange={(e) => setBatchAssigned(e.target.value)} />
+                            <datalist id="batchOptions">{batchList.map((b, i) => <option key={i} value={b} />)}</datalist>
+                            {batchAssigned !== (student.batchAssigned || '') && (
+                                <button type="button" onClick={handleUpdateBatch} disabled={savingBatch} className="jb-act jb-act-ink !py-1.5 jb-pop">
+                                    {savingBatch ? 'Saving…' : <><CheckCircle className="w-3.5 h-3.5 inline -mt-0.5" /> Save batch</>}
+                                </button>
+                            )}
                         </div>
                     </div>
-                    <button onClick={onClose} className="bg-slate-800 hover:bg-slate-700 p-2 rounded-full transition text-slate-400 hover:text-white">
-                        <X className="w-5 h-5" />
-                    </button>
-                </div>
+                </header>
 
-                {/* 2. DASHBOARD BODY */}
-                <div className="p-6 overflow-y-auto custom-scrollbar grow bg-slate-50/15">
-                    <div className={`grid grid-cols-1 ${canRecordPayment ? 'lg:grid-cols-12' : 'grid-cols-1'} gap-6`}>
-                        
-                        {/* Left Column: Stats, Timeline, History */}
-                        <div className={canRecordPayment ? 'lg:col-span-7 space-y-6 flex flex-col' : 'col-span-1 space-y-6 flex flex-col'}>
-                            
-                            {/* Stats Grid */}
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Total Fee</p>
-                                    <p className="text-xl font-black text-slate-800">₹{student.amount?.toLocaleString()}</p>
-                                </div>
-                                <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
-                                    <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider mb-0.5">
-                                        {student.refundAmount > 0 ? "Net Paid" : "Total Paid"}
-                                    </p>
-                                    <p className="text-xl font-black text-emerald-700">₹{totalPaid.toLocaleString()}</p>
-                                </div>
-                                {student.refundAmount > 0 && (
-                                    <div className="bg-rose-50 p-4 rounded-xl border border-rose-100">
-                                        <p className="text-[10px] font-bold text-rose-600 uppercase tracking-wider mb-0.5">Refunded</p>
-                                        <p className="text-xl font-black text-rose-700">₹{student.refundAmount.toLocaleString()}</p>
-                                    </div>
-                                )}
-                                <div className={`p-4 rounded-xl border ${balanceDue > 0 ? 'bg-orange-50 border-orange-100' : 'bg-slate-50 border-slate-100'}`}>
-                                    <p className={`text-[10px] font-bold uppercase tracking-wider mb-0.5 ${balanceDue > 0 ? 'text-orange-600' : 'text-slate-400'}`}>Balance Due</p>
-                                    <p className={`text-xl font-black ${balanceDue > 0 ? 'text-orange-700' : 'text-slate-400'}`}>₹{balanceDue > 0 ? balanceDue.toLocaleString() : '0'}</p>
-                                </div>
-                                <div className="bg-indigo-50 p-4 rounded-xl border border-indigo-100 relative overflow-hidden">
-                                    <p className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider mb-0.5">Next Due</p>
-                                    {(() => {
-                                        const nextInst = displaySchedule.find(i => !i.paid && new Date(i.date) > new Date());
-                                        return nextInst ? (
-                                            <>
-                                                <p className="text-base font-bold text-indigo-900">{new Date(nextInst.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</p>
-                                                <p className="text-[10px] text-indigo-600 font-medium">₹{nextInst.amount?.toLocaleString()}</p>
-                                            </>
-                                        ) : (
-                                            <p className="text-base font-bold text-slate-400">None</p>
-                                        );
-                                    })()}
-                                    <Calendar className="absolute -bottom-2 -right-2 w-10 h-10 text-indigo-200 opacity-30" />
-                                </div>
+                {/* 2. Body */}
+                <div className="sm-body jb-scroll">
+                    {/* Money at a glance */}
+                    <div className="sm-kpis">
+                        <div className="sm-kpi" style={{ background: 'var(--t-blue)' }}>
+                            <span>Total fee</span><b><Count value={student.amount || 0} format={(v) => money(v)} /></b>
+                        </div>
+                        <div className="sm-kpi" style={{ background: 'var(--t-sage)' }}>
+                            <span>{student.refundAmount > 0 ? 'Net paid' : 'Paid so far'}</span><b><Count value={totalPaid} format={(v) => money(v)} /></b>
+                        </div>
+                        <div className="sm-kpi" style={{ background: balanceDue > 0 ? 'var(--t-coral)' : 'var(--cream2)' }}>
+                            <span>Still to pay</span><b><Count value={balanceDue} format={(v) => money(v)} /></b>
+                        </div>
+                        {student.refundAmount > 0 ? (
+                            <div className="sm-kpi" style={{ background: 'var(--t-lilac)' }}><span>Refunded</span><b>{money(student.refundAmount)}</b></div>
+                        ) : (
+                            <div className="sm-kpi" style={{ background: 'var(--t-butter)' }}>
+                                <span>Next due</span>
+                                {nextInst ? <b>{new Date(nextInst.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}<small> · {money(nextInst.amount)}</small></b> : <b>Nothing due</b>}
                             </div>
+                        )}
+                    </div>
+                    <div className="sm-progress" aria-label={`${paidPct}% of the fee paid`}>
+                        <div className="sm-progress-bar"><i style={{ width: `${paidPct}%` }} /></div>
+                        <span>{paidPct}% paid</span>
+                    </div>
 
-                            {/* Timeline & History stacked (or side by side if full-width) */}
-                            <div className={`grid grid-cols-1 ${!canRecordPayment ? 'md:grid-cols-2' : 'grid-cols-1'} gap-6`}>
-                                {/* Timeline */}
-                                <div className="space-y-3">
-                                    <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                                        <Calendar className="w-3.5 h-3.5 text-indigo-600" /> Installment Timeline
-                                    </h3>
-                                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden relative max-h-[300px] overflow-y-auto custom-scrollbar">
-                                        {displaySchedule.length === 0 ? (
-                                            <div className="p-6 text-center bg-slate-50">
-                                                <CheckCircle className="w-8 h-8 text-emerald-400 mx-auto mb-1.5 opacity-50" />
-                                                <p className="text-slate-500 font-medium text-xs">Full Payment Received</p>
-                                            </div>
-                                        ) : (
-                                            <div className="relative">
-                                                <div className="absolute left-6 top-4 bottom-4 w-0.5 bg-slate-100"></div>
-                                                {displaySchedule.map((inst, i) => {
-                                                    const isPast = new Date(inst.date) < new Date();
-                                                    const isPaid = inst.paid;
-                                                    let statusColor = "bg-slate-200 text-slate-500";
-                                                    if (isPaid) statusColor = "bg-emerald-500 text-white ring-4 ring-emerald-100";
-                                                    else if (isPast && !isPaid) statusColor = "bg-red-500 text-white ring-4 ring-red-100";
-                                                    else statusColor = "bg-indigo-500 text-white ring-4 ring-indigo-100";
+                    <div className={`grid grid-cols-1 ${canRecordPayment ? 'lg:grid-cols-12' : 'md:grid-cols-2'} gap-4 mt-4`}>
+                        <div className={canRecordPayment ? 'lg:col-span-7 flex flex-col gap-4' : 'contents'}>
 
-                                                    return (
-                                                        <div key={i} className="relative pl-14 p-3 hover:bg-slate-50 transition border-b border-slate-50 last:border-0 group">
-                                                            <div className={`absolute left-4 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full ${statusColor} z-10 flex items-center justify-center`}></div>
-                                                            <div className="flex justify-between items-center">
-                                                                <div>
-                                                                    <p className={`text-xs font-bold ${isPaid ? 'text-emerald-700 line-through opacity-70' : 'text-slate-800'}`}>
-                                                                        {inst.name} {inst.isEstimate && <span className="text-[9px] bg-slate-100 text-slate-500 px-1 rounded ml-1 font-normal">Est</span>}
-                                                                    </p>
-                                                                    <p className="text-[10px] text-slate-400 font-medium mt-0.5">Due: {inst.label || new Date(inst.date).toLocaleDateString('en-IN')}</p>
-                                                                </div>
-                                                                <div className="text-right">
-                                                                    <p className={`text-xs font-bold ${isPaid ? 'text-emerald-600' : 'text-slate-800'}`}>₹{inst.amount?.toLocaleString()}</p>
-                                                                    {isPast && !isPaid && <span className="text-[9px] text-red-600 font-bold uppercase">Overdue</span>}
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-
-                                {/* History */}
-                                <div className="space-y-3">
-                                    <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                                        <TrendingUp className="w-3.5 h-3.5 text-emerald-600" /> Transaction History
-                                    </h3>
-                                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden max-h-[300px] overflow-y-auto custom-scrollbar">
-                                        {(!student.payments || student.payments.length === 0) && totalPaid > 0 && (
-                                            <div className="p-3 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-                                                <div>
-                                                    <p className="text-xs font-bold text-slate-700 uppercase">Initial Payment</p>
-                                                    <p className="text-[9px] text-slate-400">Legacy Record</p>
-                                                </div>
-                                                <p className="text-xs font-bold text-emerald-600">₹{totalPaid.toLocaleString()}</p>
-                                            </div>
-                                        )}
-                                        {student.payments?.map((pay, idx) => {
-                                            const isEditing = editingPayIdx === idx;
-                                            return isEditing ? (
-                                                <div key={idx} className="p-3 border-b border-slate-200 bg-slate-50 space-y-2.5">
-                                                    <div className="grid grid-cols-3 gap-2">
-                                                        <div>
-                                                            <label className="text-[9px] font-bold text-slate-500 uppercase">Amount</label>
-                                                            <input
-                                                                type="number"
-                                                                className="w-full text-xs p-1.5 border border-slate-300 rounded bg-white font-bold"
-                                                                value={editPayAmt}
-                                                                onChange={(e) => setEditPayAmt(e.target.value)}
-                                                            />
-                                                        </div>
-                                                        <div>
-                                                            <label className="text-[9px] font-bold text-slate-500 uppercase">Mode</label>
-                                                            <select
-                                                                className="w-full text-xs p-1.5 border border-slate-300 rounded bg-white font-bold"
-                                                                value={editPayMode}
-                                                                onChange={(e) => setEditPayMode(e.target.value)}
-                                                            >
-                                                                <option>KAP Online (RTGS/NEFT)</option>
-                                                                <option>Cash</option>
-                                                                <option>Cheque</option>
-                                                                <option>KAP QR (AXIS)</option>
-                                                                <option>Ujjivan QR</option>
-                                                                <option>POS - SHS</option>
-                                                                <option>SHS Online (RTGS/NEFT)</option>
-                                                            </select>
-                                                        </div>
-                                                        <div>
-                                                            <label className="text-[9px] font-bold text-slate-500 uppercase">Type</label>
-                                                            <select
-                                                                className="w-full text-xs p-1.5 border border-slate-300 rounded bg-white font-bold"
-                                                                value={editPayType}
-                                                                onChange={(e) => setEditPayType(e.target.value)}
-                                                            >
-                                                                <option value="Installment/Balance">Installment/Balance</option>
-                                                                <option value="Token/Booking">Token/Booking</option>
-                                                                <option value="REFUND">REFUND</option>
-                                                            </select>
-                                                        </div>
+                            {/* Instalments */}
+                            <section className="sm-card">
+                                <h3 className="sm-h"><span className="jb-tico kap-tone-coral" style={{ background: 'var(--tb)', color: 'var(--tf)' }}><Calendar className="w-4 h-4" /></span> Instalments</h3>
+                                {displaySchedule.length === 0 ? (
+                                    <p className="sm-empty"><CheckCircle className="w-5 h-5" style={{ color: 'var(--ok)' }} /> Full fee received. Nothing left to pay.</p>
+                                ) : (
+                                    <ol className="sm-steps">
+                                        {displaySchedule.map((inst, i) => {
+                                            const isPaid = inst.paid;
+                                            const late = !isPaid && new Date(inst.date) < new Date();
+                                            const state = isPaid ? 'paid' : late ? 'late' : 'next';
+                                            return (
+                                                <li key={i} className={`sm-step is-${state}`}>
+                                                    <span className="sm-dot">{isPaid ? <CheckCircle className="w-3.5 h-3.5" /> : i + 1}</span>
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="text-[14px] font-bold leading-tight">{ic(inst.name)}{inst.isEstimate && <span className="sm-est">estimate</span>}</p>
+                                                        <p className="text-[12.5px] mt-0.5" style={{ color: 'var(--muted)' }}>Due {ic(inst.label || fmtDate(inst.date))}</p>
                                                     </div>
-                                                    {editPayType === 'REFUND' && (
-                                                        <div>
-                                                            <label className="text-[9px] font-bold text-slate-500 uppercase">Reason for refund</label>
-                                                            <input
-                                                                type="text"
-                                                                className="w-full text-xs p-1.5 border border-slate-300 rounded bg-white font-medium"
-                                                                value={editPayRemarks}
-                                                                onChange={(e) => setEditPayRemarks(e.target.value)}
-                                                                placeholder="Withdrawal reason..."
-                                                            />
-                                                        </div>
-                                                    )}
-                                                    <div className="flex justify-end gap-2">
-                                                        <button
-                                                            onClick={() => setEditingPayIdx(null)}
-                                                            className="px-2.5 py-1 text-xs text-slate-500 hover:bg-slate-200 rounded font-bold transition"
-                                                            disabled={loading}
-                                                        >
-                                                            Cancel
-                                                        </button>
-                                                        <button
-                                                            onClick={() => handleEditPayment(idx)}
-                                                            className="px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold transition"
-                                                            disabled={loading}
-                                                        >
-                                                            Save
-                                                        </button>
+                                                    <div className="text-right">
+                                                        <p className="text-[15px] font-extrabold tabular-nums">{money(inst.amount)}</p>
+                                                        <span className={`jb-tag ${isPaid ? 'jb-tag-ok' : late ? 'jb-tag-late' : 'jb-tag-next'} !text-[11px] !py-0.5 mt-1`}>{isPaid ? 'Paid' : late ? 'Overdue' : 'Upcoming'}</span>
                                                     </div>
-                                                </div>
-                                            ) : (
-                                                <div key={idx} className="p-3 border-b border-slate-100 hover:bg-slate-50 transition flex justify-between items-center group">
-                                                    <div className="flex items-center gap-2.5">
-                                                        <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${pay.amount < 0 ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-600'}`}>
-                                                            <CheckCircle className="w-3.5 h-3.5" />
-                                                        </div>
-                                                        <div>
-                                                            <p className="text-xs font-bold text-slate-700">{pay.type || "Installment"}</p>
-                                                            <p className="text-[9px] text-slate-400 font-medium">
-                                                                {pay.date?.seconds ? new Date(pay.date.seconds * 1000).toLocaleDateString('en-IN') : 'Recent'} • {pay.mode}
-                                                                {pay.remarks && ` • Remarks: ${pay.remarks}`}
-                                                            </p>
-                                                        </div>
-                                                    </div>
-                                                    <div className="flex items-center gap-2">
-                                                        <p className={`text-xs font-bold mr-1 ${pay.amount < 0 ? 'text-rose-650' : 'text-emerald-750'}`}>
-                                                            {pay.amount < 0 ? `-₹${Math.abs(pay.amount).toLocaleString()}` : `₹${pay.amount.toLocaleString()}`}
-                                                        </p>
-                                                        {hasProof(pay, student) ? (
-                                                            <button
-                                                                onClick={() => openProof(pay)}
-                                                                className="p-1 hover:bg-emerald-100 rounded text-emerald-600 transition"
-                                                                title="View payment proof"
-                                                                aria-label="View payment proof"
-                                                            >
-                                                                <ImageIcon className="w-3.5 h-3.5" />
-                                                            </button>
-                                                        ) : canRecordPayment && (
-                                                            <label
-                                                                className="p-1 hover:bg-amber-100 rounded text-amber-500 hover:text-amber-700 transition cursor-pointer"
-                                                                title="Attach payment proof"
-                                                            >
-                                                                {attachingIdx === idx ? <span className="text-[9px] font-bold">...</span> : <Paperclip className="w-3.5 h-3.5" />}
-                                                                <input
-                                                                    type="file"
-                                                                    accept={PROOF_ACCEPT}
-                                                                    className="sr-only"
-                                                                    aria-label="Attach payment proof"
-                                                                    disabled={attachingIdx !== null}
-                                                                    onChange={(e) => { handleAttachProof(idx, e.target.files?.[0]); e.target.value = ''; }}
-                                                                />
-                                                            </label>
-                                                        )}
-                                                        <button
-                                                            onClick={async () => {
-                                                                try {
-                                                                    await handleGenerateReceipt(pay, idx);
-                                                                    if (student.email) {
-                                                                        const subject = encodeURIComponent(`Fee Receipt - ${student.studentName}`);
-                                                                        const body = encodeURIComponent(`Dear ${student.studentName},\n\nPlease find attached the fee receipt for your recent payment of Rs. ${Number(Math.abs(pay.amount)).toLocaleString()}.\n\nRegards,\nAccounts Team\nUnacademy Nashik`);
-                                                                        window.location.href = `mailto:${student.email}?subject=${subject}&body=${body}`;
-                                                                        setTimeout(() => alert("Receipt downloaded!\n\nEmail client opened. Please ATTACH the downloaded PDF file to the email before sending."), 1000);
-                                                                    } else {
-                                                                        alert("Receipt downloaded! (Student has no email address on file)");
-                                                                    }
-                                                                } catch (err) {
-                                                                    console.error(err);
-                                                                    alert("Error: " + err.message);
-                                                                }
-                                                            }}
-                                                            className="p-1 hover:bg-blue-100 rounded text-slate-400 hover:text-blue-600 transition"
-                                                            title="Email Receipt (Download & Attach)"
-                                                        >
-                                                            <Mail className="w-3.5 h-3.5" />
-                                                        </button>
-                                                        <button
-                                                            onClick={async () => {
-                                                                try {
-                                                                    await handleGenerateReceipt(pay, idx);
-                                                                } catch (err) {
-                                                                    console.error(err);
-                                                                    alert("Error generating receipt: " + err.message);
-                                                                }
-                                                            }}
-                                                            className="p-1 hover:bg-slate-200 rounded text-slate-400 hover:text-indigo-600 transition"
-                                                            title="Reprint Receipt"
-                                                        >
-                                                            <Printer className="w-3.5 h-3.5" />
-                                                        </button>
-                                                        {isDirector && (
-                                                            <>
-                                                                <button
-                                                                    onClick={() => {
-                                                                        setEditPayAmt(String(Math.abs(pay.amount)));
-                                                                        setEditPayMode(pay.mode || 'Cash');
-                                                                        setEditPayType(pay.type || 'Installment/Balance');
-                                                                        setEditPayRemarks(pay.remarks || '');
-                                                                        setEditingPayIdx(idx);
-                                                                    }}
-                                                                    className="p-1 hover:bg-amber-100 rounded text-slate-400 hover:text-amber-600 transition"
-                                                                    title="Edit Transaction"
-                                                                >
-                                                                    <Edit2 className="w-3.5 h-3.5" />
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => handleDeletePayment(idx)}
-                                                                    className="p-1 hover:bg-rose-100 rounded text-slate-400 hover:text-rose-600 transition"
-                                                                    title="Delete Transaction"
-                                                                >
-                                                                    <Trash2 className="w-3.5 h-3.5" />
-                                                                </button>
-                                                            </>
-                                                        )}
-                                                    </div>
-                                                </div>
+                                                </li>
                                             );
                                         })}
-                                        {totalPaid === 0 && (!student.payments || student.payments.length === 0) && (
-                                            <div className="p-6 text-center text-slate-400 text-xs">No transaction history.</div>
-                                        )}
-                                    </div>
+                                    </ol>
+                                )}
+                            </section>
+
+                            {/* Payment history */}
+                            <section className="sm-card">
+                                <h3 className="sm-h"><span className="jb-tico kap-tone-sage" style={{ background: 'var(--tb)', color: 'var(--tf)' }}><TrendingUp className="w-4 h-4" /></span> Payments received</h3>
+                                <div className="flex flex-col gap-1.5">
+                                    {(!student.payments || student.payments.length === 0) && totalPaid > 0 && (
+                                        <div className="sm-pay">
+                                            <span className="sm-pay-ico kap-tone-sage"><CheckCircle className="w-4 h-4" /></span>
+                                            <div className="min-w-0 flex-1"><p className="text-[14px] font-bold">First payment</p><p className="text-[12px]" style={{ color: 'var(--muted)' }}>Old record</p></div>
+                                            <b className="text-[15px] tabular-nums" style={{ color: 'var(--ok)' }}>{money(totalPaid)}</b>
+                                        </div>
+                                    )}
+                                    {student.payments?.map((pay, idx) => {
+                                        const isEditing = editingPayIdx === idx;
+                                        const neg = pay.amount < 0;
+                                        if (isEditing) return (
+                                            <div key={idx} className="sm-pay-edit jb-rise">
+                                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                    <label className="sm-lab">Amount<input type="number" className="jb-input" value={editPayAmt} onChange={(e) => setEditPayAmt(e.target.value)} /></label>
+                                                    <label className="sm-lab">Mode<select className="jb-input" value={editPayMode} onChange={(e) => setEditPayMode(e.target.value)}>{PAY_MODES.map(m => <option key={m}>{m}</option>)}</select></label>
+                                                    <label className="sm-lab">Type<select className="jb-input" value={editPayType} onChange={(e) => setEditPayType(e.target.value)}>
+                                                        <option value="Installment/Balance">Installment/Balance</option><option value="Token/Booking">Token/Booking</option><option value="REFUND">REFUND</option>
+                                                    </select></label>
+                                                </div>
+                                                {editPayType === 'REFUND' && (
+                                                    <label className="sm-lab mt-2">Reason for refund<input type="text" className="jb-input" value={editPayRemarks} onChange={(e) => setEditPayRemarks(e.target.value)} placeholder="Why is the money going back?" /></label>
+                                                )}
+                                                <div className="flex justify-end gap-2 mt-3">
+                                                    <button type="button" onClick={() => setEditingPayIdx(null)} className="jb-act jb-act-soft" disabled={loading}>Cancel</button>
+                                                    <button type="button" onClick={() => handleEditPayment(idx)} className="jb-act jb-act-ink" disabled={loading}>Save change</button>
+                                                </div>
+                                            </div>
+                                        );
+                                        return (
+                                            <div key={idx} className="sm-pay jb-row">
+                                                <span className={`sm-pay-ico kap-tone-${neg ? 'pink' : modeTone(pay.mode)}`}>{neg ? <Undo2 style={{ width: 16, height: 16 }} /> : <CreditCard className="w-4 h-4" />}</span>
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-[14px] font-bold leading-tight">{ic(pay.type || 'Installment')}</p>
+                                                    <p className="text-[12px] mt-0.5 truncate" style={{ color: 'var(--muted)' }}>
+                                                        {ic(pay.date?.seconds ? new Date(pay.date.seconds * 1000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent')} · {ic(pay.mode)}{ic(pay.remarks ? ` · ${pay.remarks}` : '')}
+                                                    </p>
+                                                </div>
+                                                <b className="text-[15px] tabular-nums mr-1" style={{ color: neg ? 'var(--late)' : 'var(--ok)' }}>{neg ? '−' : ''}{money(pay.amount)}</b>
+                                                <div className="sm-tools">
+                                                    {hasProof(pay, student) ? (
+                                                        <button type="button" onClick={() => openProof(pay)} className="sm-ib kap-tone-sage" title="View payment proof" aria-label="View payment proof"><ImageIcon className="w-4 h-4" /></button>
+                                                    ) : canRecordPayment && (
+                                                        <label className="sm-ib kap-tone-butter cursor-pointer" title="Attach payment proof">
+                                                            {attachingIdx === idx ? <span className="text-[10px] font-bold">…</span> : <Paperclip className="w-4 h-4" />}
+                                                            <input type="file" accept={PROOF_ACCEPT} className="sr-only" aria-label="Attach payment proof" disabled={attachingIdx !== null}
+                                                                onChange={(e) => { handleAttachProof(idx, e.target.files?.[0]); e.target.value = ''; }} />
+                                                        </label>
+                                                    )}
+                                                    <button type="button" onClick={() => emailReceipt(pay, idx)} className="sm-ib kap-tone-blue" title="Email receipt (download and attach)" aria-label="Email receipt"><Mail className="w-4 h-4" /></button>
+                                                    <button type="button" onClick={() => printReceipt(pay, idx)} className="sm-ib kap-tone-lilac" title="Print receipt" aria-label="Print receipt"><Printer className="w-4 h-4" /></button>
+                                                    {isDirector && (
+                                                        <>
+                                                            <button type="button" onClick={() => { setEditPayAmt(String(Math.abs(pay.amount))); setEditPayMode(pay.mode || 'Cash'); setEditPayType(pay.type || 'Installment/Balance'); setEditPayRemarks(pay.remarks || ''); setEditingPayIdx(idx); }}
+                                                                className="sm-ib kap-tone-butter" title="Edit payment" aria-label="Edit payment"><Edit2 className="w-4 h-4" /></button>
+                                                            <button type="button" onClick={() => handleDeletePayment(idx)} className="sm-ib kap-tone-coral" title="Delete payment" aria-label="Delete payment"><Trash2 className="w-4 h-4" /></button>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                    {totalPaid === 0 && (!student.payments || student.payments.length === 0) && (
+                                        <p className="sm-empty">No payments yet.</p>
+                                    )}
                                 </div>
-                            </div>
+                            </section>
                         </div>
 
-                        {/* Right Column: Collect/Refund Form and Director Controls */}
+                        {/* Right: take a payment, director tools */}
                         {canRecordPayment && (
-                            <div className="lg:col-span-5 space-y-6 flex flex-col">
-                                {/* Record Payment/Refund Card */}
-                                <div className={`p-5 rounded-xl border transition-all duration-300 ${
-                                    transactionType === 'REFUND'
-                                        ? 'bg-rose-50/50 border-rose-200/80 shadow-sm'
-                                        : 'bg-white border-slate-200 shadow-sm'
-                                }`}>
-                                    <div className="flex items-center justify-between gap-4 mb-4">
-                                        <div className="flex items-center gap-2.5">
-                                            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white shadow-md transition-all duration-300 ${
-                                                transactionType === 'REFUND' 
-                                                    ? 'bg-rose-600 shadow-rose-200/50 scale-105' 
-                                                    : 'bg-slate-900 shadow-slate-200/30'
-                                            }`}>
-                                                <CreditCard className="w-4 h-4" />
-                                            </div>
-                                            <div>
-                                                <h4 className={`font-black text-xs tracking-tight transition-colors duration-300 ${
-                                                    transactionType === 'REFUND' ? 'text-rose-700' : 'text-slate-800'
-                                                }`}>
-                                                    {transactionType === 'REFUND' ? "Issue Refund" : "Record Payment"}
-                                                </h4>
-                                                <p className="text-[10px] text-slate-500 font-medium">
-                                                    {transactionType === 'REFUND' ? "Deducts paid fee." : "Generates tax receipt."}
-                                                </p>
-                                            </div>
-                                        </div>
+                            <div className="lg:col-span-5 flex flex-col gap-4">
+                                <section className={`sm-card sm-collect ${isRefund ? 'is-refund' : ''}`}>
+                                    <div className="flex items-center justify-between gap-3 mb-4">
+                                        <h3 className="sm-h !mb-0">
+                                            <span className={`jb-tico kap-tone-${isRefund ? 'pink' : 'blue'}`} style={{ background: 'var(--tb)', color: 'var(--tf)' }}>{isRefund ? <Undo2 style={{ width: 16, height: 16 }} /> : <CreditCard className="w-4 h-4" />}</span>
+                                            {isRefund ? 'Give a refund' : 'Take a payment'}
+                                        </h3>
+                                        <Seg size="sm" label="Payment or refund" value={transactionType}
+                                            onChange={(v) => { setTransactionType(v); if (v === 'REFUND') setPaymentMode('Cash'); }}
+                                            options={[{ value: 'PAYMENT', label: 'Payment' }, { value: 'REFUND', label: 'Refund' }]} />
+                                    </div>
 
-                                        {/* Pill Switcher */}
-                                        <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200/50 shrink-0">
-                                            <button
-                                                type="button"
-                                                onClick={() => setTransactionType('PAYMENT')}
-                                                className={`px-2 py-1 rounded-md text-[10px] font-black tracking-wide transition-all duration-250 ${
-                                                    transactionType === 'PAYMENT'
-                                                        ? 'bg-white text-indigo-600 shadow-sm'
-                                                        : 'text-slate-500 hover:text-slate-800'
-                                                }`}
-                                            >
-                                                Payment
+                                    <label className="sm-lab">Amount
+                                        <span className="sm-amount">
+                                            <i>₹</i>
+                                            <input type="number" inputMode="numeric" placeholder="0" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
+                                        </span>
+                                    </label>
+                                    {!isRefund && balanceDue > 0 && (
+                                        <div className="flex flex-wrap gap-1.5 mt-2">
+                                            {nextInst && <button type="button" className="sm-quick" onClick={() => setPayAmount(String(nextInst.amount || ''))}>Next instalment {money(nextInst.amount)}</button>}
+                                            <button type="button" className="sm-quick" onClick={() => setPayAmount(String(balanceDue))}>Full balance {money(balanceDue)}</button>
+                                        </div>
+                                    )}
+
+                                    <p className="sm-lab mt-4 !mb-2">Paid by</p>
+                                    <div className="sm-modes" role="radiogroup" aria-label="Payment method">
+                                        {PAY_MODES.map(m => (
+                                            <button type="button" key={m} role="radio" aria-checked={paymentMode === m} onClick={() => setPaymentMode(m)} className={`sm-mode kap-tone-${modeTone(m)}`}>
+                                                {(() => { const M = /cash/i.test(m) ? Banknote : /cheque/i.test(m) ? FileText : /qr|ujjivan/i.test(m) ? QrCode : /pos/i.test(m) ? CreditCard : Landmark; return <M style={{ width: 15, height: 15 }} />; })()}
+                                                {m.replace(' (RTGS/NEFT)', '').replace('KAP QR (AXIS)', 'KAP QR')}
                                             </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setTransactionType('REFUND');
-                                                    setPaymentMode('Cash');
-                                                }}
-                                                className={`px-2 py-1 rounded-md text-[10px] font-black tracking-wide transition-all duration-250 ${
-                                                    transactionType === 'REFUND'
-                                                        ? 'bg-rose-600 text-white shadow-sm'
-                                                        : 'text-slate-500 hover:text-slate-800'
-                                                }`}
-                                            >
-                                                Refund
-                                            </button>
-                                        </div>
+                                        ))}
                                     </div>
 
-                                    <div className="space-y-3">
-                                        {/* Amount */}
-                                        <div className="flex flex-col gap-1">
-                                            <label className="text-[9px] font-black uppercase tracking-wider text-slate-400">Amount</label>
-                                            <div className="relative">
-                                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">₹</span>
-                                                <input
-                                                    type="number"
-                                                    placeholder="0.00"
-                                                    className={`pl-6 pr-3 py-1.5 w-full bg-white border border-slate-200 rounded-lg text-xs font-bold outline-none focus:ring-2 transition-all ${
-                                                        transactionType === 'REFUND' 
-                                                            ? 'focus:ring-rose-500 focus:border-rose-400 text-rose-700' 
-                                                            : 'focus:ring-indigo-500 focus:border-indigo-400 text-slate-800'
-                                                    }`}
-                                                    value={payAmount}
-                                                    onChange={(e) => setPayAmount(e.target.value)}
-                                                />
-                                            </div>
-                                        </div>
+                                    <label className="sm-drop mt-4" htmlFor="pay-proof">
+                                        <span className="sm-pay-ico kap-tone-butter"><Paperclip className="w-4 h-4" /></span>
+                                        <span className="min-w-0 flex-1">
+                                            <b className="block text-[13.5px] truncate">{proofFile ? proofFile.name : 'Add payment proof'}</b>
+                                            <span className="text-[12px]" style={{ color: 'var(--muted)' }}>{proofFile ? 'Tap to change' : 'Screenshot, cheque photo or PDF, up to 5 MB (optional)'}</span>
+                                        </span>
+                                        <input id="pay-proof" type="file" accept={PROOF_ACCEPT} className="sr-only"
+                                            onChange={(e) => {
+                                                const f = e.target.files?.[0] || null;
+                                                const problem = checkProofFile(f);
+                                                if (problem) { alert(problem); e.target.value = ''; setProofFile(null); return; }
+                                                setProofFile(f);
+                                            }} />
+                                    </label>
 
-                                        {/* Method */}
-                                        <div className="flex flex-col gap-1">
-                                            <label className="text-[9px] font-black uppercase tracking-wider text-slate-400">Method</label>
-                                            <select
-                                                className={`pl-2.5 pr-8 py-1.5 w-full bg-white border border-slate-200 rounded-lg text-xs font-bold outline-none focus:ring-2 transition-all cursor-pointer ${
-                                                    transactionType === 'REFUND' 
-                                                        ? 'focus:ring-rose-500 focus:border-rose-400 text-rose-700' 
-                                                        : 'focus:ring-indigo-500 focus:border-indigo-400 text-slate-800'
-                                                }`}
-                                                value={paymentMode}
-                                                onChange={(e) => setPaymentMode(e.target.value)}
-                                            >
-                                                <option>KAP Online (RTGS/NEFT)</option>
-                                                <option>Cash</option>
-                                                <option>Cheque</option>
-                                                <option>KAP QR (AXIS)</option>
-                                                <option>Ujjivan QR</option>
-                                                <option>POS - SHS</option>
-                                                <option>SHS Online (RTGS/NEFT)</option>
-                                            </select>
-                                        </div>
+                                    {isRefund && (
+                                        <label className="sm-lab mt-4">Reason for refund
+                                            <input type="text" className="jb-input" placeholder="Why is the money going back?" value={refundRemarks} onChange={(e) => setRefundRemarks(e.target.value)} />
+                                        </label>
+                                    )}
 
-                                        {/* Proof (optional): screenshot, cheque photo or PDF, up to 5 MB */}
-                                        <div className="flex flex-col gap-1">
-                                            <label htmlFor="pay-proof" className="text-[9px] font-black uppercase tracking-wider text-slate-400">Payment proof</label>
-                                            <input
-                                                id="pay-proof"
-                                                type="file"
-                                                accept={PROOF_ACCEPT}
-                                                onChange={(e) => {
-                                                    const f = e.target.files?.[0] || null;
-                                                    const problem = checkProofFile(f);
-                                                    if (problem) { alert(problem); e.target.value = ''; setProofFile(null); return; }
-                                                    setProofFile(f);
-                                                }}
-                                                className="text-[10px] text-slate-500 file:mr-2 file:px-2 file:py-1 file:rounded-md file:border-0 file:bg-slate-100 file:text-slate-700 file:font-bold"
-                                            />
-                                        </div>
+                                    <button type="button" onClick={handleAddPayment} disabled={!payAmount || loading} className={`sm-go mt-5 ${isRefund ? 'is-refund' : ''}`}>
+                                        {loading ? 'Saving…' : isRefund ? <>Confirm refund {payAmount ? money(payAmount) : ''}</> : <><Printer className="w-4 h-4" /> Receive {payAmount ? money(payAmount) : 'payment'} and print receipt</>}
+                                    </button>
+                                    <p className="text-[12px] text-center mt-2" style={{ color: isRefund ? 'var(--late)' : 'var(--muted)' }}>
+                                        {isRefund ? 'This lowers the paid amount and is noted in the student timeline.' : 'The receipt is saved in the payment list above.'}
+                                    </p>
+                                </section>
 
-                                        {/* Reason (Refund only) */}
-                                        {transactionType === 'REFUND' && (
-                                            <div className="flex flex-col gap-1">
-                                                <label className="text-[9px] font-black uppercase tracking-wider text-slate-400">Reason for refund</label>
-                                                <input
-                                                    type="text"
-                                                    placeholder="Withdrawal reason..."
-                                                    className="px-2.5 py-1.5 w-full bg-white border border-rose-200/80 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-400 text-rose-700 placeholder-rose-300"
-                                                    value={refundRemarks}
-                                                    onChange={(e) => setRefundRemarks(e.target.value)}
-                                                />
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div className="mt-4 pt-3 border-t border-slate-200/60 flex flex-col gap-3">
-                                        <div className="flex-1">
-                                            {transactionType === 'REFUND' ? (
-                                                <div className="text-[9px] font-bold text-rose-600/90 flex items-center gap-1">
-                                                    <span className="px-1 py-0.5 rounded bg-rose-100 text-rose-700 uppercase font-black tracking-wide text-[7px]">Warning</span>
-                                                    Deducts Net Paid and logs on CRM.
-                                                </div>
-                                            ) : (
-                                                <div className="text-[9px] font-bold text-slate-400/90 flex items-center gap-1">
-                                                    <span className="px-1 py-0.5 rounded bg-slate-100 text-slate-500 uppercase font-black tracking-wide text-[7px]">Notice</span>
-                                                    Receipt auto-generated in history.
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        <button
-                                            onClick={handleAddPayment}
-                                            disabled={!payAmount || loading}
-                                            className={`w-full px-4 py-2 rounded-lg text-xs font-black transition-all duration-200 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 active:scale-95 ${
-                                                transactionType === 'REFUND'
-                                                    ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-rose-200/50'
-                                                    : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-200/50'
-                                            }`}
-                                        >
-                                            {loading ? "..." : (transactionType === 'REFUND' ? "Confirm Refund" : <>Receive Payment <Printer className="w-3 h-3" /></>)}
-                                        </button>
-                                    </div>
-                                </div>
-
-                                {/* Director Controls */}
                                 {isDirector && (
-                                    <div className="bg-red-50/50 border border-red-200 rounded-xl p-5 shadow-sm space-y-4">
-                                        <p className="text-[9px] font-bold text-red-500 uppercase tracking-widest flex items-center gap-1">
-                                            <AlertCircle className="w-3.5 h-3.5 text-red-650" /> Director Settings
-                                        </p>
-                                        
-                                        <div className="space-y-3">
-                                            {/* Fix Course */}
-                                            <div className="flex flex-col gap-1 bg-white border border-red-100 rounded-xl p-3">
-                                                <label className="text-[9px] font-black uppercase tracking-wider text-slate-400">Fix Course Assignment</label>
+                                    <details className="sm-card sm-dir">
+                                        <summary className="sm-h !mb-0 cursor-pointer select-none">
+                                            <span className="jb-tico kap-tone-lilac" style={{ background: 'var(--tb)', color: 'var(--tf)' }}><Settings2 style={{ width: 16, height: 16 }} /></span>
+                                            Director tools
+                                            <span className="ml-auto text-[12px] font-semibold" style={{ color: 'var(--muted)' }}>Fix course, plan, centre, fee</span>
+                                        </summary>
+                                        <div className="flex flex-col gap-3 mt-4">
+                                            <div className="sm-fix">
+                                                <span className="sm-lab">Course</span>
                                                 <div className="flex gap-2">
-                                                    <select
-                                                        className="flex-1 py-1 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-blue-400 cursor-pointer"
-                                                        value={editCourse}
-                                                        onChange={(e) => setEditCourse(e.target.value)}
-                                                    >
-                                                        <option value="">-- Select --</option>
-                                                        <optgroup label="JEE (Engineering)">
-                                                            <option value="11th JEE (2 Year)">11th JEE (2 Year)</option>
-                                                            <option value="11th JEE (1 Year)">11th JEE (1 Year)</option>
-                                                            <option value="12th JEE (1 Year)">12th JEE (1 Year)</option>
-                                                            <option value="Repeater JEE (1 Year)">Repeater JEE (1 Year)</option>
-                                                        </optgroup>
-                                                        <optgroup label="NEET (Medical)">
-                                                            <option value="11th NEET (2 Year)">11th NEET (2 Year)</option>
-                                                            <option value="11th NEET (1 Year)">11th NEET (1 Year)</option>
-                                                            <option value="12th NEET (1 Year)">12th NEET (1 Year)</option>
-                                                            <option value="Repeater NEET (1 Year)">Repeater NEET (1 Year)</option>
-                                                        </optgroup>
-                                                        <optgroup label="MHT-CET">
-                                                            <option value="MHT CET (1 Year)">MHT CET (1 Year)</option>
-                                                            <option value="MHT CET (2 Year)">MHT CET (2 Year)</option>
-                                                        </optgroup>
-                                                        <optgroup label="Foundation">
-                                                            <option value="Class 8 Foundation">Class 8 Foundation</option>
-                                                            <option value="Class 9 Foundation">Class 9 Foundation</option>
-                                                            <option value="Class 10 Foundation">Class 10 Foundation</option>
-                                                            <option value="Foundation (2 Year)">Foundation (2 Year)</option>
-                                                            <option value="Foundation (3 Year)">Foundation (3 Year)</option>
-                                                        </optgroup>
+                                                    <select className="jb-input" value={editCourse} onChange={(e) => setEditCourse(e.target.value)} aria-label="Course">
+                                                        <option value="">Pick a course</option>
+                                                        {COURSE_GROUPS.map(([g, list]) => <optgroup key={g} label={g}>{list.map(c => <option key={c} value={c}>{c}</option>)}</optgroup>)}
                                                     </select>
-                                                    <button
-                                                        onClick={handleUpdateCourse}
-                                                        disabled={courseLoading || editCourse === student.standard}
-                                                        className="bg-blue-600 hover:bg-blue-705 text-white px-2.5 py-1 rounded-lg text-[10px] font-black transition disabled:opacity-40 whitespace-nowrap"
-                                                    >
-                                                        {courseLoading ? '...' : 'Fix'}
-                                                    </button>
+                                                    <button type="button" onClick={handleUpdateCourse} disabled={courseLoading || editCourse === student.standard} className="jb-act jb-act-line">{courseLoading ? '…' : 'Fix'}</button>
                                                 </div>
                                             </div>
-
-                                            {/* Fix Payment Plan */}
-                                            <div className="flex flex-col gap-1 bg-white border border-green-100 rounded-xl p-3">
-                                                <label className="text-[9px] font-black uppercase tracking-wider text-green-500">Fix Payment Plan Type</label>
+                                            <div className="sm-fix">
+                                                <span className="sm-lab">Payment plan</span>
                                                 <div className="flex gap-2">
-                                                    <select
-                                                        className="flex-1 py-1 px-2.5 bg-slate-50 border border-green-200 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-green-400 cursor-pointer"
-                                                        value={editPaymentPlan}
-                                                        onChange={(e) => setEditPaymentPlan(e.target.value)}
-                                                    >
-                                                        <option value="INSTALLMENT">Standard Installment</option>
-                                                        <option value="LOAN">Education Loan (Finance)</option>
+                                                    <select className="jb-input" value={editPaymentPlan} onChange={(e) => setEditPaymentPlan(e.target.value)} aria-label="Payment plan">
+                                                        <option value="INSTALLMENT">Standard instalments</option><option value="LOAN">Education loan (finance)</option>
                                                     </select>
-                                                    <button
-                                                        onClick={handleUpdatePaymentPlan}
-                                                        disabled={planLoading || editPaymentPlan === (student.paymentPlan || 'INSTALLMENT')}
-                                                        className="bg-green-600 hover:bg-green-700 text-white px-2.5 py-1 rounded-lg text-[10px] font-black transition disabled:opacity-40 whitespace-nowrap"
-                                                    >
-                                                        {planLoading ? '...' : 'Fix'}
-                                                    </button>
+                                                    <button type="button" onClick={handleUpdatePaymentPlan} disabled={planLoading || editPaymentPlan === (student.paymentPlan || 'INSTALLMENT')} className="jb-act jb-act-line">{planLoading ? '…' : 'Fix'}</button>
                                                 </div>
                                             </div>
-
-                                            {/* Transfer Center */}
-                                            <div className="flex flex-col gap-1 bg-white border border-indigo-100 rounded-xl p-3">
-                                                <label className="text-[9px] font-black uppercase tracking-wider text-indigo-400">Transfer Academic Center</label>
+                                            <div className="sm-fix">
+                                                <span className="sm-lab">Move to another centre</span>
                                                 <div className="flex gap-2">
-                                                    <select
-                                                        className="flex-1 py-1 px-2.5 bg-slate-50 border border-indigo-200 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-400 cursor-pointer"
-                                                        value={editCenter}
-                                                        onChange={(e) => setEditCenter(e.target.value)}
-                                                    >
-                                                        <option value="">-- Select Target Center --</option>
-                                                        {Object.entries(CENTERS).map(([id, info]) => (
-                                                            <option key={id} value={id}>{info.name}</option>
-                                                        ))}
+                                                    <select className="jb-input" value={editCenter} onChange={(e) => setEditCenter(e.target.value)} aria-label="Centre">
+                                                        <option value="">Pick a centre</option>
+                                                        {Object.entries(CENTERS).map(([id, info]) => <option key={id} value={id}>{info.name}</option>)}
                                                     </select>
-                                                    <button
-                                                        onClick={handleTransferCenter}
-                                                        disabled={transferLoading || !editCenter || editCenter === student.centerId}
-                                                        className="bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded-lg text-[10px] font-black transition disabled:opacity-40 whitespace-nowrap"
-                                                    >
-                                                        {transferLoading ? '...' : 'Transfer'}
-                                                    </button>
+                                                    <button type="button" onClick={handleTransferCenter} disabled={transferLoading || !editCenter || editCenter === student.centerId} className="jb-act jb-act-line">{transferLoading ? '…' : 'Move'}</button>
                                                 </div>
                                             </div>
-
-                                            {/* Correct Total Fee */}
-                                            <div className="flex flex-col gap-1 bg-white border border-red-100 rounded-xl p-3">
-                                                <label className="text-[9px] font-black uppercase tracking-wider text-slate-400">Correct Total Fee Amount</label>
+                                            <div className="sm-fix">
+                                                <span className="sm-lab">Correct the total fee</span>
                                                 <div className="flex gap-2">
-                                                    <div className="relative flex-1">
-                                                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">₹</span>
-                                                        <input
-                                                            type="number"
-                                                            className="pl-5 pr-2.5 py-1 w-full bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-amber-400"
-                                                            value={editFee}
-                                                            onChange={(e) => setEditFee(e.target.value)}
-                                                        />
-                                                    </div>
-                                                    <button
-                                                        onClick={handleUpdateFee}
-                                                        disabled={editFeeLoading || !editFee}
-                                                        className="bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1 rounded-lg text-[10px] font-black transition disabled:opacity-40"
-                                                    >
-                                                        {editFeeLoading ? '...' : 'Correct'}
-                                                    </button>
+                                                    <span className="sm-amount sm-amount-sm flex-1"><i>₹</i><input type="number" value={editFee} onChange={(e) => setEditFee(e.target.value)} aria-label="Total fee" /></span>
+                                                    <button type="button" onClick={handleUpdateFee} disabled={editFeeLoading || !editFee} className="jb-act jb-act-line">{editFeeLoading ? '…' : 'Correct'}</button>
                                                 </div>
                                             </div>
-
-                                            {/* Delete Admission */}
-                                            <div className="bg-red-100/30 border border-red-200 rounded-xl p-3 flex flex-col gap-1">
-                                                <p className="text-[10px] text-red-750 font-bold">Delete Student Admission</p>
-                                                <p className="text-[8px] text-red-500 leading-relaxed font-medium">
-                                                    Permanently deletes this record from databases.
-                                                </p>
-                                                <button
-                                                    onClick={handleDeleteAdmission}
-                                                    className="mt-1 w-full flex items-center justify-center gap-1 bg-red-600 hover:bg-red-700 text-white py-1.5 rounded-lg text-[10px] font-black transition shadow-sm"
-                                                >
-                                                    <X className="w-3 h-3" /> Delete Admission
-                                                </button>
+                                            <div className="sm-danger">
+                                                <div className="min-w-0 flex-1">
+                                                    <b className="block text-[13.5px]">Delete this admission</b>
+                                                    <span className="text-[12px]">Removes the record for good. You will be asked to confirm.</span>
+                                                </div>
+                                                <button type="button" onClick={handleDeleteAdmission} className="jb-act" style={{ background: 'var(--late)', color: '#fff' }}><Trash2 className="w-3.5 h-3.5 inline -mt-0.5" /> Delete</button>
                                             </div>
                                         </div>
-                                    </div>
+                                    </details>
                                 )}
                             </div>
                         )}
                     </div>
                 </div>
-
             </div>
 
-            {/* INSTALMENT PROOF MODAL */}
+            {/* INSTALMENT PROOF VIEWER */}
             {proofView && (
                 <div className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-sm flex justify-center items-center p-4" onClick={() => setProofView(null)} role="dialog" aria-label="Payment proof">
                     <button className="absolute top-6 right-6 text-white/60 hover:text-white transition p-2 bg-white/10 rounded-full" aria-label="Close proof">
@@ -1314,30 +979,23 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
                     ) : (
                         <img src={proofView.url} alt="Payment proof" className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl border border-white/20" onClick={(e) => e.stopPropagation()} />
                     )}
-                    <a href={proofView.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-white/10 text-white px-4 py-2 rounded-full text-xs font-bold border border-white/20 hover:bg-white/20">
+                    <a href={proofView.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-white/10 text-white px-4 py-2 rounded-full text-xs font-bold border border-white/20">
                         Open in new tab
                     </a>
                 </div>
             )}
 
-            {/* PROOF PREVIEW MODAL */}
+            {/* TOKEN PROOF VIEWER */}
             {showProof && student.proofImage && (
-                <div className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-sm flex justify-center items-center p-4 animate-in fade-in duration-200" onClick={() => setShowProof(false)}>
-                    <button className="absolute top-6 right-6 text-white/50 hover:text-white transition p-2 bg-white/10 rounded-full">
+                <div className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-sm flex justify-center items-center p-4" onClick={() => setShowProof(false)}>
+                    <button className="absolute top-6 right-6 text-white/50 hover:text-white transition p-2 bg-white/10 rounded-full" aria-label="Close proof">
                         <X className="w-8 h-8" />
                     </button>
-                    <img
-                        src={student.proofImage}
-                        alt="Payment Proof"
-                        className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl border border-white/20"
-                        onClick={(e) => e.stopPropagation()}
-                    />
-                    <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-black/50 text-white px-4 py-2 rounded-full text-xs font-mono border border-white/10">
-                        Press ESC or Click Outside to Close
-                    </div>
+                    <img src={student.proofImage} alt="Payment proof" className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl border border-white/20" onClick={(e) => e.stopPropagation()} />
                 </div>
             )}
         </div>
+        </Layer>
     );
 };
 

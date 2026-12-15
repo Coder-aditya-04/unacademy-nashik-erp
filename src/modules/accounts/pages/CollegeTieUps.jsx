@@ -3,6 +3,7 @@ import { getCachedAdmissions } from '../../../services/cacheService';
 import { Link } from 'react-router-dom';
 import { Tile, Count, Avatar, Contact, Empty, Seg } from '../../../components/j';
 import { programLabel } from '../../j/data';
+import { ic } from '../../../components/Ico';
 
 const CollegeTieUps = () => {
     const [students, setStudents] = useState([]);
@@ -74,7 +75,7 @@ const CollegeTieUps = () => {
                     </div>
                 ) : (
                     <select className={sel} value={collegeFilter} onChange={e => setCollegeFilter(e.target.value)} aria-label="College">
-                        {colleges.map(c => <option key={c} value={c}>{c === 'ALL' ? 'All colleges' : c}</option>)}
+                        {colleges.map(c => <option key={c} value={c}>{ic(c === 'ALL' ? 'All colleges' : c)}</option>)}
                     </select>
                 )}
             </div>
@@ -88,18 +89,18 @@ const CollegeTieUps = () => {
                     <div key={item.id} className="flex items-center gap-3 px-5 py-3.5 flex-wrap jb-rise" style={{ borderTop: n ? '1px solid var(--line)' : 0, animationDelay: `${Math.min(n, 10) * 25}ms` }}>
                         <Avatar name={item.studentName} />
                         <Link to={'/staff/student/' + item.id} className="min-w-0 flex-1 basis-[180px]">
-                            <p className="font-bold text-[15px] truncate">{item.studentName}</p>
-                            <p className="text-[12.5px] truncate" style={{ color: 'var(--muted)' }}>{programLabel(item.program)} · Roll {item.rollNumber || 'not given yet'}</p>
+                            <p className="font-bold text-[15px] truncate">{ic(item.studentName)}</p>
+                            <p className="text-[12.5px] truncate" style={{ color: 'var(--muted)' }}>{programLabel(item.program)} · Roll {ic(item.rollNumber || 'not given yet')}</p>
                         </Link>
-                        <span className="px-2.5 py-1 rounded-full text-[12px] font-bold" style={{ background: 'var(--t-lilac)' }}>{item.tieUpCollege}</span>
+                        <span className="px-2.5 py-1 rounded-full text-[12px] font-bold" style={{ background: 'var(--t-lilac)' }}>{ic(item.tieUpCollege)}</span>
                         <span className="text-[12.5px] w-[90px]" style={{ color: 'var(--muted)' }}>
-                            {item.createdAt?.seconds ? new Date(item.createdAt.seconds * 1000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '—'}
+                            {ic(item.createdAt?.seconds ? new Date(item.createdAt.seconds * 1000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '—')}
                         </span>
                         <Contact name={item.studentName} phone={item.phone} who="student" />
                     </div>
                 ))}
             </div>
-            {!loading && <p className="text-right text-[12px]" style={{ color: 'var(--muted)' }}>Showing {filteredList.length} of {students.length}</p>}
+            {!loading && <p className="text-right text-[12px]" style={{ color: 'var(--muted)' }}>Showing {ic(filteredList.length)} of {ic(students.length)}</p>}
         </div>
     );
 };

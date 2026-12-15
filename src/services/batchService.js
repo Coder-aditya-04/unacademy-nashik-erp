@@ -80,10 +80,11 @@ export const fetchRealBatchEnrollments = async (centerId) => {
         admissions.forEach(data => {
             const batchName = data.batchAssigned;
             const status = data.status || 'ACTIVE'; // Fallback to ACTIVE if legacy record has no status
-            const docCenterId = data.centerId;
+            // Old College Road records were saved with an empty centre.
+            const docCenterId = data.centerId || 'UN_COLLEGE';
 
             // Filter by centerId if provided
-            if (centerId && docCenterId !== centerId) {
+            if (centerId && centerId !== 'ALL' && docCenterId !== centerId) {
                 return;
             }
 

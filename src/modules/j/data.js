@@ -8,7 +8,7 @@ export const CENTRES = [
     { value: 'ALL', label: 'All' },
     { value: 'UN_NASHIK_RD', label: 'Nashik Road' },
     { value: 'UN_COLLEGE', label: 'College Road' },
-    { value: 'PRAYAS', label: 'Prayaas' },
+    // Prayaas closed (4 Dec 2026): not offered as a filter; old records still show by name.
 ];
 export const CENTRE_NAME = { UN_NASHIK_RD: 'Nashik Road', UN_COLLEGE: 'College Road', PRAYAS: 'Prayaas' };
 export const CENTRE_TONE = { UN_NASHIK_RD: 'var(--ok)', UN_COLLEGE: 'var(--coral)', PRAYAS: '#7E9CC0' };

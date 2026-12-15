@@ -1,7 +1,7 @@
 // Records a payment or refund on an admission (paymentService.js keeps the token and reminder helpers). Shared by the student
 // profile's Fees tab and the older StudentManager tools.
 import { db } from '../firebase';
-import { doc, arrayUnion, Timestamp, runTransaction, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, arrayUnion, Timestamp, runTransaction, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { clearAdmissionsCache } from './cacheService';
 import { uploadProof, checkProofFile, newPaymentId } from './proofService';
 
@@ -10,7 +10,9 @@ export const PAY_MODES = ['KAP Online (RTGS/NEFT)', 'Cash', 'Cheque', 'KAP QR (A
 export const canRecordPayment = (role) => ['DIRECTOR', 'ACCOUNTANT', 'ADMIN'].includes(String(role || '').toUpperCase());
 
 // Throws with a plain message when something is wrong.
-export const recordPayment = async ({ student, refund = false, amount, mode = 'Cash', remarks = '', proofFile = null, userProfile }) => {
+// From the front desk queue (paymentIntake.js): pass `intake`; its proof is
+// already uploaded and the intake is marked VERIFIED in the same transaction.
+export const recordPayment = async ({ student, refund = false, amount, mode = 'Cash', remarks = '', proofFile = null, userProfile, intake = null }) => {
     const amountVal = Number(amount);
     if (!(amountVal > 0)) throw new Error('Enter an amount greater than zero.');
     const fileProblem = checkProofFile(proofFile);
@@ -18,11 +20,13 @@ export const recordPayment = async ({ student, refund = false, amount, mode = 'C
 
     const studentRef = doc(db, 'admissions', student.id);
     // Every payment gets an id so its proof can live at proofs/{admissionId}/{paymentId}.
-    const paymentId = newPaymentId();
-    const proofPath = proofFile ? await uploadProof(student.id, paymentId, proofFile) : null;
+    const paymentId = intake?.proofId || newPaymentId();
+    const proofPath = proofFile ? await uploadProof(student.id, paymentId, proofFile) : (intake?.proofPath || null);
+    const proofType = proofFile ? proofFile.type : intake?.proofType;
     const newPayment = {
         id: paymentId,
-        ...(proofPath && { proofPath, proofType: proofFile.type }),
+        ...(proofPath && { proofPath, proofType: proofType || null }),
+        ...(intake && { takenBy: intake.takenByName || 'Front desk', intakeId: intake.id, ...(intake.note && { remarks: intake.note }) }),
         amount: refund ? -amountVal : amountVal,
         date: Timestamp.now(),
         mode,
@@ -35,6 +39,11 @@ export const recordPayment = async ({ student, refund = false, amount, mode = 'C
     await runTransaction(db, async (tx) => {
         const snap = await tx.get(studentRef);
         if (!snap.exists()) throw new Error('Admission record not found.');
+        const intakeRef = intake ? doc(db, 'payment_intakes', intake.id) : null;
+        if (intakeRef) {
+            const i = await tx.get(intakeRef);
+            if (!i.exists() || i.data().status !== 'PENDING') throw new Error('Someone has already settled this payment.');
+        }
         const fresh = snap.data();
         const freshPaid = Number(fresh.totalPaid) || 0;
         const update = { payments: [...(fresh.payments || []), newPayment] };
@@ -46,6 +55,7 @@ export const recordPayment = async ({ student, refund = false, amount, mode = 'C
             update.totalPaid = freshPaid + amountVal;
         }
         tx.update(studentRef, update);
+        if (intakeRef) tx.update(intakeRef, { status: 'VERIFIED', paymentId, settledById: userProfile?.uid || '', settledByName: userProfile?.name || 'Accounts', settledAt: serverTimestamp() });
     });
     clearAdmissionsCache();
 
@@ -71,4 +81,19 @@ export const recordPayment = async ({ student, refund = false, amount, mode = 'C
         } catch (e) { console.warn('Could not sync to lead timeline:', e); }
     }
     return { paymentId };
+};
+
+// Dropout (Aditya, 6–7 Dec 2026): the student leaves. Fee reminders, Recovery
+// and the batch stop counting them; Refunds & dropouts counts them. Any refund
+// is saved first through recordPayment (refund: true).
+export const LEFT_REASONS = ['Joined another institute', 'Shifted city', 'Fees', 'Health', 'Not happy with classes', 'Other'];
+export const markLeft = async (a, { why, note = '', back = false }, userProfile) => {
+    const who = userProfile?.name || 'Team';
+    await updateDoc(doc(db, 'admissions', a.id), back
+        ? { status: a.statusBeforeLeft || 'ACTIVE', leftReason: null, leftNote: null, leftAt: null, leftBy: null, statusBeforeLeft: null, updatedAt: serverTimestamp() }
+        : { statusBeforeLeft: a.status || 'ACTIVE', status: 'DROPPED', leftReason: why, leftNote: String(note || '').trim(), leftAt: serverTimestamp(), leftBy: who, nextPaymentDate: null, updatedAt: serverTimestamp() });
+    if (a.leadId) {
+        await updateDoc(doc(db, 'leads', a.leadId), { timeline: arrayUnion({ type: 'NOTE', result: back ? 'Back to active' : 'Student left', note: back ? `Marked active again by ${who}` : `${why}${String(note || '').trim() ? ` · ${String(note).trim()}` : ''}`, date: new Date(), by: who }) }).catch(() => {});
+    }
+    clearAdmissionsCache();
 };

@@ -5,16 +5,20 @@ import { FullTimeline, RatingPicker, RatingTag } from '../../../components/j/Lea
 import { buildTimeline } from '../../../utils/timeline';
 import { rememberRecent } from '../../../utils/recent';
 import { db } from '../../../firebase';
-import { doc, getDoc } from 'firebase/firestore'; // Import Firestore functions
+import { doc, getDoc } from 'firebase/firestore';
+import { isCounsellor, ymdLocal } from '../../../utils/targets';
 import { Card, Empty, Contact, Layer } from '../../../components/j';
 import { CENTRE_NAME, centreOf, programLabel } from '../../j/data';
+import { Ico, ic } from '../../../components/Ico';
 import AddLead from './AddLead'; // Import logic-rich form
+import { isClosedStatus, closeLabel, useLeadOptions } from '../../../utils/leadOptions';
 
 const LeadDetails = ({ userProfile }) => {
     const { id } = useParams(); // Get Lead ID from URL
     const navigate = useNavigate();
 
     const [lead, setLead] = useState(null);
+    const { allClose } = useLeadOptions(); // Lost, Duplicate… plus the Director's own
     const [loading, setLoading] = useState(true);
     const [editingLead, setEditingLead] = useState(null); // Edit Mode State
 
@@ -25,6 +29,9 @@ const LeadDetails = ({ userProfile }) => {
     const [nextDate, setNextDate] = useState(''); // New State for Date
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [ratingBusy, setRatingBusy] = useState(false);
+    // Counselling is marked done when a fee quote is saved (Manager, 5 Dec 2026).
+    const todayYmd = ymdLocal();
+    const counselledToday = lead && (lead.counselledOn === todayYmd || (lead.walkInDay === todayYmd && lead.walkIn?.status === 'DONE'));
 
     // Load Lead Data
     useEffect(() => {
@@ -163,7 +170,14 @@ const LeadDetails = ({ userProfile }) => {
     const isBde = userProfile?.role === 'BDE';
     const today = new Date().toISOString().split('T')[0];
     const due = lead.nextFollowUp && lead.nextFollowUp <= today;
-    const statusTone = ['CONVERTED', 'ADMISSION_TAKEN', 'TOKEN_PAID'].includes(lead.status) ? 'jb-tag-ok' : ['REFUNDED', 'REJECTED', 'NOT_INTERESTED', 'LOST'].includes(lead.status) ? 'jb-tag-late' : 'jb-tag-next';
+    const statusTone = ['CONVERTED', 'ADMISSION_TAKEN', 'TOKEN_PAID'].includes(lead.status) ? 'jb-tag-ok' : isClosedStatus(lead.status) ? 'jb-tag-late' : 'jb-tag-next';
+    const closed = isClosedStatus(lead.status);
+    const setStage = async (st) => {
+        if (!st || st === lead.status) return;
+        const label = st === 'FOLLOW_UP' ? 'Open again' : (closeLabel(st) || st);
+        const r = await addInteraction(id, { type: 'NOTE', result: st === 'FOLLOW_UP' ? 'Enquiry opened again' : `Stage: ${label}`, note: '', newStatus: st }, userProfile);
+        if (r.success) fetchLead(); else alert('Could not save the stage. Try again.');
+    };
     const about = [
         ['📞 Student phone', lead.phone], ['👪 Parent phone', lead.parentPhone], ['🎓 Course', programLabel(lead.courseInterest)],
         ['🏫 Class', lead.currentStandard || lead.currentClass], ['📚 Board', lead.board], ['🏠 Area', lead.address || lead.city],
@@ -188,29 +202,30 @@ const LeadDetails = ({ userProfile }) => {
 
             <div className="flex items-center justify-between gap-2">
                 <button type="button" className="jb-act jb-act-soft" onClick={() => navigate('/staff/leads')}>← Back</button>
-                {lead.admissionId && <button type="button" className="jb-act jb-act-line" onClick={() => navigate(`/staff/student/${lead.admissionId}`)}>🎓 Open student profile</button>}
+                {lead.admissionId && <button type="button" className="jb-act jb-act-line" onClick={() => navigate(`/staff/student/${lead.admissionId}`)}><Ico e="🎓" /> Open student profile</button>}
             </div>
 
             {/* Header card */}
             <section className="jb-card jb-rise relative overflow-hidden flex flex-col gap-4" style={{ padding: '24px 26px' }}>
-                <span aria-hidden="true" className="absolute rounded-full" style={{ right: -60, top: -80, width: 280, height: 280, background: 'var(--t-blue)', opacity: .5 }} />
-                <span aria-hidden="true" className="absolute rounded-full" style={{ right: 150, top: -120, width: 200, height: 200, background: 'var(--t-butter)', opacity: .45 }} />
-                <div className="relative flex flex-col lg:flex-row lg:items-center gap-5">
+                <span aria-hidden="true" className="absolute rounded-full pointer-events-none" style={{ right: -40, top: -120, width: 320, height: 320, background: 'var(--t-blue)', opacity: .7, filter: 'blur(48px)' }} />
+                <span aria-hidden="true" className="absolute rounded-full pointer-events-none" style={{ right: 220, top: -140, width: 220, height: 220, background: 'var(--t-butter)', opacity: .6, filter: 'blur(48px)' }} />
+                <div className="relative flex flex-wrap items-center gap-x-5 gap-y-4">
                     <span className="w-[96px] h-[96px] rounded-[30px] flex items-center justify-center text-[34px] font-extrabold tracking-tight shrink-0" style={{ background: 'var(--t-coral)' }}>{(lead.studentName || '?').split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')}</span>
-                    <div className="flex-1 min-w-0">
-                        <h1 className="text-[28px] sm:text-[36px] font-extrabold tracking-[-.025em] leading-tight">{lead.studentName}</h1>
-                        <p className="text-[14px] mt-0.5" style={{ color: 'var(--muted)' }}>{programLabel(lead.courseInterest) || 'Course not set'} · {CENTRE_NAME[centreOf(lead)] || 'Centre not set'}</p>
+                    <div className="min-w-0" style={{ flex: '1 1 340px' }}>
+                        <h1 className="text-[28px] sm:text-[36px] font-extrabold tracking-[-.025em] leading-[1.08] text-balance">{ic(lead.studentName)}</h1>
+                        <p className="text-[14px] mt-0.5" style={{ color: 'var(--muted)' }}>{ic(programLabel(lead.courseInterest) || 'Course not set')} · {ic(CENTRE_NAME[centreOf(lead)] || 'Centre not set')}</p>
                         <div className="flex flex-wrap gap-2 mt-3">
-                            <span className={`jb-tag ${statusTone}`}>{String(lead.status || 'NEW').replace(/_/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase())}</span>
+                            <span className={`jb-tag ${statusTone}`}>{ic(closeLabel(lead.status) || String(lead.status || 'NEW').replace(/_/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase()))}</span>
                             <RatingTag lead={lead} />
-                            {lead.nextFollowUp && <span className={`jb-tag ${due ? 'jb-tag-late' : 'jb-tag-soft'}`}>⏰ Call back {new Date(lead.nextFollowUp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>}
-                            {lead.source && <span className="jb-tag jb-tag-soft">📥 {String(lead.source).replace(/_/g, ' ').toLowerCase()}</span>}
+                            {lead.nextFollowUp && <span className={`jb-tag ${due ? 'jb-tag-late' : 'jb-tag-soft'}`}><Ico e="⏰" /> Call back {new Date(lead.nextFollowUp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>}
+                            {lead.source && <span className="jb-tag jb-tag-soft"><Ico e="📥" /> {String(lead.source).replace(/_/g, ' ').toLowerCase()}</span>}
                         </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 ml-auto">
                         <Contact name={lead.studentName} phone={lead.parentPhone || lead.phone} labelled who={lead.parentPhone ? 'parent' : 'student'} message={message} />
                         {lead.parentPhone && lead.phone && lead.parentPhone !== lead.phone && <Contact name={lead.studentName} phone={lead.phone} who="student" message={message} />}
-                        {canEdit && <button type="button" className="jb-act jb-act-line" onClick={() => setEditingLead(lead)}>✏️ Edit</button>}
+                        {isCounsellor(userProfile?.role) && counselledToday && <span className="jb-tag jb-tag-ok" title="Marked when the fee quote was saved"><Ico e="✅" /> Counselled today</span>}
+                        {canEdit && <button type="button" className="jb-act jb-act-line" onClick={() => setEditingLead(lead)}><Ico e="✏️" /> Edit</button>}
                     </div>
                 </div>
                 <div className="relative flex flex-wrap items-center justify-between gap-3 pt-4" style={{ borderTop: '1px solid var(--track)' }}>
@@ -222,39 +237,47 @@ const LeadDetails = ({ userProfile }) => {
                             catch (e) { console.error(e); alert('Could not save the rating. Try again.'); }
                             setRatingBusy(false);
                         }} />
+                        {canEdit && !lead.admissionId && (
+                            <label className="flex items-center gap-2 text-[12px] font-bold" style={{ color: 'var(--muted)' }}>STAGE
+                                <select className="jb-act jb-act-line" aria-label="Stage" value={closed ? lead.status : ''} onChange={(e) => setStage(e.target.value || 'FOLLOW_UP')} style={{ fontSize: 12.5, padding: '5px 10px' }}>
+                                    <option value="">Open (still working)</option>
+                                    {allClose.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                                </select>
+                            </label>
+                        )}
                     </div>
                     {!isBde && (
                         <div className="flex flex-wrap gap-2">
-                            <button type="button" className="jb-act jb-act-line" onClick={() => navigate('/staff/calculator', { state: { leadId: lead.id, prefillName: lead.studentName, prefillCourse: lead.courseInterest, centerId: lead.centerId } })}>🧮 Fee quote</button>
-                            {!lead.admissionId && <button type="button" className="jb-act jb-act-ink" onClick={() => navigate('/staff/take-admission', { state: { lead: { ...lead }, quote: { finalFee: lead.budgetQuoted || 0, selectedProgram: lead.courseInterest } } })}>🎓 Take admission</button>}
+                            <button type="button" className="jb-act jb-act-line" onClick={() => navigate('/staff/calculator', { state: { leadId: lead.id, prefillName: lead.studentName, prefillCourse: lead.courseInterest, centerId: lead.centerId } })}><Ico e="🧮" /> Fee quote</button>
+                            {!lead.admissionId && <button type="button" className="jb-act jb-act-ink" onClick={() => navigate('/staff/take-admission', { state: { lead: { ...lead }, quote: { finalFee: lead.budgetQuoted || 0, selectedProgram: lead.courseInterest } } })}><Ico e="🎓" /> Take admission</button>}
                         </div>
                     )}
                 </div>
             </section>
 
             <div className="jb-grid21">
-                <Card title="🧭 Journey with us" sub="Every call, change, rating and payment, from telecaller to Director" delay={120}>
-                    <FullTimeline events={buildTimeline({ lead: { ...lead, timeline: timelineEvents }, admission: lead.admissionDetails })} />
+                <Card title="🧭 Journey with us" sub="Every call, note and payment" delay={120}>
+                    <FullTimeline events={buildTimeline({ lead: { ...lead, timeline: timelineEvents }, admission: lead.admissionDetails })} user={userProfile} phones={[lead.phone, lead.parentPhone, lead.fatherPhone, lead.motherPhone, lead.studentPhone, lead.alternatePhone]} />
                 </Card>
 
                 <div className="flex flex-col gap-4">
-                    <Card title="✍️ Log what happened" sub="It goes on the journey for everyone to see" delay={160}>
+                    <Card title="✍️ Log what happened" sub="The whole team can see it" delay={160}>
                         <form onSubmit={handleLogSubmit} className="flex flex-col gap-3">
                             <div className="flex flex-wrap gap-1.5">
                                 {TYPES.map(([t, label]) => (
-                                    <button key={t} type="button" className={`jb-act ${logType === t ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 11px', fontSize: 13 }} onClick={() => { setLogType(t); setLogResult(''); }}>{label}</button>
+                                    <button key={t} type="button" className={`jb-act ${logType === t ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 11px', fontSize: 13 }} onClick={() => { setLogType(t); setLogResult(''); }}>{ic(label)}</button>
                                 ))}
                             </div>
                             <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Result">
                                 {RESULTS[logType].map(r => (
-                                    <button key={r} type="button" role="radio" aria-checked={logResult === r} className={`jb-act ${logResult === r ? 'jb-act-ink' : 'jb-act-soft'}`} style={{ padding: '6px 10px', fontSize: 12.5 }} onClick={() => setLogResult(r)}>{r}</button>
+                                    <button key={r} type="button" role="radio" aria-checked={logResult === r} className={`jb-act ${logResult === r ? 'jb-act-ink' : 'jb-act-soft'}`} style={{ padding: '6px 10px', fontSize: 12.5 }} onClick={() => setLogResult(r)}>{ic(r)}</button>
                                 ))}
                             </div>
                             <textarea className="jb-input" rows={3} placeholder="What did they say?" value={logNote} onChange={(e) => setLogNote(e.target.value)} />
                             <label className="text-[12px] font-bold" style={{ color: 'var(--muted)' }}>NEXT CALL-BACK
                                 <input type="date" className="jb-input mt-1" value={nextDate} min={today} onChange={(e) => setNextDate(e.target.value)} />
                             </label>
-                            <button type="submit" disabled={isSubmitting || !logResult} className="jb-act jb-act-ink justify-center">{isSubmitting ? 'Saving…' : 'Save'}</button>
+                            <button type="submit" disabled={isSubmitting || !logResult} className="jb-act jb-act-ink justify-center">{ic(isSubmitting ? 'Saving…' : 'Save')}</button>
                         </form>
                     </Card>
 
@@ -262,7 +285,7 @@ const LeadDetails = ({ userProfile }) => {
                         <dl className="flex flex-col">
                             {about.map(([k, x], i) => (
                                 <div key={k} className="flex justify-between gap-3 py-2 text-[13.5px]" style={{ borderTop: i ? '1px solid var(--track)' : 'none' }}>
-                                    <dt style={{ color: 'var(--muted)' }}>{k}</dt><dd className="font-bold text-right break-words min-w-0">{x}</dd>
+                                    <dt style={{ color: 'var(--muted)' }}>{ic(k)}</dt><dd className="font-bold text-right break-words min-w-0">{ic(x)}</dd>
                                 </div>
                             ))}
                         </dl>

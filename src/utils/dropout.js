@@ -12,8 +12,8 @@ export const refundOf = (a) => {
     const last = neg[neg.length - 1];
     const amount = Number(a.refundAmount) || neg.reduce((x, p) => x + Math.abs(Number(p.amount) || 0), 0);
     return {
-        amount, ms: ms(last?.date) || ms(a.refundDate) || ms(a.lastUpdated) || ms(a.createdAt),
-        mode: last?.mode || '', note: a.refundReason || a.refundRemarks || last?.remarks || last?.note || '',
+        amount, ms: ms(last?.date) || ms(a.leftAt) || ms(a.refundDate) || ms(a.lastUpdated) || ms(a.createdAt),
+        mode: last?.mode || '', note: a.refundReason || a.refundRemarks || last?.remarks || last?.note || [a.leftReason, a.leftNote].filter(Boolean).join(' · ') || '',
     };
 };
 

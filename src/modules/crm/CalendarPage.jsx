@@ -12,8 +12,10 @@ import { useToast } from '../../components/j/context';
 import { DAY, dayStart, lakh } from '../../components/j/util';
 import { CENTRES, inCentre, programLabel } from '../j/data';
 import { normaliseRole } from '../../utils/navItems';
+import { ic } from '../../components/Ico';
+import { isClosedStatus } from '../../utils/leadOptions';
 
-const CLOSED = ['NOT_INTERESTED', 'REJECTED', 'LOST', 'CLOSED', 'REFUNDED', 'CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'];
+const CLOSED = { includes: (st) => isClosedStatus(st) || ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'].includes(st) }; // built-in and custom closed stages
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const mondayOf = (ms) => { const d = new Date(dayStart(ms)); const back = (d.getDay() + 6) % 7; return dayStart(d.getTime() - back * DAY); };
 const isHot = (l) => /hot/i.test(l.temperature || l.priority || '') || l.isHot === true;
@@ -41,8 +43,8 @@ const Block = ({ ev, on, onPick, style }) => (
     <button type="button" onClick={() => onPick(ev.id)} aria-pressed={on}
         className="jb-rise w-full text-left rounded-xl px-2.5 py-1.5 overflow-hidden transition-shadow"
         style={{ background: KINDS[ev.kind].bg, boxShadow: on ? '0 0 0 2px var(--ink)' : 'none', ...style }}>
-        <b className="block text-[12.5px] truncate" title={`${KINDS[ev.kind].verb} ${ev.l.studentName || ''}`}>{ev.l.studentName || 'Enquiry'}{ev.hot ? ' 🔥' : ''}</b>
-        <span className="block text-[11px] truncate" style={{ color: 'var(--sub)' }}>{KINDS[ev.kind].e} {ev.time != null ? clock(ev.time) : 'Any time'}{ev.late ? ' · missed' : ''}</span>
+        <b className="block text-[12.5px] truncate" title={`${KINDS[ev.kind].verb} ${ev.l.studentName || ''}`}>{ic(ev.l.studentName || 'Enquiry')}{ic(ev.hot ? ' 🔥' : '')}</b>
+        <span className="block text-[11px] truncate" style={{ color: 'var(--sub)' }}>{ic(KINDS[ev.kind].e)} {ic(ev.time != null ? clock(ev.time) : 'Any time')}{ic(ev.late ? ' · missed' : '')}</span>
     </button>
 );
 
@@ -55,6 +57,11 @@ const CalendarPage = ({ userProfile }) => {
     const [who, setWho] = useState('ALL');
     const [week, setWeek] = useState(() => mondayOf(Date.now()));
     const [sel, setSel] = useState(null);
+    const [allMissed, setAllMissed] = useState(false);
+    const openMissed = () => {
+        setAllMissed(true);
+        setTimeout(() => document.getElementById('cal-missed')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    };
 
     useEffect(() => subscribeToLeads(userProfile, (d) => setLeads(Array.isArray(d) ? d : [])), [userProfile]);
 
@@ -97,7 +104,7 @@ const CalendarPage = ({ userProfile }) => {
             <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 jb-rise">
                 <div>
                     <h2 className="jb-h text-[32px] sm:text-[42px] leading-tight">Counsellor calendar</h2>
-                    <p className="jb-sub text-[14.5px] mt-1">{label(week, { day: 'numeric' })} to {label(last, { day: 'numeric', month: 'long' })} · {v.all.length} {v.all.length === 1 ? 'block' : 'blocks'} planned for {whoName}</p>
+                    <p className="jb-sub text-[14.5px] mt-1">{label(week, { day: 'numeric' })} to {label(last, { day: 'numeric', month: 'long' })} · {ic(v.all.length)} {ic(v.all.length === 1 ? 'block' : 'blocks')} planned for {ic(whoName)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {role === 'DIRECTOR' && <Seg size="sm" label="Centre" options={CENTRES} value={centre} onChange={setCentre} />}
@@ -109,14 +116,30 @@ const CalendarPage = ({ userProfile }) => {
                 <Tile tone="sage" emoji="📞" title="Calls this week" value={<Count value={v.kinds[0].n} />} sub={v.days.find(d => d.today) ? `${v.days.find(d => d.today).evs.length} today` : 'In the week shown'} />
                 <Tile tone="blue" emoji="🤝" title="Walk-ins and meetings" value={<Count value={v.kinds[1].n} />} sub="Centre visits booked" delay={60} />
                 <Tile tone="butter" emoji="🧮" title="Fee quotes" value={<Count value={v.kinds[2].n} />} sub="Parents deciding on a quote" delay={120} />
-                <Tile tone="coral" emoji="⏰" title="Missed" value={<Count value={v.missed.length} />} sub={v.none ? `${v.none} more with no date set` : 'Date passed, still open'} delay={180} />
+                <Tile tone="coral" emoji="⏰" title="Missed" value={<Count value={v.missed.length} />} sub={v.missed.length ? 'Tap to see the list' : 'Date passed, still open'} delay={180} onClick={v.missed.length ? openMissed : undefined} />
             </div>
 
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
                 <Card pad={20} delay={80}>
                     <div className="flex items-center justify-between gap-2 mb-3">
                         <b className="text-[15px]">{label(week, { day: 'numeric', month: 'short' })} – {label(last, { day: 'numeric', month: 'short', year: 'numeric' })}</b>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
+                            {(() => {
+                                const d = new Date(week + 3 * DAY); // the week's Thursday decides its month
+                                const jump = (y, mo) => setWeek(mondayOf(new Date(y, mo, 1).getTime() + 3 * DAY));
+                                const yNow = new Date().getFullYear();
+                                const sel = 'jb-input !w-auto !py-2 !rounded-full text-[13px] font-semibold';
+                                return (
+                                    <>
+                                        <select aria-label="Month" className={sel} value={d.getMonth()} onChange={e => jump(d.getFullYear(), Number(e.target.value))}>
+                                            {Array.from({ length: 12 }, (_, i) => <option key={i} value={i}>{new Date(2026, i, 1).toLocaleDateString('en-IN', { month: 'long' })}</option>)}
+                                        </select>
+                                        <select aria-label="Year" className={sel} value={d.getFullYear()} onChange={e => jump(Number(e.target.value), d.getMonth())}>
+                                            {[yNow - 1, yNow, yNow + 1].concat(d.getFullYear() > yNow + 1 || d.getFullYear() < yNow - 1 ? [d.getFullYear()] : []).map(y => <option key={y} value={y}>{y}</option>)}
+                                        </select>
+                                    </>
+                                );
+                            })()}
                             <button type="button" className="jb-act jb-act-line" onClick={() => setWeek(w => w - 7 * DAY)} aria-label="Previous week">‹</button>
                             <button type="button" className="jb-act jb-act-soft" onClick={() => setWeek(mondayOf(Date.now()))}>This week</button>
                             <button type="button" className="jb-act jb-act-line" onClick={() => setWeek(w => w + 7 * DAY)} aria-label="Next week">›</button>
@@ -162,7 +185,7 @@ const CalendarPage = ({ userProfile }) => {
                     <div className="md:hidden flex flex-col gap-3">
                         {v.days.map(d => (
                             <div key={d.key} className="rounded-2xl p-2.5" style={{ background: d.today ? 'var(--t-sage)' : 'var(--cream)' }}>
-                                <p className="text-[13px] font-extrabold px-1 mb-1.5">{label(d.ms, { weekday: 'short', day: 'numeric' })}{d.today ? ' · Today' : ''}</p>
+                                <p className="text-[13px] font-extrabold px-1 mb-1.5">{label(d.ms, { weekday: 'short', day: 'numeric' })}{ic(d.today ? ' · Today' : '')}</p>
                                 {d.evs.length === 0 ? <p className="text-[12px] px-1" style={{ color: 'var(--muted)' }}>Nothing booked</p>
                                     : <div className="flex flex-col gap-1.5">{d.evs.map(e => <Block key={e.id} ev={e} on={cur?.id === e.id} onPick={setSel} />)}</div>}
                             </div>
@@ -174,12 +197,12 @@ const CalendarPage = ({ userProfile }) => {
                     <Card delay={120}>
                         {!cur ? <Empty emoji="🌿">Nothing planned this week.</Empty> : (
                             <div key={cur.id} className="jb-rise">
-                                <span className="inline-block text-[12px] font-bold px-2.5 py-1 rounded-full" style={{ background: KINDS[cur.kind].bg }}>{KINDS[cur.kind].e} {KINDS[cur.kind].l}</span>
-                                <h3 className="jb-h text-[20px] mt-2 leading-tight">{KINDS[cur.kind].verb} {cur.l.studentName}{cur.hot ? ' 🔥' : ''}</h3>
+                                <span className="inline-block text-[12px] font-bold px-2.5 py-1 rounded-full" style={{ background: KINDS[cur.kind].bg }}>{ic(KINDS[cur.kind].e)} {ic(KINDS[cur.kind].l)}</span>
+                                <h3 className="jb-h text-[20px] mt-2 leading-tight">{ic(KINDS[cur.kind].verb)} {ic(cur.l.studentName)}{ic(cur.hot ? ' 🔥' : '')}</h3>
                                 <p className="text-[13px] mt-1" style={{ color: 'var(--muted)' }}>
-                                    {label(new Date(cur.key).getTime(), { weekday: 'short', day: 'numeric', month: 'short' })} · {cur.time != null ? clock(cur.time) : 'any time'}{cur.late ? ' · missed' : ''}
+                                    {label(new Date(cur.key).getTime(), { weekday: 'short', day: 'numeric', month: 'short' })} · {ic(cur.time != null ? clock(cur.time) : 'any time')}{ic(cur.late ? ' · missed' : '')}
                                 </p>
-                                <p className="text-[13px] mt-2">{programLabel(cur.l.courseInterest) || 'Course not noted'}{Number(cur.l.budgetQuoted) ? ` · quote ${lakh(cur.l.budgetQuoted)}` : ''}{cur.l.telecaller ? ` · from ${cur.l.telecaller}` : ''}</p>
+                                <p className="text-[13px] mt-2">{ic(programLabel(cur.l.courseInterest) || 'Course not noted')}{ic(Number(cur.l.budgetQuoted) ? ` · quote ${lakh(cur.l.budgetQuoted)}` : '')}{ic(cur.l.telecaller ? ` · from ${cur.l.telecaller}` : '')}</p>
                                 <div className="flex flex-wrap gap-2 mt-3">
                                     <Link to={`/staff/leads/${cur.id}`} className="jb-act jb-act-ink">Open and log</Link>
                                     <button type="button" className="jb-act jb-act-soft" onClick={() => moveNext(cur)}>Move to next day →</button>
@@ -193,19 +216,30 @@ const CalendarPage = ({ userProfile }) => {
                             {v.kinds.map(({ k, n }) => (
                                 <li key={k} className="flex items-center gap-2.5 text-[13.5px]">
                                     <span aria-hidden="true" className="w-3.5 h-3.5 rounded" style={{ background: KINDS[k].bg }} />
-                                    <span className="flex-1">{KINDS[k].e} {KINDS[k].l}</span><b className="tabular-nums">{n}</b>
+                                    <span className="flex-1">{ic(KINDS[k].e)} {ic(KINDS[k].l)}</span><b className="tabular-nums">{n}</b>
                                 </li>
                             ))}
                         </ul>
                     </Card>
-                    <Card title="⏰ Missed" sub="Date passed, enquiry still open" delay={200}>
+                    <div id="cal-missed" style={{ scrollMarginTop: 80 }}>
+                    <Card title="⏰ Missed" sub={`Call-back date passed, enquiry still open${v.none ? ` · ${v.none} more have no date` : ''}`} delay={200}>
                         {v.missed.length === 0 ? <Empty>No missed call-backs.</Empty> : (
                             <div className="flex flex-col gap-1.5">
-                                {v.missed.slice(0, 8).map(e => <Block key={e.id} ev={e} on={cur?.id === e.id} onPick={setSel} />)}
-                                {v.missed.length > 8 && <p className="text-[12px] text-center" style={{ color: 'var(--muted)' }}>+{v.missed.length - 8} more</p>}
+                                {[...v.missed].sort((a, b) => a.key.localeCompare(b.key)).slice(0, allMissed ? undefined : 8).map(e => (
+                                    <div key={e.id}>
+                                        <Block ev={e} on={cur?.id === e.id} onPick={setSel} />
+                                        <span className="block text-[11px] px-2.5 pt-0.5" style={{ color: 'var(--muted)' }}>Was due {label(new Date(e.key).getTime(), { day: 'numeric', month: 'short' })}</span>
+                                    </div>
+                                ))}
+                                {v.missed.length > 8 && (
+                                    <button type="button" className="jb-act jb-act-soft self-center" onClick={() => setAllMissed(a => !a)}>
+                                        {allMissed ? 'Show fewer' : `Show all ${v.missed.length}`}
+                                    </button>
+                                )}
                             </div>
                         )}
                     </Card>
+                    </div>
                 </div>
             </div>
         </div>

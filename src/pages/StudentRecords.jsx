@@ -7,6 +7,7 @@ import { balanceOf, phoneOf, programLabel } from '../modules/j/data';
 import { exportToCSV, formatAdmissionsForExport } from '../utils/exportUtils';
 import { fetchBatches } from '../services/batchService';
 import { subscribeAdmissions } from '../services/cacheService';
+import { Ico, ic } from '../components/Ico';
 
 const StudentRecords = ({ center, isManager, userProfile }) => {
     const navigate = useNavigate();
@@ -16,6 +17,7 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
     const [searchTerm, setSearchTerm] = useState("");
     const [viewCenter, setViewCenter] = useState(isManager ? (center?.id || 'UN_COLLEGE') : 'ALL');
     const [filterBatch, setFilterBatch] = useState("ALL");
+    const [city, setCity] = useState("ALL");
     const [lastSynced, setLastSynced] = useState(null);
 
     // Filters
@@ -75,7 +77,10 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
     }, [viewCenter, center, isManager]);
 
     // Client-side Filtering
+    const cityOf = (s) => String(s.city || '').trim().replace(/\b\w/g, c => c.toUpperCase());
+    const cities = [...new Set(admissions.map(cityOf).filter(Boolean))].sort();
     const filteredData = admissions.filter(student => {
+        if (city !== 'ALL' && cityOf(student) !== city) return false;
         const matchesSearch = (student.studentName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
             (student.phone || "").includes(searchTerm);
 
@@ -138,11 +143,11 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-tight">Students</h1>
-                    <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{loading ? 'Loading…' : `${filteredData.length} students · tap one to open the profile`}{lastSynced ? ` · live` : ''}</p>
+                    <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{ic(loading ? 'Loading…' : `${filteredData.length} students · tap one to open the profile`)}{ic(lastSynced ? ` · live` : '')}</p>
                 </div>
                 <button type="button" onClick={() => exportToCSV(formatAdmissionsForExport(filteredData), 'student_records')}
                     className="inline-flex items-center gap-2 h-[42px] px-4 rounded-full text-[13.5px] font-bold" style={{ background: 'var(--ink)', color: 'var(--on-ink)' }}>
-                    <Download className="w-4 h-4" /> Export ({filteredData.length})
+                    <Download className="w-4 h-4" /> Export ({ic(filteredData.length)})
                 </button>
             </div>
 
@@ -155,7 +160,7 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
             <Card pad={16}>
                 <div className="flex flex-col lg:flex-row gap-3 lg:items-center">
                     <label className="flex items-center gap-2 flex-1 rounded-full px-4 h-[44px]" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
-                        <span aria-hidden="true">🔎</span>
+                        <span aria-hidden="true"><Ico e="🔎" /></span>
                         <span className="sr-only">Search students</span>
                         <input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Name or phone"
                             className="flex-1 min-w-0 outline-none text-[14px]" style={{ border: 0, boxShadow: 'none', background: 'transparent' }} />
@@ -166,21 +171,24 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
                                 <option value="ALL">All centres</option>
                                 <option value="UN_COLLEGE">College Road</option>
                                 <option value="UN_NASHIK_RD">Nashik Road</option>
-                                <option value="PRAYAS">Prayaas</option>
                             </select>
                         )}
+                        <select aria-label="City" value={city} onChange={(e) => setCity(e.target.value)} className={`${sel} max-w-[180px]`}>
+                            <option value="ALL">All cities</option>
+                            {cities.map(c => <option key={c}>{ic(c)}</option>)}
+                        </select>
                         <select aria-label="Batch" value={filterBatch} onChange={(e) => setFilterBatch(e.target.value)} className={`${sel} max-w-[200px]`}>
                             <option value="ALL">All batches</option>
                             <option value="UNASSIGNED">No batch yet</option>
                             <option value="INVALID">Batch deleted</option>
-                            {batches.map(b => <option key={b.id} value={b.name}>{b.name}</option>)}
+                            {batches.map(b => <option key={b.id} value={b.name}>{ic(b.name)}</option>)}
                         </select>
                         <span className="inline-flex items-center gap-1.5 rounded-full px-3 h-[38px] text-[13px]" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
-                            <span aria-hidden="true">📅</span>
+                            <span aria-hidden="true"><Ico e="📅" /></span>
                             <input type="date" aria-label="From" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="bg-transparent outline-none" style={{ border: 0 }} />
                             <span style={{ color: 'var(--muted)' }}>to</span>
                             <input type="date" aria-label="To" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="bg-transparent outline-none" style={{ border: 0 }} />
-                            {(startDate || endDate) && <button type="button" aria-label="Clear dates" onClick={() => { setStartDate(''); setEndDate(''); }} className="font-bold" style={{ color: 'var(--coral)' }}>✕</button>}
+                            {(startDate || endDate) && <button type="button" aria-label="Clear dates" onClick={() => { setStartDate(''); setEndDate(''); }} className="font-bold" style={{ color: 'var(--coral)' }}><Ico e="✕" /></button>}
                         </span>
                     </div>
                 </div>
@@ -205,14 +213,14 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
                                         <div className="flex items-center gap-3 min-w-0">
                                             <Avatar name={s.studentName} />
                                             <div className="min-w-0">
-                                                <b className="block text-[14.5px] truncate">{s.studentName || 'No name'}</b>
+                                                <b className="block text-[14.5px] truncate">{ic(s.studentName || 'No name')}</b>
                                                 <p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>
-                                                    <span className="lg:hidden">{programLabel(s.program || s.programKey)} · </span>{s.rollNumber ? `Roll ${s.rollNumber}` : s.phone} · joined {renderDate(s.createdAt)}
+                                                    <span className="lg:hidden">{programLabel(s.program || s.programKey)} · </span>{ic(s.rollNumber ? `Roll ${s.rollNumber}` : s.phone)} · joined {renderDate(s.createdAt)}
                                                 </p>
-                                                <span className="inline-block mt-1 text-[11.5px] font-bold px-2 py-0.5 rounded-full" style={{ background: c.bg }}>{c.text}</span>
+                                                <span className="inline-block mt-1 text-[11.5px] font-bold px-2 py-0.5 rounded-full" style={{ background: c.bg }}>{ic(c.text)}</span>
                                             </div>
                                         </div>
-                                        <span className="hidden lg:block text-[13.5px] truncate" title={s.program || s.programKey}>{programLabel(s.program || s.programKey) || '—'}</span>
+                                        <span className="hidden lg:block text-[13.5px] truncate" title={s.program || s.programKey}>{ic(programLabel(s.program || s.programKey) || '—')}</span>
                                         <span className="hidden lg:block text-[13.5px] truncate">{s.batchAssigned || <span style={{ color: 'var(--muted)' }}>No batch yet</span>}</span>
                                         <b className="hidden lg:block text-right text-[14px]"><Money value={Number(s.totalPaid) || 0} /></b>
                                         <b className="hidden lg:block text-right text-[14px]" style={{ color: dueOf(s) ? 'var(--coral)' : 'var(--ok)' }}><Money value={dueOf(s)} /></b>

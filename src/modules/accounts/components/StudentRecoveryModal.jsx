@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { noteCall } from '../../../services/callTracker';
 import { X, Phone, Calendar, Clock, Send, MessageSquare } from 'lucide-react';
 import { db } from '../../../firebase';
 import { doc, updateDoc, arrayUnion, Timestamp, getDoc } from 'firebase/firestore';
@@ -136,7 +137,7 @@ const StudentRecoveryModal = ({ student, userProfile, onClose }) => {
 
                     <div className="grid grid-cols-2 gap-2 mt-2">
                         <button
-                            onClick={() => window.open(`tel:${student.phone}`)}
+                            onClick={() => { noteCall({ phone: student.phone, name: student.studentName }); window.open(`tel:${student.phone}`); }}
                             className="flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-lg text-sm font-semibold transition"
                         >
                             <Phone className="w-4 h-4" /> Call Now

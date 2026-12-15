@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fetchStaffPerformance, fetchBDEStats } from '../../../services/statsService';
 import { Trophy, TrendingUp, Users, Briefcase } from 'lucide-react';
+import { Ico, ic } from '../../../components/Ico';
 
 const PerformanceReport = ({ centerFilter }) => {
     const navigate = useNavigate();
@@ -41,7 +42,7 @@ const PerformanceReport = ({ centerFilter }) => {
                     <Trophy className="w-4 h-4 text-amber-500" /> Counsellor Leaderboard
                 </h3>
                 <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-1 rounded-md">
-                    {centerFilter === 'ALL' ? 'All Centers' : centerFilter}
+                    {ic(centerFilter === 'ALL' ? 'All Centers' : centerFilter)}
                 </span>
             </div>
 
@@ -68,7 +69,7 @@ const PerformanceReport = ({ centerFilter }) => {
                                 <td className="p-4">
                                     {index === 0 ? (
                                         <span className="bg-yellow-100 text-yellow-700 px-2 py-1 rounded-full text-xs font-bold border border-yellow-200">
-                                            #1 🏆
+                                            #1 <Ico e="🏆" />
                                         </span>
                                     ) : (
                                         <span className="text-gray-400 font-mono">#{index + 1}</span>
@@ -78,23 +79,23 @@ const PerformanceReport = ({ centerFilter }) => {
                                     <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center text-xs text-gray-600">
                                         {staff.name.charAt(0)}
                                     </div>
-                                    {staff.name}
+                                    {ic(staff.name)}
                                 </td>
                                 <td className="p-4 text-center text-gray-600">
-                                    <span className="font-bold text-blue-600">{staff.counselled}</span>
+                                    <span className="font-bold text-blue-600">{ic(staff.counselled)}</span>
                                     <span className="text-gray-400 text-xs mx-1">/</span>
-                                    <span className="text-gray-500 text-xs">{staff.leads}</span>
+                                    <span className="text-gray-500 text-xs">{ic(staff.leads)}</span>
                                 </td>
                                 <td className="p-4 text-center font-semibold text-emerald-600">
-                                    {staff.converted}
+                                    {ic(staff.converted)}
                                 </td>
                                 <td className="p-4 text-center font-semibold text-rose-600">
-                                    {staff.refunded || 0}
+                                    {ic(staff.refunded || 0)}
                                 </td>
                                 <td className="p-4 text-right">
                                     <div className="flex items-center justify-end gap-2">
                                         <span className={`font-bold ${staff.conversionRate > 20 ? 'text-green-600' : 'text-orange-500'}`}>
-                                            {staff.conversionRate}%
+                                            {ic(staff.conversionRate)}%
                                         </span>
                                         {staff.conversionRate > 0 && <TrendingUp className="w-4 h-4 text-gray-400" />}
                                     </div>
@@ -132,16 +133,16 @@ const PerformanceReport = ({ centerFilter }) => {
                                     <span className="text-gray-400 font-mono">#{index + 1}</span>
                                 </td>
                                 <td className="p-4 font-bold text-gray-800">
-                                    {bde.name}
+                                    {ic(bde.name)}
                                 </td>
                                 <td className="p-4 text-center text-blue-600 font-bold">
-                                    {bde.leadsGenerated}
+                                    {ic(bde.leadsGenerated)}
                                 </td>
                                 <td className="p-4 text-center text-purple-600 font-bold bg-purple-50 rounded">
-                                    {bde.visits}
+                                    {ic(bde.visits)}
                                 </td>
                                 <td className="p-4 text-center font-semibold text-emerald-600">
-                                    {bde.converted}
+                                    {ic(bde.converted)}
                                 </td>
                             </tr>
                         ))}

@@ -2,6 +2,8 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatINR } from '../../../utils/money';
 import { Layer } from '../../../components/j';
+import { noteCall } from '../../../services/callTracker';
+import { Ico, ic } from '../../../components/Ico';
 
 const fmt = (ymd) => {
     const d = new Date(`${ymd}T00:00:00`);
@@ -13,12 +15,12 @@ const Section = ({ emoji, tone, title, items, render, more }) => {
     return (
         <section>
             <h3 className="flex items-center gap-2 text-[12.5px] font-extrabold uppercase tracking-wide mb-2" style={{ color: tone }}>
-                <span aria-hidden="true">{emoji}</span> {title} <span style={{ color: 'var(--muted)' }}>({items.length})</span>
+                <span aria-hidden="true">{ic(emoji)}</span> {ic(title)} <span style={{ color: 'var(--muted)' }}>({ic(items.length)})</span>
             </h3>
             <ul className="flex flex-col gap-1.5">
                 {items.slice(0, 5).map(render)}
             </ul>
-            {items.length > 5 && <p className="text-[11.5px] mt-1 pl-1" style={{ color: 'var(--muted)' }}>and {items.length - 5} more {more}</p>}
+            {items.length > 5 && <p className="text-[11.5px] mt-1 pl-1" style={{ color: 'var(--muted)' }}>and {items.length - 5} more {ic(more)}</p>}
         </section>
     );
 };
@@ -35,17 +37,17 @@ const DailyBriefing = ({ briefing, name, onClose }) => {
     const leadRow = (t) => (
         <li key={t.id}>
             <button type="button" className={row} style={rowStyle} onClick={() => go(`/staff/leads/${t.id}`)}>
-                <span className="font-bold truncate">{t.studentName}</span>
-                <span className="text-[11.5px] shrink-0" style={{ color: 'var(--muted)' }}>{t.nextFollowUp === b.today ? t.phone : `since ${fmt(t.nextFollowUp)}`}</span>
+                <span className="font-bold truncate">{ic(t.studentName)}</span>
+                <span className="text-[11.5px] shrink-0" style={{ color: 'var(--muted)' }}>{ic(t.nextFollowUp === b.today ? t.phone : `since ${fmt(t.nextFollowUp)}`)}</span>
             </button>
         </li>
     );
     const feeRow = (i, label) => (
         <li key={i.id} className={row} style={rowStyle}>
-            <span className="font-bold truncate">{i.studentName}</span>
+            <span className="font-bold truncate">{ic(i.studentName)}</span>
             <span className="text-[11.5px] shrink-0 flex items-center gap-2" style={{ color: 'var(--muted)' }}>
                 {label(i)} · <span className="font-bold" style={{ color: 'var(--late)' }}>{formatINR(i.balance)}</span>
-                {(i.parentPhone || i.phone) && <a href={`tel:${i.parentPhone || i.phone}`} className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: 'var(--t-sage)' }} aria-label={`Call about ${i.studentName}`}>📞</a>}
+                {(i.parentPhone || i.phone) && <a href={`tel:${i.parentPhone || i.phone}`} onClick={() => noteCall({ phone: i.parentPhone || i.phone, name: i.studentName })} className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: 'var(--t-sage)' }} aria-label={`Call about ${i.studentName}`}><Ico e="📞" /></a>}
             </span>
         </li>
     );
@@ -56,11 +58,11 @@ const DailyBriefing = ({ briefing, name, onClose }) => {
                 <div className="jb-rise w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden rounded-t-[28px] sm:rounded-[28px]" style={{ background: 'var(--panel)', color: 'var(--ink)', boxShadow: '0 30px 70px rgba(29,42,34,.25)' }} onClick={e => e.stopPropagation()}>
                     <div className="p-6 flex justify-between items-start gap-3" style={{ background: 'var(--pine)', color: '#FFFFFF' }}>
                         <div>
-                            <p className="text-[12px] font-bold uppercase tracking-wide" style={{ color: '#C9D8BC' }}>☀️ Today&apos;s plan · {fmt(b.today)}</p>
-                            <h2 className="jb-h text-[24px] mt-1 leading-tight" style={{ color: '#FFFFFF' }}>Hi {name}, {b.count === 0 ? 'nothing is due today' : b.count === 1 ? '1 thing needs you today' : `${b.count} things need you today`}</h2>
+                            <p className="text-[12px] font-bold uppercase tracking-wide" style={{ color: '#C9D8BC' }}><Ico e="☀️" /> Today&apos;s plan · {fmt(b.today)}</p>
+                            <h2 className="jb-h text-[24px] mt-1 leading-tight" style={{ color: '#FFFFFF' }}>Hi {ic(name)}, {ic(b.count === 0 ? 'nothing is due today' : b.count === 1 ? '1 thing needs you today' : `${b.count} things need you today`)}</h2>
                             {b.overdueAmount > 0 && <p className="text-[13px] mt-1" style={{ color: '#DCE8D2' }}>{formatINR(b.overdueAmount)} in fees is overdue on your students.</p>}
                         </div>
-                        <button type="button" onClick={onClose} className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center" style={{ background: 'rgba(255,255,255,.12)' }} aria-label="Close">✕</button>
+                        <button type="button" onClick={onClose} className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center" style={{ background: 'rgba(255,255,255,.12)' }} aria-label="Close"><Ico e="✕" /></button>
                     </div>
                     <div className="p-5 flex flex-col gap-5 overflow-y-auto">
                         <Section emoji="⏰" tone="var(--late)" title="Missed follow-ups" items={b.followUpsMissed} render={leadRow} more="missed calls" />

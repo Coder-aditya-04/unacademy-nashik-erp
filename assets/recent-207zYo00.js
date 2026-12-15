@@ -1,0 +1,1 @@
+const r="kap-recent",a="kap-recent",o=()=>{try{return JSON.parse(localStorage.getItem(r)||"[]").slice(0,3)}catch{return[]}},i=({to:e,name:t,sub:c=""})=>{if(!(!e||!t))try{const n=[{to:e,name:t,sub:c},...o().filter(s=>s.to!==e)].slice(0,3);localStorage.setItem(r,JSON.stringify(n)),window.dispatchEvent(new Event(a))}catch{}};export{i as r};

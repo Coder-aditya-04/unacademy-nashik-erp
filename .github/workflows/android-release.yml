@@ -14,6 +14,9 @@ on:
     paths:
       - '.github/workflows/android-release.yml'
 
+permissions:
+  contents: write
+
 jobs:
   aab:
     runs-on: ubuntu-latest
@@ -49,3 +52,13 @@ jobs:
           name: kap-erp-live-release-aab-unsigned
           path: android/app/build/outputs/bundle/release/*.aab
           retention-days: 14
+      # Also kept on a DRAFT release (private repo, never published), so the
+      # AAB can be fetched for signing where Actions artifacts can't be.
+      - name: Attach to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="erp-android-${GITHUB_SHA::7}"
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" android/app/build/outputs/bundle/release/*.aab --draft --target "$GITHUB_SHA" \
+            --title "ERP Android $TAG (unsigned, live)" --notes "Unsigned release AAB built against live. Sign with the upload key before uploading to Play."

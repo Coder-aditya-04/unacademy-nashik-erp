@@ -1,0 +1,227 @@
+/* ------------------------------------------------------------------
+   Light theme "Daylight glass" (Aditya, 15 Dec 2026: "I like the dark
+   mode, make the light mode also look glassy, with proper animation").
+   The light twin of Midnight (dark.css): same build, daytime colours.
+   - A soft pearl page with slow-drifting colour light behind it.
+   - Every surface is frosted white glass: see-through, a bright hairline
+     edge, a top light, and a soft cool shadow (no flat white boxes).
+   - Pastel tiles become glass with their colour glowing from one corner,
+     exactly like the dark tiles, so they stay colourful but calm.
+   - The hero card is a glossy emerald-to-teal, the phone header too.
+   - Motion: glows brighten and cards rise on hover, a light sweep
+     crosses the hero card once. Reduced motion is honoured.
+   Light theme only; dark.css is untouched. Loaded last.
+   ------------------------------------------------------------------ */
+
+@property --gl { syntax: '<number>'; inherits: false; initial-value: 1; }
+
+.kap:not([data-theme="dark"]) {
+  --cream: #F6F5F1; --cream2: rgba(255, 255, 255, .55);
+  --line: rgba(29, 42, 34, .08);
+  --gl-bg: rgba(255, 255, 255, .58);
+  --gl-bg-strong: rgba(255, 255, 255, .74);
+  --gl-edge: rgba(255, 255, 255, .95);
+  --gl-hair: rgba(31, 52, 44, .07);
+  --gl-top: linear-gradient(180deg, rgba(255, 255, 255, .75), rgba(255, 255, 255, 0) 38%);
+  --gl-sh: 0 1px 1px rgba(31, 52, 44, .04), 0 22px 46px -24px rgba(38, 60, 86, .26);
+  --gl-sh-up: 0 2px 2px rgba(31, 52, 44, .04), 0 32px 60px -26px rgba(38, 60, 86, .34);
+  --card-sh: inset 0 0 0 1px var(--gl-edge), 0 0 0 1px var(--gl-hair), var(--gl-sh);
+  --sh: var(--card-sh);
+  /* Tile glow colours (r, g, b), the light twins of the dark ones. */
+  --g-sage: 96, 190, 130; --g-coral: 246, 128, 104; --g-butter: 240, 192, 60; --g-blue: 104, 150, 240; --g-lilac: 160, 128, 236;
+  --pine: linear-gradient(140deg, #1F8A5B 0%, #17795F 45%, #145E6B 100%);
+  background: var(--cream);
+}
+
+/* 1. Light behind the glass: four soft colour pools that drift slowly. */
+.kap:not([data-theme="dark"]) .kap-wash {
+  background:
+    radial-gradient(36vmax 30vmax at 8% 4%, rgba(160, 222, 180, .85), transparent 68%),
+    radial-gradient(32vmax 26vmax at 94% 2%, rgba(255, 214, 140, .75), transparent 68%),
+    radial-gradient(40vmax 34vmax at 90% 96%, rgba(156, 192, 255, .75), transparent 68%),
+    radial-gradient(34vmax 30vmax at 2% 92%, rgba(206, 184, 255, .68), transparent 68%),
+    radial-gradient(28vmax 22vmax at 52% 46%, rgba(255, 196, 184, .28), transparent 70%);
+  animation: kapWashDay 36s ease-in-out infinite alternate;
+}
+@keyframes kapWashDay {
+  50% { transform: translate3d(-1.5vmax, 1.2vmax, 0) rotate(-1.5deg) scale(1.03); }
+  to { transform: translate3d(2.5vmax, -1.5vmax, 0) rotate(2deg) scale(1.05); }
+}
+
+/* 2. Glass surfaces: cards, panels, popups. */
+.kap:not([data-theme="dark"]) :is(.jb-card, .sm-card, .kap-glass, .j-tile-slate) {
+  background-color: var(--gl-bg) !important;
+  background-image: var(--gl-top);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7);
+  box-shadow: var(--card-sh);
+}
+.kap:not([data-theme="dark"]) .jb-lift:hover,
+.kap:not([data-theme="dark"]) :is(.jb-tile, button.jb-card, a.jb-card):hover {
+  box-shadow: inset 0 0 0 1px var(--gl-edge), 0 0 0 1px var(--gl-hair), var(--gl-sh-up);
+}
+/* Small pieces inside cards (day boxes, list chips) read as lighter glass. */
+.kap:not([data-theme="dark"]) .jb-card :is([style*="background: var(--cream)"], [style*="background: var(--cream2)"], .bg-white, .bg-slate-50, .bg-gray-50) {
+  background-color: rgba(255, 255, 255, .5) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .9), 0 0 0 1px rgba(31, 52, 44, .05);
+}
+
+/* 3. Side rail: frosted glass with a bright edge; active item is a glass pill. */
+.kap:not([data-theme="dark"]) .kap-bar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .6), rgba(236, 246, 238, .5) 55%, rgba(238, 236, 252, .5)) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(1.7); backdrop-filter: blur(26px) saturate(1.7);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .95), 0 0 0 1px var(--gl-hair), 0 30px 60px -30px rgba(38, 60, 86, .30);
+}
+.kap:not([data-theme="dark"]) .j-navpill {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .98), rgba(255, 255, 255, .80));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 1), 0 0 0 1px var(--gl-hair), 0 10px 24px -8px rgba(38, 60, 86, .22);
+}
+.kap:not([data-theme="dark"]) nav a[aria-current="page"] { color: var(--ink); }
+
+/* 4. Top bar and its buttons: frosted. */
+.kap:not([data-theme="dark"]) :is(.g4-head, .app-top-desk) {
+  background: rgba(246, 245, 241, .55) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.6) !important; backdrop-filter: blur(20px) saturate(1.6) !important;
+}
+.kap:not([data-theme="dark"]) .g4-btn {
+  background: rgba(255, 255, 255, .6);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .95), 0 0 0 1px var(--gl-hair), 0 6px 16px -8px rgba(38, 60, 86, .18);
+}
+.kap:not([data-theme="dark"]) .g4-btn:hover { background: rgba(255, 255, 255, .88); box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px var(--gl-hair), 0 10px 22px -10px rgba(38, 60, 86, .26); }
+
+/* 5. Pastel tiles: glass with the tile's colour glowing from one corner
+   (the same idea as dark mode), so a page is colourful but never blocky. */
+.kap:not([data-theme="dark"]) :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-sage"], .kap:not([data-theme="dark"]) .j-tile-emerald { --g: var(--g-sage); }
+.kap:not([data-theme="dark"]) :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-coral"], .kap:not([data-theme="dark"]) .j-tile-rose { --g: var(--g-coral); }
+.kap:not([data-theme="dark"]) :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-butter"], .kap:not([data-theme="dark"]) .j-tile-amber { --g: var(--g-butter); }
+.kap:not([data-theme="dark"]) :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-blue"], .kap:not([data-theme="dark"]) .j-tile-blue { --g: var(--g-blue); }
+.kap:not([data-theme="dark"]) :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-lilac"], .kap:not([data-theme="dark"]) .j-tile-violet { --g: var(--g-lilac); }
+.kap:not([data-theme="dark"]) :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-"]:not([style*="--pine"]),
+.kap:not([data-theme="dark"]) :is(.j-tile-emerald, .j-tile-rose, .j-tile-amber, .j-tile-blue, .j-tile-violet) {
+  --gl: 1;
+  background:
+    radial-gradient(150% 115% at 0% 0%, rgba(var(--g), calc(.46 * var(--gl))), rgba(var(--g), .06) 72%),
+    radial-gradient(80% 70% at 110% 110%, rgba(var(--g), calc(.2 * var(--gl))), rgba(var(--g), 0) 62%),
+    linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 40%),
+    rgba(255, 255, 255, .45) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .95), 0 0 0 1px rgba(var(--g), .16), 0 22px 46px -24px rgba(var(--g), .45);
+  transition: --gl .5s var(--ease-out, ease), transform .35s var(--ease-out, ease), box-shadow .35s var(--ease-out, ease);
+}
+.kap:not([data-theme="dark"]) :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-"]:not([style*="--pine"]):hover,
+.kap:not([data-theme="dark"]) :is(.j-tile-emerald, .j-tile-rose, .j-tile-amber, .j-tile-blue, .j-tile-violet):hover {
+  --gl: 1.45;
+  box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px rgba(var(--g), .22), 0 30px 56px -24px rgba(var(--g), .55);
+}
+/* Their icons pick up the colour, deeper so they read on light glass. */
+.kap:not([data-theme="dark"]) :is(.jb-grid4 > *, .j-tile, .jb-tile)[style*="--t-"] :is(.kap-ico, svg),
+.kap:not([data-theme="dark"]) :is(.j-tile-emerald, .j-tile-rose, .j-tile-amber, .j-tile-blue, .j-tile-violet) :is(.kap-ico, svg) {
+  color: color-mix(in srgb, rgb(var(--g)) 72%, #1D2A22);
+}
+/* Small colour chips (icon squares, quick actions) become glossy glass beads. */
+.kap:not([data-theme="dark"]) span[aria-hidden="true"][style*="background: var(--t-"] {
+  background-image: linear-gradient(160deg, rgba(255, 255, 255, .7), rgba(255, 255, 255, 0) 60%) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .8), 0 6px 14px -8px rgba(38, 60, 86, .3);
+}
+
+/* 6. The hero card: glossy emerald to teal with a light sweep on arrival. */
+.kap:not([data-theme="dark"]) [style*="background: var(--pine)"] {
+  background:
+    radial-gradient(70% 90% at 100% 0%, rgba(160, 240, 210, .35), transparent 60%),
+    var(--pine) !important;
+  color: #F2FBF6;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 0 0 1px rgba(255, 255, 255, .14), 0 26px 56px -22px rgba(20, 110, 90, .55) !important;
+  position: relative; overflow: hidden; isolation: isolate;
+}
+.kap:not([data-theme="dark"]) [style*="background: var(--pine)"]::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .22) 50%, transparent 65%);
+  transform: translateX(-120%); animation: glSweep 1.6s var(--ease-io, ease) .7s 1 both;
+}
+@keyframes glSweep { to { transform: translateX(120%); } }
+
+/* 7. Dark ink pills and buttons get depth instead of a flat block. */
+.kap:not([data-theme="dark"]) :is(.jb-act-ink, .sm-go) {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, 0) 55%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 10px 22px -10px rgba(29, 42, 34, .55);
+}
+.kap:not([data-theme="dark"]) .jb-seg-pill[style*="var(--ink)"] { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 8px 18px -8px rgba(29, 42, 34, .45); }
+.kap:not([data-theme="dark"]) :is(.jb-seg, .jb-act-line, .led-filter, .led-refresh) {
+  background-color: rgba(255, 255, 255, .58) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .95), 0 0 0 1px var(--gl-hair), 0 8px 20px -12px rgba(38, 60, 86, .2);
+}
+.kap:not([data-theme="dark"]) .jb-act-soft { background: rgba(255, 255, 255, .6); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .9), 0 0 0 1px var(--gl-hair); }
+
+/* 8. Fields: clear glass that brightens on focus. */
+.kap:not([data-theme="dark"]) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea, .jb-input) {
+  background-color: rgba(255, 255, 255, .62);
+  transition: background-color .25s ease, box-shadow .25s ease, border-color .25s ease;
+}
+.kap:not([data-theme="dark"]) :is(input, select, textarea, .jb-input):focus {
+  background-color: rgba(255, 255, 255, .92);
+  box-shadow: 0 0 0 4px rgba(96, 190, 130, .18);
+}
+.kap:not([data-theme="dark"]) ::selection { background: rgba(96, 190, 130, .28); }
+
+/* 9. Popups, toast, tab bar. */
+.kap:not([data-theme="dark"]) .sm-sheet {
+  background: rgba(250, 250, 248, .72) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(1.7); backdrop-filter: blur(30px) saturate(1.7);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .95), 0 40px 90px -20px rgba(38, 60, 86, .35);
+}
+.kap:not([data-theme="dark"]) .jb-toast { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .15), 0 20px 44px -14px rgba(29, 42, 34, .5); }
+.kap:not([data-theme="dark"]) .jb-tabbar {
+  background: rgba(255, 255, 255, .62) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 0 0 1px var(--gl-hair), 0 -12px 36px -14px rgba(38, 60, 86, .22);
+}
+
+/* 10. Phones and the KAP Sphere app. */
+@media (max-width: 1023px) {
+  .kap:not([data-theme="dark"]) {
+    --cream: #F2F6F1;
+    --gl-bg: rgba(255, 255, 255, .7);
+    --leaf: #1F8A5B; --leaf-dark: #145E6B; --leaf-soft: rgba(96, 190, 130, .16);
+  }
+  /* Lighter blur on phones keeps scrolling smooth; glass is a bit more opaque instead. */
+  .kap:not([data-theme="dark"]) :is(.jb-card, .sm-card, .jb-tile, .jb-grid4 > *) { -webkit-backdrop-filter: blur(12px) saturate(1.5) !important; backdrop-filter: blur(12px) saturate(1.5) !important; }
+  .kap:not([data-theme="dark"]) .jb-card { border-radius: 24px; }
+  /* Header: glossy emerald to teal with a soft light, like the dark one in daylight. */
+  .kap:not([data-theme="dark"]) .app-hero {
+    background:
+      radial-gradient(420px 220px at 92% -30%, rgba(190, 255, 225, .45), transparent 70%),
+      radial-gradient(300px 180px at -10% 120%, rgba(120, 200, 255, .30), transparent 70%),
+      linear-gradient(150deg, #2BA36A 0%, #1C8A62 50%, #176E72 100%);
+    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .25), 0 20px 44px -18px rgba(20, 110, 90, .55);
+  }
+  .kap:not([data-theme="dark"]) .app-hero :is(.app-hero-btn, .app-hero-chip),
+  .kap:not([data-theme="dark"]) .app-hero label[title^="Academic year"] {
+    background: rgba(255, 255, 255, .18) !important;
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28) !important;
+  }
+  .kap:not([data-theme="dark"]) .app-hero .app-search label {
+    background: rgba(255, 255, 255, .9) !important;
+    box-shadow: inset 0 0 0 1px #fff, 0 10px 26px -8px rgba(10, 60, 50, .35) !important;
+  }
+  .kap:not([data-theme="dark"]) .app-hero :is(select, .app-search input) { background: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .kap:not([data-theme="dark"]) .app-hero-dot { box-shadow: 0 0 0 2px #1C8A62; }
+  /* "Go to" rings: glass beads with their colour, the current one ringed. */
+  .kap:not([data-theme="dark"]) .app-cat-ring {
+    background-image: linear-gradient(160deg, rgba(255, 255, 255, .75), rgba(255, 255, 255, 0) 60%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .9), 0 0 0 1px var(--gl-hair), 0 12px 24px -12px rgba(38, 60, 86, .3);
+  }
+  .kap:not([data-theme="dark"]) .app-cat[aria-current="page"] .app-cat-ring {
+    box-shadow: 0 0 0 2.5px var(--leaf), 0 12px 24px -10px rgba(31, 138, 91, .45);
+  }
+  .kap:not([data-theme="dark"]) .jb-act-ink { background-color: var(--leaf); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 10px 22px -10px rgba(31, 138, 91, .6); }
+  .kap:not([data-theme="dark"]) .jb-grid4 > * > div:first-child > span[aria-hidden="true"] { background: rgba(255, 255, 255, .75); box-shadow: inset 0 0 0 1px #fff, 0 6px 14px -8px rgba(38, 60, 86, .3); }
+  /* Tab bar floats as a glass dock. */
+  .kap:not([data-theme="dark"]) .jb-tabbar { box-shadow: inset 0 1px 0 #fff, 0 0 0 1px var(--gl-hair), 0 -14px 40px -16px rgba(38, 60, 86, .28); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kap:not([data-theme="dark"]) .kap-wash { animation: none !important; }
+  .kap:not([data-theme="dark"]) [style*="background: var(--pine)"]::after { animation: none; display: none; }
+}

@@ -1,6 +1,6 @@
 {
   "appId": "in.kapedutech.erp",
-  "appName": "KAP ERP",
+  "appName": "KAP Sphere",
   "webDir": "dist",
   "android": {
     "allowMixedContent": false

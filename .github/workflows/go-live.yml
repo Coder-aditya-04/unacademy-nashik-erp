@@ -79,6 +79,10 @@ jobs:
         run: |
           LOC=$(gcloud firestore databases describe --database='(default)' --format='value(locationId)')
           echo "Firestore location: $LOC"
+          # Firestore multi-regions (nam5, eur3) are not Cloud Storage
+          # locations; use the matching Storage multi-region.
+          case "$LOC" in nam5|nam7) LOC=US ;; eur3) LOC=EU ;; esac
+          echo "Backup bucket location: $LOC"
           gcloud storage buckets describe "gs://$BACKUP_BUCKET" >/dev/null 2>&1 || \
             gcloud storage buckets create "gs://$BACKUP_BUCKET" --location="$LOC" --uniform-bucket-level-access --public-access-prevention
       - name: Export all Firestore data

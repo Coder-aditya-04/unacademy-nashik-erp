@@ -6,6 +6,10 @@ name: Android app (Play Store AAB)
 
 on:
   workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - '.github/workflows/android-release.yml'
   pull_request:
     paths:
       - '.github/workflows/android-release.yml'

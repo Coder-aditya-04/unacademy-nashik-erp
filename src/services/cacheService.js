@@ -1,3 +1,4 @@
+import { centreIds, scopedCentre } from './scope';
 // src/services/cacheService.js
 import { collection, query, getDocs, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -39,7 +40,8 @@ let leadsListeners = {}; // centerFilter -> { unsubscribe, callbacks: Set, lastD
  * @param {function} callback - Callback function with fresh data
  * @returns {function} Unsubscribe function
  */
-export const subscribeAdmissions = (centerId = 'ALL', callback, { allSessions = false } = {}) => {
+export const subscribeAdmissions = (centerIdIn = 'ALL', callback, { allSessions = false } = {}) => {
+    const centerId = scopedCentre(centerIdIn);
     if (!admissionsListeners[centerId]) {
         admissionsListeners[centerId] = {
             callbacks: new Map(),
@@ -58,7 +60,7 @@ export const subscribeAdmissions = (centerId = 'ALL', callback, { allSessions = 
         const transactionsRef = collection(db, "admissions");
         let q;
         if (centerId && centerId !== 'ALL') {
-            q = query(transactionsRef, where("centerId", "==", centerId));
+            q = query(transactionsRef, where("centerId", "in", centreIds(centerId)));
         } else {
             q = query(transactionsRef);
         }
@@ -106,7 +108,7 @@ export const subscribeAdmissions = (centerId = 'ALL', callback, { allSessions = 
  * @param {boolean} forceRefresh - If true, bypasses the cache and queries Firestore directly.
  */
 export const getCachedAdmissions = async (centerId = 'ALL', forceRefresh = false, { allSessions = false } = {}) =>
-    forSession(await fetchAdmissions(centerId, forceRefresh), allSessions);
+    forSession(await fetchAdmissions(scopedCentre(centerId), forceRefresh), allSessions);
 
 const fetchAdmissions = async (centerId = 'ALL', forceRefresh = false) => {
     // If there is active subscription data, serve it instantly
@@ -127,7 +129,7 @@ const fetchAdmissions = async (centerId = 'ALL', forceRefresh = false) => {
     const transactionsRef = collection(db, "admissions");
     let q;
     if (centerId && centerId !== 'ALL') {
-        q = query(transactionsRef, where("centerId", "==", centerId));
+        q = query(transactionsRef, where("centerId", "in", centreIds(centerId)));
     } else {
         q = query(transactionsRef);
     }
@@ -198,7 +200,8 @@ export const clearAdmissionsCache = (centerId = 'ALL') => {
  * @param {function} callback - Callback function with fresh data
  * @returns {function} Unsubscribe function
  */
-export const subscribeLeads = (centerFilter = 'ALL', callback) => {
+export const subscribeLeads = (centerIn = 'ALL', callback) => {
+    const centerFilter = scopedCentre(centerIn);
     if (!leadsListeners[centerFilter]) {
         leadsListeners[centerFilter] = {
             callbacks: new Set(),
@@ -217,7 +220,7 @@ export const subscribeLeads = (centerFilter = 'ALL', callback) => {
         const leadsRef = collection(db, "leads");
         let q;
         if (centerFilter !== 'ALL') {
-            q = query(leadsRef, where("centerId", "==", centerFilter));
+            q = query(leadsRef, where("centerId", "in", centreIds(centerFilter)));
         } else {
             q = query(leadsRef);
         }
@@ -257,7 +260,8 @@ export const subscribeLeads = (centerFilter = 'ALL', callback) => {
  * @param {string} centerFilter - Center filter ('ALL' or specific center ID)
  * @param {boolean} forceRefresh - If true, bypasses the cache and queries Firestore directly.
  */
-export const getCachedLeads = async (centerFilter = 'ALL', forceRefresh = false) => {
+export const getCachedLeads = async (centerIn = 'ALL', forceRefresh = false) => {
+    const centerFilter = scopedCentre(centerIn);
     // If there is active subscription data, serve it instantly
     if (!forceRefresh && leadsListeners[centerFilter]?.lastData) {
         return leadsListeners[centerFilter].lastData;
@@ -279,7 +283,7 @@ export const getCachedLeads = async (centerFilter = 'ALL', forceRefresh = false)
     let q;
     
     if (centerFilter !== 'ALL') {
-        q = query(leadsRef, where("centerId", "==", centerFilter));
+        q = query(leadsRef, where("centerId", "in", centreIds(centerFilter)));
     } else {
         q = query(leadsRef);
     }

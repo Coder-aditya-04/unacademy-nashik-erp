@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { processTokenPayment } from '../services/paymentService'; // Import new service
 import { useFeeStructure } from '../hooks/useFeeStructure'; // Hook
 import { Upload, CreditCard, User, Phone, CheckCircle, Loader, AlertTriangle } from 'lucide-react';
+import { ic } from '../components/Ico';
 
 const TokenCalculator = ({ center, userProfile }) => {
     const location = useLocation();
@@ -82,7 +83,7 @@ const TokenCalculator = ({ center, userProfile }) => {
                         <h1 className="text-xl font-bold flex items-center gap-2">
                             <CreditCard className="w-6 h-6" /> Seat Booking
                         </h1>
-                        <p className="text-orange-100 text-sm mt-1">Collect Token for {center.name}</p>
+                        <p className="text-orange-100 text-sm mt-1">Collect Token for {ic(center.name)}</p>
                     </div>
                 </div>
 
@@ -92,7 +93,7 @@ const TokenCalculator = ({ center, userProfile }) => {
                     {crmData.leadId && (
                         <div className="bg-orange-50 p-3 rounded-lg border border-orange-100 text-sm text-orange-800 flex items-center gap-2">
                             <CheckCircle className="w-4 h-4" />
-                            Linked to Lead: <strong>{crmData.prefillName}</strong>
+                            Linked to Lead: <strong>{ic(crmData.prefillName)}</strong>
                         </div>
                     )}
 
@@ -134,7 +135,7 @@ const TokenCalculator = ({ center, userProfile }) => {
                                 })
                                 .sort()
                                 .map(key => (
-                                    <option key={key} value={key}>{feeStructures[key].name}</option>
+                                    <option key={key} value={key}>{ic(feeStructures[key].name)}</option>
                                 ))
                             }
                         </select>
@@ -200,7 +201,7 @@ const TokenCalculator = ({ center, userProfile }) => {
                         <div className="pointer-events-none">
                             <Upload className="w-8 h-8 mx-auto text-gray-400 mb-2" />
                             <span className="text-sm text-blue-600 font-semibold">
-                                {base64Image ? "Screenshot Selected (Click to change)" : "Upload Payment Screenshot"}
+                                {ic(base64Image ? "Screenshot Selected (Click to change)" : "Upload Payment Screenshot")}
                             </span>
                             {base64Image && <p className="text-xs text-green-600 mt-2">Ready to upload</p>}
                         </div>
@@ -208,7 +209,7 @@ const TokenCalculator = ({ center, userProfile }) => {
 
                     <div className="bg-yellow-50 p-3 rounded border border-yellow-200 text-xs text-yellow-800 flex items-start gap-2">
                         <AlertTriangle className="w-4 h-4 shrink-0" />
-                        <span>Note: No receipt will be generated here. The Accounts Department will issue the official receipt after verification.</span>
+                        <span>No receipt here. Accounts gives the receipt after checking.</span>
                     </div>
 
                     <button

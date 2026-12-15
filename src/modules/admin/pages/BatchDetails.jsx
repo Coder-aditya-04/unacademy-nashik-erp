@@ -1,11 +1,13 @@
+import { centreIds, managerCentre } from '../../../services/scope';
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { db } from '../../../firebase';
 import { doc, collection, query, where, onSnapshot } from 'firebase/firestore'; // Added updateDoc
 
-import { ArrowLeft, Users, Calendar, BookOpen, Clock, Phone, Download, MessageCircle } from 'lucide-react';
+import { Card, Tile, Count, Avatar, Contact, Empty } from '../../../components/j';
 import { exportToCSV } from '../../../utils/exportUtils';
 import StudentAcademicProfile from '../../../components/StudentAcademicProfile';
+import { Ico, ic } from '../../../components/Ico';
 
 const BatchDetails = () => {
     const { id } = useParams();
@@ -33,7 +35,7 @@ const BatchDetails = () => {
                         // Query specifically for students with this batch assigned - extremely fast!
                         if (!unsubscribeStudents) {
                             const admissionsRef = collection(db, "admissions");
-                            const q = query(admissionsRef, where("batchAssigned", "==", batchSnap.data().name));
+                            const q = query(admissionsRef, where("batchAssigned", "==", batchSnap.data().name), ...(managerCentre() ? [where("centerId", "in", centreIds(managerCentre()))] : []));
                             
                             unsubscribeStudents = onSnapshot(q, (snapshot) => {
                                 const studentList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
@@ -88,7 +90,7 @@ const BatchDetails = () => {
             "Address": s.address ? `${s.address}, ${s.city || ''}`.replace(/,\s*$/, '') : (s.city || 'N/A'),
             "Previous School": s.previousSchool || 'N/A',
             "Source": s.source || 'Walk-in',
-            "Admission Date": new Date(s.createdAt?.seconds * 1000).toLocaleDateString()
+            "Admission Date": new Date(s.createdAt?.seconds * 1000).toLocaleDateString('en-IN')
         }));
 
         exportToCSV(data, `${batch?.name}_Students`);
@@ -143,127 +145,91 @@ const BatchDetails = () => {
         );
     });
 
-    if (loading) return <div className="p-10 text-center text-slate-500">Loading Batch Details...</div>;
+    if (loading) return <div className="flex flex-col gap-4" aria-busy="true"><div className="jb-sk h-44 rounded-3xl" /><div className="jb-sk h-96 rounded-3xl" /></div>;
     if (!batch) return null;
 
+    const seats = batch.totalSeats || batch.capacity || 60;
+    const filled = Math.min(100, Math.round((students.length / Math.max(1, seats)) * 100));
+    const dueN = students.filter(x => (Number(x.amount) || 0) - (Number(x.totalPaid) || 0) > 100).length;
+    const startLabel = batch.startDate ? new Date(batch.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+
     return (
-        <div className="max-w-7xl mx-auto p-6 space-y-6">
+        <div className="flex flex-col gap-4 max-w-[1200px]">
+            <button type="button" onClick={() => navigate('/staff/batches')} className="jb-act jb-act-line self-start">‹ All batches</button>
 
-            {/* Header / Back */}
-            <button onClick={() => navigate('/staff/batches')} className="flex items-center text-slate-500 hover:text-indigo-600 font-bold text-sm mb-4">
-                <ArrowLeft className="w-4 h-4 mr-1" /> Back to Batch Manager
-            </button>
+            {/* Hero: batch name, start date and how full it is */}
+            <section className="jb-rise rounded-[24px] p-5 sm:p-6 flex flex-wrap items-center gap-5" style={{ background: 'var(--pine)', color: '#fff' }}>
+                <div className="flex-1 min-w-[220px]">
+                    <span className="inline-block text-[11.5px] font-bold px-3 py-1 rounded-full mb-2" style={{ background: 'rgba(255,255,255,.16)' }}>{String(batch.course || '').replace(/_/g, ' ')}</span>
+                    <h1 className="text-[28px] sm:text-[34px] font-extrabold tracking-tight leading-tight">{ic(batch.name)}</h1>
+                    <p className="text-[13.5px] mt-1" style={{ color: '#DCE8D2' }}><Ico e="🗓️" /> {ic(startLabel ? `Starts ${startLabel}` : 'Start date not set')} · {Math.max(0, seats - students.length)} seats left</p>
+                    <div className="mt-3 h-2.5 rounded-full overflow-hidden max-w-[360px]" style={{ background: 'rgba(255,255,255,.18)' }}>
+                        <span className="jb-growx block h-full rounded-full" style={{ width: `${filled}%`, background: '#C9E7A8' }} />
+                    </div>
+                </div>
+                <div className="text-center rounded-[20px] px-5 py-3" style={{ background: 'rgba(255,255,255,.12)' }}>
+                    <p className="text-[34px] font-extrabold leading-none"><Count value={students.length} /></p>
+                    <p className="text-[12px] mt-1" style={{ color: '#DCE8D2' }}>of {ic(seats)} enrolled</p>
+                </div>
+            </section>
 
-            {/* Batch Hero Card */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                <div className="bg-gradient-to-r from-indigo-600 to-purple-700 p-8 text-white">
-                    <div className="flex justify-between items-start">
-                        <div>
-                            <span className="bg-white/20 text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-3 inline-block">
-                                {batch.course}
+            <div className="jb-grid4">
+                <Tile tone="blue" emoji="🎓" title="Enrolled" value={<Count value={students.length} />} sub={`${filled}% full`} />
+                <Tile tone="sage" emoji="💺" title="Seats left" value={<Count value={Math.max(0, seats - students.length)} />} sub={`of ${seats}`} delay={60} />
+                <Tile tone="coral" emoji="⏰" title="Fees pending" value={<Count value={dueN} />} sub="students with a balance" delay={120} />
+                <Tile tone="lilac" emoji="👩‍🏫" title="Faculty" value={<Count value={(batch.faculty || []).length} />} sub="teaching this batch" delay={180} />
+            </div>
+
+            {(batch.faculty || []).length > 0 && (
+                <Card title="Faculty team" delay={120}>
+                    <div className="flex flex-wrap gap-2">
+                        {batch.faculty.map((fac, i) => (
+                            <span key={i} className="flex items-center gap-2 rounded-full pl-1.5 pr-3.5 py-1.5" style={{ background: 'var(--cream)' }}>
+                                <Avatar name={fac.name} size={30} />
+                                <span className="text-[13px]"><b>{ic(fac.name)}</b> <span style={{ color: 'var(--muted)' }}>· {ic(fac.subject)}</span></span>
                             </span>
-                            <h1 className="text-3xl font-bold mb-2">{batch.name}</h1>
-                            <div className="flex items-center gap-6 text-indigo-100 text-sm font-medium mt-4">
-                                <div className="flex items-center gap-2"><Calendar className="w-4 h-4" /> Starts: {batch.startDate}</div>
-                                <div className="flex items-center gap-2">
-                                    <Users className="w-4 h-4" />
-                                    {/* Dynamic Calculation: Total - Enrolled (Live) */}
-                                    {(batch.totalSeats || batch.capacity || 60) - students.length} Seats Remaining
-                                </div>
-                            </div>
-                        </div>
-                        <div className="bg-white/10 p-4 rounded-xl backdrop-blur-sm text-center min-w-[120px]">
-                            <p className="text-3xl font-bold">{students.length}</p>
-                            <p className="text-xs text-indigo-200 uppercase tracking-wide">Enrolled</p>
-                        </div>
+                        ))}
                     </div>
-                </div>
+                </Card>
+            )}
 
-                {/* Faculty Strip */}
-                <div className="bg-slate-50 px-8 py-4 border-b border-gray-100 flex items-center gap-6 overflow-x-auto">
-                    <span className="text-xs font-bold text-slate-400 uppercase whitespace-nowrap">Faculty Team:</span>
-                    {batch.faculty && batch.faculty.map((fac, i) => (
-                        <div key={i} className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-sm min-w-max">
-                            <div className="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-bold">
-                                {fac.name.charAt(0)}
-                            </div>
-                            <div className="text-xs">
-                                <span className="font-bold text-slate-700">{fac.name}</span>
-                                <span className="text-slate-400 ml-1">({fac.subject})</span>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </div>
+            <Card title={`Students · ${students.length}`} delay={160}
+                right={<div className="flex flex-wrap gap-2 justify-end">
+                    <button type="button" onClick={handleDownloadContacts} className="jb-act" style={{ background: 'var(--wa-bg)', color: 'var(--wa)' }}><Ico e="💬" /> WhatsApp contacts</button>
+                    <button type="button" onClick={handleExport} className="jb-act jb-act-line"><Ico e="⬇️" /> Export</button>
+                </div>}>
+                <label className="flex items-center gap-2.5 rounded-full px-4 h-[44px] mb-3" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
+                    <span aria-hidden="true"><Ico e="🔎" /></span>
+                    <input type="text" placeholder="Search by name, phone or roll no" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
+                        aria-label="Search students" className="flex-1 min-w-0 text-[14px]" style={{ border: 0, background: 'transparent', outline: 'none', boxShadow: 'none' }} />
+                </label>
+                {filteredStudents.length === 0 ? <Empty emoji="🔎">{ic(searchTerm ? 'No matching students.' : 'No students in this batch yet.')}</Empty> : (
+                    <ul className="flex flex-col gap-1.5">
+                        {filteredStudents.map((std, i) => {
+                            const bal = (Number(std.amount) || 0) - (Number(std.totalPaid) || 0);
+                            return (
+                                <li key={std.id} className="jb-row jb-rise flex flex-wrap items-center gap-3 rounded-2xl px-3 py-2.5" style={{ background: 'var(--cream)', animationDelay: `${Math.min(i, 12) * 30}ms` }}>
+                                    <Avatar name={std.studentName} size={38} />
+                                    <span className="flex-1 min-w-[140px]">
+                                        <b className="block text-[14px] truncate">{ic(std.studentName)}</b>
+                                        <span className="block text-[12px]" style={{ color: 'var(--muted)' }}>{ic(std.rollNumber ? `Roll ${std.rollNumber}` : 'Roll not given yet')} · {ic(std.phone)}</span>
+                                    </span>
+                                    <span className="jb-tag" style={{ background: bal > 100 ? 'var(--t-coral)' : 'var(--t-sage)', color: 'var(--ink)' }}>{ic(bal > 100 ? `₹${Math.round(bal).toLocaleString('en-IN')} due` : '✓ Fees clear')}</span>
+                                    <Contact name={std.studentName} phone={std.parentPhone || std.phone} size="sm" />
+                                    <button type="button" className="jb-act jb-act-line" onClick={() => setSelectedStudent(std)}>Marks</button>
+                                    <Link to={`/staff/student/${std.id}`} className="jb-act jb-act-ink">Profile ›</Link>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
+            </Card>
 
-            {/* Students List */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200">
-                <div className="px-6 py-4 border-b border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-50/50">
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-4 w-full md:w-auto">
-                        <h3 className="font-bold text-slate-800 flex items-center gap-2 whitespace-nowrap">
-                            <BookOpen className="w-5 h-5 text-indigo-600" /> Enrolled Students ({students.length})
-                        </h3>
-                        <input
-                            type="text"
-                            placeholder="Search by name, phone, roll..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 w-full sm:w-64 bg-white"
-                        />
-                    </div>
-                    <div className="flex items-center gap-3">
-                        <button onClick={handleDownloadContacts} className="flex items-center gap-2 text-sm text-green-700 hover:text-green-800 bg-green-50 hover:bg-green-100 font-bold border border-green-200 px-3 py-1.5 rounded-lg transition shadow-sm">
-                            <MessageCircle className="w-4 h-4" /> Download WA Contacts (.vcf)
-                        </button>
-                        <button onClick={handleExport} className="flex items-center gap-2 text-sm text-slate-500 hover:text-indigo-600 font-bold border px-3 py-1.5 rounded-lg hover:border-indigo-200 transition bg-white shadow-sm">
-                            <Download className="w-4 h-4" /> Export CSV
-                        </button>
-                    </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm text-slate-600">
-                        <thead className="bg-slate-50 text-slate-500 uppercase font-bold text-xs border-b">
-                            <tr>
-                                <th className="px-6 py-3">Roll No</th>
-                                <th className="px-6 py-3">Student Name</th>
-                                <th className="px-6 py-3">Phone</th>
-                                <th className="px-6 py-3">Admission Date</th>
-                                <th className="px-6 py-3">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {filteredStudents.length === 0 ? (
-                                <tr>
-                                    <td colSpan="5" className="p-8 text-center text-slate-400 italic">
-                                        {searchTerm ? "No matching students found." : "No students enrolled in this batch yet."}
-                                    </td>
-                                </tr>
-                            ) : (
-                                filteredStudents.map(std => (
-                                    <tr key={std.id} className="hover:bg-indigo-50/50 transition cursor-pointer" onClick={() => setSelectedStudent(std)}>
-                                        <td className="px-6 py-4 font-mono font-bold text-slate-500">{std.rollNumber || 'PENDING'}</td>
-                                        <td className="px-6 py-4 font-bold text-slate-800">{std.studentName}</td>
-                                        <td className="px-6 py-4">{std.phone}</td>
-                                        <td className="px-6 py-4">{new Date(std.admissionDate).toLocaleDateString()}</td>
-                                        <td className="px-6 py-4">
-                                            <button className="text-indigo-600 hover:text-indigo-800 font-bold text-xs">View Profile</button>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            {/* Student Detail Modal */}
             {selectedStudent && (
                 <StudentAcademicProfile
                     student={selectedStudent}
                     onClose={() => setSelectedStudent(null)}
                     onUpdate={(updatedStudent) => {
-                        // Update Local State for the List
                         setStudents(prev => prev.map(s => s.id === updatedStudent.id ? updatedStudent : s));
                         setSelectedStudent(updatedStudent);
                     }}

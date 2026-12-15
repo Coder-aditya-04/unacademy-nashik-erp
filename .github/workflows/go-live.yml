@@ -1,0 +1,144 @@
+# Go live with the new ERP on the LIVE project (unacademy-nashik-erp).
+# Run by hand only, one step at a time, and only with Aditya's OK:
+#   1. backup  - full Firestore export + login export into a private
+#                Cloud Storage bucket of the live project. Changes nothing.
+#   2. check   - read-only reports on live data (roll numbers, academic year
+#                dry run, document counts). Changes nothing.
+#   3. deploy  - needs confirm = GO LIVE and a backup from the last 24 hours.
+#                Deploys Firestore rules, indexes and Storage rules to live,
+#                then publishes the new web app to GitHub Pages
+#                (prayaaseducation.co.in). The old site stays in the gh-pages
+#                history, so it can be put back.
+# Needs the secret FIREBASE_SERVICE_ACCOUNT_LIVE (a key Aditya adds himself).
+name: Go live
+
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: 'backup, check or deploy'
+        type: choice
+        options: [backup, check, deploy]
+        default: backup
+      confirm:
+        description: 'For deploy only: type GO LIVE'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: go-live
+  cancel-in-progress: false
+
+env:
+  LIVE_PROJECT: unacademy-nashik-erp
+  BACKUP_BUCKET: unacademy-nashik-erp-backups
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Stop unless the live key is set up
+        env:
+          HAS_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_LIVE != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then echo "FIREBASE_SERVICE_ACCOUNT_LIVE is not set."; exit 1; fi
+
+      - name: Stop a deploy without the typed confirmation
+        if: inputs.step == 'deploy' && inputs.confirm != 'GO LIVE'
+        run: |
+          echo "Deploy needs confirm = GO LIVE."; exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Service account key
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_LIVE }}
+        run: |
+          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+          KEY_PROJECT=$(node -p "require('$RUNNER_TEMP/sa.json').project_id")
+          if [ "$KEY_PROJECT" != "$LIVE_PROJECT" ]; then echo "The key is for $KEY_PROJECT, not $LIVE_PROJECT."; exit 1; fi
+
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: gcloud sign-in
+        run: gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --project "$LIVE_PROJECT"
+
+      # ---------- 1. backup ----------
+      - name: Make the private backup bucket (first time only)
+        if: inputs.step == 'backup'
+        run: |
+          LOC=$(gcloud firestore databases describe --database='(default)' --format='value(locationId)')
+          echo "Firestore location: $LOC"
+          gcloud storage buckets describe "gs://$BACKUP_BUCKET" >/dev/null 2>&1 || \
+            gcloud storage buckets create "gs://$BACKUP_BUCKET" --location="$LOC" --uniform-bucket-level-access --public-access-prevention
+      - name: Export all Firestore data
+        if: inputs.step == 'backup'
+        run: |
+          TS=$(TZ=Asia/Kolkata date +%Y-%m-%d_%H%M)
+          echo "TS=$TS" >> "$GITHUB_ENV"
+          gcloud firestore export "gs://$BACKUP_BUCKET/firestore/$TS" --async=false
+      - name: Export the logins (kept in the bucket only)
+        if: inputs.step == 'backup'
+        run: |
+          npx firebase auth:export "$RUNNER_TEMP/auth.json" --format=json --project "$LIVE_PROJECT" --non-interactive
+          gcloud storage cp "$RUNNER_TEMP/auth.json" "gs://$BACKUP_BUCKET/auth/$TS.json"
+          rm -f "$RUNNER_TEMP/auth.json"
+      - name: Show the backups
+        if: inputs.step == 'backup'
+        run: gcloud storage ls "gs://$BACKUP_BUCKET/firestore/"
+
+      # ---------- 2. check (read only) ----------
+      - name: Document counts
+        if: inputs.step == 'check'
+        run: node scripts/live-counts.mjs
+      - name: Roll number report
+        if: inputs.step == 'check'
+        run: node scripts/roll-number-scan.mjs
+      - name: Academic year dry run (writes nothing)
+        if: inputs.step == 'check'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+        run: node scripts/academic-year-backfill.mjs
+
+      # ---------- 3. deploy ----------
+      - name: Need a backup from the last 24 hours
+        if: inputs.step == 'deploy'
+        run: |
+          LAST=$(gcloud storage ls "gs://$BACKUP_BUCKET/firestore/" | sed 's#.*/firestore/##; s#/$##' | sort | tail -1)
+          echo "Latest backup: $LAST"
+          [ -n "$LAST" ] || { echo "No backup found. Run step backup first."; exit 1; }
+          LAST_S=$(TZ=Asia/Kolkata date -d "$(echo "$LAST" | sed 's/_\(..\)\(..\)$/ \1:\2/')" +%s)
+          NOW_S=$(date +%s)
+          [ $((NOW_S - LAST_S)) -lt 86400 ] || { echo "Latest backup is older than 24 hours. Run step backup again."; exit 1; }
+      - name: Build for live
+        if: inputs.step == 'deploy'
+        run: |
+          # No VITE_FIREBASE_ENV here, so the app uses the live config.
+          unset VITE_FIREBASE_ENV
+          npm run build
+          grep -rq "unacademy-nashik-erp.firebaseapp.com" dist/assets || { echo "Live config missing from the build."; exit 1; }
+          test -f dist/CNAME
+      - name: Deploy rules, indexes and Storage rules to live
+        if: inputs.step == 'deploy'
+        run: npx firebase deploy --project "$LIVE_PROJECT" --only firestore:rules,firestore:indexes,storage --non-interactive
+      - name: Publish the web app (GitHub Pages)
+        if: inputs.step == 'deploy'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          npx gh-pages -d dist -m "Go live: new ERP from ${GITHUB_SHA::7}" \
+            -r "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+
+      - name: Remove key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

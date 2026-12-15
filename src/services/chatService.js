@@ -46,7 +46,7 @@ export const dmOther = (room, me) => String(room).split('__').slice(1).find(u =>
 // Everyone I can message: verified staff, newest names first.
 export const fetchPeople = async (meUid) => {
     const s = await getDocs(query(collection(db, 'users'), where('verified', '==', true)));
-    return s.docs.map(d => ({ uid: d.data().uid || d.id, name: d.data().name || d.data().email || 'Staff', role: String(d.data().role || '').toUpperCase(), centerId: d.data().centerId || '' }))
+    return s.docs.filter(d => d.data().isActive !== false).map(d => ({ uid: d.data().uid || d.id, name: d.data().name || d.data().email || 'Staff', role: String(d.data().role || '').toUpperCase(), centerId: d.data().centerId || '' }))
         .filter(p => p.uid !== meUid && p.uid && !p.uid.startsWith('metadata') && p.role && !['STUDENT', 'PARENT'].includes(p.role))
         .sort((a, b) => a.name.localeCompare(b.name));
 };

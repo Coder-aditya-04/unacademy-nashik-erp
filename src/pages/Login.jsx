@@ -55,6 +55,13 @@ const Login = () => {
                 setOk(true);
                 await pause(650);
 
+                if (userData.isActive === false) {
+                    // Staff who left: login closed by the Director.
+                    await auth.signOut();
+                    setOk(false);
+                    setError('This login is closed. Ask the office if this is a mistake.');
+                    return;
+                }
                 if (userData.verified === false) {
                     navigate('/pending-approval');
                 } else {

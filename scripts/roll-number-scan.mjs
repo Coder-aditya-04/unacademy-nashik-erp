@@ -53,4 +53,20 @@ section('Duplicate roll numbers', dups.map(([roll, list]) => `${roll}: ${list.jo
 section('Badly formatted roll numbers', badFormat);
 section('ACTIVE admissions without a roll number', activeNoRoll);
 console.log(`\nRolls without a reservation doc (older rolls): ${unreserved}`);
+
+// Per series (centre + year): how many rolls, the highest number, and where
+// the counter stands. The app skips used numbers one by one (at most 50 in a
+// row), so the counter must not sit far below the highest roll.
+const series = new Map();
+for (const roll of byRoll.keys()) {
+  if (!/^\d{9}$/.test(roll)) continue;
+  const k = roll.slice(0, 5), n = Number(roll.slice(5));
+  const r = series.get(k) || { count: 0, max: 0 };
+  r.count++; r.max = Math.max(r.max, n); series.set(k, r);
+}
+console.log('\nRoll series: count, highest, counter next');
+for (const [k, r] of [...series].sort()) {
+  const c = await db.collection('counters').doc(`roll_${k}`).get();
+  console.log(`  ${k}  ${String(r.count).padStart(4)}  ${String(r.max).padStart(4, '0')}  ${c.exists ? c.data().next : '(no counter)'}`);
+}
 process.exitCode = dups.length ? 1 : 0;

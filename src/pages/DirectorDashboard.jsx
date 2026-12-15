@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { db } from '../firebase';
 import { collection, query, where, doc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { Search, FileText, UserCog, RefreshCw, Check, X, Bell, MapPin, Calendar, DollarSign, Filter, TrendingUp, Users, AlertOctagon, Wallet, Download, LayoutDashboard, CheckCircle, UserCheck, Clock, PhoneCall } from 'lucide-react';
 import StudentManager from '../components/StudentManager'; // Import the Modal
 import { processApproval } from '../services/approvalService';
 import { subscribeAdmissions } from '../services/cacheService';
-import { createCounselorAccount, deleteCounselorProfile, approveUser, rejectUser } from '../services/userService'; // New Imports
+import { createCounselorAccount, approveUser, rejectUser, openLeadsOf, closeStaffLogin, reopenStaffLogin } from '../services/userService';
 import PerformanceReport from '../modules/admin/components/PerformanceReport';
 import CounsellorCollectionReport from '../modules/admin/components/CounsellorCollectionReport';
 import { exportToCSV, formatAdmissionsForExport } from '../utils/exportUtils';
@@ -20,6 +21,7 @@ import { Ico, ic } from '../components/Ico';
 
 // Hardened DirectorDashboard.jsx
 const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERVIEW' }) => {
+    const navigate = useNavigate();
     const [admissions, setAdmissions] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
@@ -326,6 +328,8 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
 
                     return isTeamMember && isVisibleCenter;
                 });
+                // People who left (login closed) go to the bottom of the list.
+                filtered.sort((a, b) => Number(a.isActive === false) - Number(b.isActive === false));
                 setTeamMembers(filtered);
                 setStaffCounts({ total: staff.length, filtered: filtered.length });
             }, (err) => {
@@ -401,17 +405,30 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
     };
 
 
+    // Someone left: close the login but keep the profile, so their name stays
+    // on admissions, leads and history. Only the Director; open leads first.
     const handleDeleteUser = async (uid) => {
-        if (window.confirm("Are you sure you want to remove this user? This cannot be undone.")) {
-            try {
-                await deleteCounselorProfile(uid);
-                setTeamMembers(prev => prev.filter(m => m.uid !== uid));
-                alert("User removed.");
-            } catch (err) {
-                console.error("Delete Error:", err);
-                alert("Failed to delete user. Ensure you have network connectivity.");
+        const m = teamMembers.find(x => x.uid === uid);
+        const name = m?.name || 'This person';
+        try {
+            const open = await openLeadsOf(uid);
+            if (open.total > 0) {
+                const parts = [open.admissions && `${open.admissions} open enquiries in Admissions`, open.telecalling && `${open.telecalling} telecalling leads`].filter(Boolean).join(' and ');
+                if (window.confirm(`${name} still has ${parts}.\n\nMove them to another person first, so no parent is missed. Open ${name}'s leads now?`)) {
+                    navigate(open.admissions ? '/staff/leads' : '/staff/tele', { state: { filterCounsellorId: uid } });
+                }
+                return;
             }
+            if (!window.confirm(`Close ${name}'s login? They can't sign in any more. Their name stays on every admission, lead and record. You can open it again later.`)) return;
+            await closeStaffLogin(uid, userProfile?.name);
+            alert(`${name}'s login is closed.`);
+        } catch (err) {
+            console.error('Close login error:', err);
+            alert('Could not close the login. Check the internet and try again.');
         }
+    };
+    const handleReopenUser = async (uid) => {
+        try { await reopenStaffLogin(uid); } catch (err) { console.error(err); alert('Could not open the login again.'); }
     };
 
     const handleUserApproval = async (uid, shouldApprove) => {
@@ -728,7 +745,10 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                                             <div className="flex-1 min-w-0"><b className="block text-[14px] truncate">{ic(member.name)}</b><span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{ic(member.email)}</span></div>
                                             <span className="hidden sm:inline text-[11.5px] font-bold px-2.5 py-1 rounded-full" style={{ background: { DIRECTOR: 'var(--t-lilac)', MANAGER: 'var(--t-blue)', ACCOUNTANT: 'var(--t-sage)', COUNSELLOR: 'var(--t-butter)' }[String(member.role || '').toUpperCase()] || 'var(--cream)' }}>{String(member.role || '').length <= 3 ? String(member.role).toUpperCase() : String(member.role || '').replace(/_/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase())}</span>
                                             <span className="hidden md:inline w-[120px] text-[12.5px] font-semibold" style={{ color: 'var(--muted)' }}>{ic(({ UN_COLLEGE: 'College Road', UN_NASHIK_RD: 'Nashik Road', PRAYAS: 'Prayaas' })[member.centerId] || member.centerId || '—')}</span>
-                                            {userProfile?.role === 'DIRECTOR' && <button type="button" onClick={() => handleDeleteUser(member.uid)} aria-label={`Remove ${member.name}`} className="w-8 h-8 rounded-full text-[13px]" style={{ background: 'var(--t-coral)' }}><Ico e="🗑️" /></button>}
+                                            {member.isActive === false && <span className="text-[11.5px] font-bold px-2.5 py-1 rounded-full" style={{ background: 'var(--cream2, #F4EFE6)', color: 'var(--muted)' }}>Left · login closed</span>}
+                                            {userProfile?.role === 'DIRECTOR' && (member.isActive === false
+                                                ? <button type="button" onClick={() => handleReopenUser(member.uid)} className="jb-act jb-act-line !py-1.5 text-[12px]">Open again</button>
+                                                : <button type="button" onClick={() => handleDeleteUser(member.uid)} aria-label={`Close ${member.name}'s login`} title="Close login (keeps their name on records)" className="w-8 h-8 rounded-full text-[13px]" style={{ background: 'var(--t-coral)' }}><Ico e="🗑️" /></button>)}
                                         </li>
                                     ))}
                                 </ul>

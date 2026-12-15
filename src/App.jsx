@@ -92,6 +92,19 @@ const StaffLayout = ({ children, user, userProfile, handleLogout, currentCenter,
     return <Navigate to="/pending-approval" replace />;
   }
 
+  // Staff who left: the Director closed the login (profile kept for records).
+  if (userProfile.isActive === false) {
+    return (
+      <div className="kap min-h-screen flex items-center justify-center p-6" style={{ background: 'var(--cream, #FBF7F0)' }}>
+        <div className="jb-card text-center max-w-sm" style={{ padding: 28 }}>
+          <h2 className="jb-h text-[22px]">This login is closed</h2>
+          <p className="text-[14px] mt-2" style={{ color: 'var(--muted)' }}>The Director has closed this account. Ask the office if this is a mistake.</p>
+          <button type="button" onClick={handleLogout} className="jb-act jb-act-ink mt-5" style={{ padding: '11px 18px', fontSize: 14 }}>Sign out</button>
+        </div>
+      </div>
+    );
+  }
+
   const role = userProfile?.role?.toUpperCase();
   const isDirector = role === 'DIRECTOR';
 

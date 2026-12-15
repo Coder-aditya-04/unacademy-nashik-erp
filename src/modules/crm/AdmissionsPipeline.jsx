@@ -15,6 +15,18 @@ import AddLead from './pages/AddLead';
 import { HostelFeesSheet } from '../../components/j/HostelFees';
 import { Ico, ic } from '../../components/Ico';
 import { isClosedStatus, useLeadOptions, closeLabel } from '../../utils/leadOptions';
+import { useAcademicYear } from '../../components/AcademicYear';
+import { sessionFor, currentSessionKey } from '../../utils/academicYear';
+
+// Academic year picked in the header: enquiries made in that session. The
+// current session also keeps older enquiries that are still open, so a
+// follow-up from November does not disappear on 1 December.
+const inYear = (l, year) => {
+    if (!year || year === 'ALL') return true;
+    const ms = createdMs(l);
+    if (ms && sessionFor(new Date(ms)).key === year) return true;
+    return year === currentSessionKey() && !isClosedStatus(l.status) && !l.admissionId;
+};
 
 const COLS = [
     { id: 'ENQ', l: 'Enquiry', c: '#7E9BC0' },
@@ -113,6 +125,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
     const bossView = ['DIRECTOR', 'MANAGER'].includes(role);
     const [city, setCity] = useState('ALL');
 
+    const { session: year } = useAcademicYear();
     useEffect(() => subscribeToLeads(userProfile, (d) => setLeads(Array.isArray(d) ? d : [])), [userProfile]);
     useEffect(() => {
         if (!['DIRECTOR', 'MANAGER', 'ACCOUNTANT'].includes(role)) return undefined;
@@ -122,7 +135,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
     const v = useMemo(() => {
         const admBy = {};
         admissions.forEach(a => { if (a.leadId) admBy[a.leadId] = a; });
-        const all = (leads || []).filter(l => inCentre(l, centre) && (mine === 'ALL' || l.assignedTo === userProfile?.uid) && (person === 'ALL' || namesOf(l).includes(person)) && (city === 'ALL' || cityOf(l) === city));
+        const all = (leads || []).filter(l => inYear(l, year) && inCentre(l, centre) && (mine === 'ALL' || l.assignedTo === userProfile?.uid) && (person === 'ALL' || namesOf(l).includes(person)) && (city === 'ALL' || cityOf(l) === city));
         const open = all.filter(l => !isClosedStatus(l.status));
         const month = rangeFor('MONTH');
         const stageFull = (l) => stageOf(l, admBy[l.id] || (l.admissionId ? { status: l.status === 'CONVERTED' ? 'ACTIVE' : 'TOKEN_PAID' } : null));
@@ -162,7 +175,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
             spark: buckets.map(b => all.filter(l => inRange(createdMs(l), b)).length),
             sparkJ: buckets.map(b => all.filter(l => joined(l) && inRange(toMs(l.lastUpdated) || createdMs(l), b)).length),
         };
-    }, [leads, admissions, centre, mine, person, city, moved, userProfile?.uid]);
+    }, [leads, admissions, centre, mine, person, city, moved, userProfile?.uid, year]);
 
     const move = async (lead, to) => {
         setDrag(null); setOver(null);
@@ -306,7 +319,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                         <p className="text-[40px] font-extrabold leading-none mt-2"><Count value={v.callBack.length} /></p>
                         <p className="text-[12.5px] mt-1 mb-3" style={{ color: '#DCE8D2' }}>{ic(v.callBack.length ? `${v.hotN ? `${v.hotN} hot · ` : ''}leads and quotes waiting for a reply` : 'No call-backs due today')}</p>
                         <button type="button" disabled={!v.callBack.length} className="jb-act mt-auto self-start max-w-full !whitespace-normal text-left" style={{ background: '#FFFFFF', color: '#1D2A22' }}
-                            onClick={() => v.callBack[0] && navigate(`/staff/leads/${v.callBack[0].id}`)}>{ic(v.callBack.length ? 'Start with the hottest →' : 'All done 🎉')}</button>
+                            onClick={() => v.callBack[0] && navigate(`/staff/leads/${v.callBack[0].id}`)}>{ic(v.callBack.length ? 'Start with the hottest →' : 'All done')}</button>
                     </div>
                 </div>
 

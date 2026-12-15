@@ -3,7 +3,7 @@ import { shrinkImage } from '../../../utils/shrinkImage';
 import { syncTeleStage } from '../../../services/teleService';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { db } from '../../../firebase';
-import { doc, setDoc, updateDoc, Timestamp, arrayUnion, collection, query, where, getDocs, limit } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, Timestamp, arrayUnion, collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { clearAdmissionsCache } from '../../../services/cacheService';
 import { fetchBatches } from '../../../services/batchService';
 import { Card, Avatar, Layer } from '../../../components/j';
@@ -25,6 +25,7 @@ import { useHostelFees } from '../../../services/hostelService';
 import { HostelFeesSheet } from '../../../components/j/HostelFees';
 import { Ico, ic } from '../../../components/Ico';
 import { saveStudentPhoto } from '../../../services/inventoryService';
+import { hasSavedQuote } from '../../../services/leadService';
 
 // Form pieces for the K2 admission screen (outside the component so inputs keep focus).
 const bare = { border: 0, boxShadow: 'none', background: 'transparent', outline: 'none' };
@@ -74,12 +75,13 @@ const InstalList = ({ plan, token }) => (
     </div>
 );
 
-const AdmissionForm = ({ userProfile, currentCenter }) => {
+const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
     const location = useLocation();
     const navigate = useNavigate();
     const { ask, sheet } = useAsk();
     const leadData = location.state?.lead || {};
-    const quoteData = location.state?.quote || {};
+    // The quote saved on the enquiry wins over the short one the leads board passes.
+    const quoteData = savedQuote || location.state?.quote || {};
 
     const { feeStructures } = useFeeStructure();
 
@@ -148,7 +150,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         // Fee & Token
         totalFee: quoteData.finalFee || '',
         tokenAmount: '',
-        paymentMode: 'Cash',
+        paymentMode: '', // which account the token went into: must be picked (Aditya, 14 Dec 2026)
         enrollmentDate: '', // NEW: Custom Start Date
         leadSource: '', // direct admission: where the family heard of us
         caste: leadData.caste || '',
@@ -500,7 +502,7 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
         !formData.studentName.trim() ? 'Type the student\'s full name.' : (!leadData?.id && !formData.leadSource ? 'Pick how they heard of us, so this admission has a source.' : ''),
         !formData.fatherName.trim() || !formData.motherName.trim() ? 'Type both parents\' names.' : digits(formData.phone).length !== 10 ? 'Type the student\'s 10-digit phone number.' : '',
         !formData.program || !feeStructures?.[formData.program] ? 'Pick the course.' : '',
-        !(Number(formData.totalFee) > 0) ? 'Type the agreed fee.' : feeTooLow ? `The agreed fee is below ${inr(feeFloor)}, more than the 65% limit. Make a fee quote and ask the Director first.` : !(Number(formData.tokenAmount) > 0) ? 'Type the token paid now.' : !formData.proofImage ? 'Add the payment proof.' : !formData.enrollmentDate ? 'Pick the enrolment date.' : (enrolDateProblem(formData.enrollmentDate) || ''),
+        !(Number(formData.totalFee) > 0) ? 'Type the agreed fee.' : feeTooLow ? `The agreed fee is below ${inr(feeFloor)}, more than the 65% limit. Make a fee quote and ask the Director first.` : !(Number(formData.tokenAmount) > 0) ? 'Type the token paid now.' : !formData.paymentMode ? 'Pick the account the token was paid into.' : !formData.proofImage ? 'Add the payment proof.' : !formData.enrollmentDate ? 'Pick the enrolment date.' : (enrolDateProblem(formData.enrollmentDate) || ''),
         '',
     ];
     const done = problems.map(p => !p);
@@ -735,8 +737,10 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                                     ))}</div>
                                     <Field label="" icon="₹">{input('tokenAmount', { inputMode: 'numeric', placeholder: 'Or type the amount', onChange: (e) => set('tokenAmount', digits(e.target.value)) })}</Field>
                                 </div>
-                                <label className="block"><span className="block text-[12.5px] font-bold mb-1.5">Into account</span>
-                                    <select name="paymentMode" value={formData.paymentMode} onChange={handleChange} className="jb-input">{['KAP Online (RTGS/NEFT)', 'Cash', 'Cheque', 'KAP QR (AXIS)', 'Ujjivan QR', 'POS - SHS', 'SHS Online (RTGS/NEFT)'].map(x => <option key={x}>{ic(x)}</option>)}</select></label>
+                                <label className="block"><span className="block text-[12.5px] font-bold mb-1.5">Into account <span style={{ color: 'var(--late)' }}>*</span></span>
+                                    <select name="paymentMode" value={formData.paymentMode} onChange={handleChange} required aria-invalid={!formData.paymentMode} className="jb-input" style={formData.paymentMode ? undefined : { boxShadow: 'inset 0 0 0 1.5px var(--late)' }}>
+                                        <option value="" disabled>Pick the account</option>
+                                        {['KAP Online (RTGS/NEFT)', 'Cash', 'Cheque', 'KAP QR (AXIS)', 'Ujjivan QR', 'POS - SHS', 'SHS Online (RTGS/NEFT)'].map(x => <option key={x} value={x}>{ic(x)}</option>)}</select></label>
                                 <div className="sm:col-span-2">
                                     <span className="block text-[12.5px] font-bold mb-1.5">Payment proof <span style={{ color: 'var(--late)' }}>*</span></span>
                                     <label className="flex items-center gap-3 rounded-[14px] px-3.5 py-3 cursor-pointer" style={{ background: 'var(--cream)', boxShadow: 'inset 0 0 0 1.5px var(--line)' }}>
@@ -805,6 +809,66 @@ const AdmissionForm = ({ userProfile, currentCenter }) => {
                     </Card>
                 </aside>
             </div>
+        </div>
+    );
+};
+
+// Admission order (Aditya, 14 Dec 2026): enquiry first, then a fee quote
+// saved on it, then the admission form. No role takes an admission
+// directly, Director, Manager and Accounts included.
+const AdmissionForm = (props) => {
+    const location = useLocation();
+    const navigate = useNavigate();
+    const lead = location.state?.lead;
+    const gated = true;
+    const [check, setCheck] = useState(gated ? { state: 'loading' } : { state: 'ok' });
+
+    useEffect(() => {
+        if (!gated) return undefined;
+        if (!lead?.id) { setCheck({ state: 'no-lead' }); return undefined; }
+        let live = true;
+        getDoc(doc(db, 'leads', lead.id))
+            .then(d => { if (live) setCheck(d.exists() && hasSavedQuote(d.data()) ? { state: 'ok', quote: d.data().lastQuote } : { state: 'no-quote', lead: d.exists() ? { id: d.id, ...d.data() } : lead }); })
+            .catch(() => { if (live) setCheck(hasSavedQuote(lead) ? { state: 'ok', quote: lead.lastQuote } : { state: 'no-quote', lead }); });
+        return () => { live = false; };
+    }, [gated, lead?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    if (check.state === 'loading') return <div className="flex flex-col gap-4">{[0, 1].map(i => <div key={i} className="j-sk h-40" />)}</div>;
+    if (check.state === 'ok') {
+        // A fresh quote from the calculator is already in the route state; only fill it in from the enquiry when it is the short one.
+        const passed = location.state?.quote;
+        const fromLead = check.quote && !(passed && passed.plan) ? check.quote : null;
+        return <AdmissionFormBody {...props} savedQuote={fromLead} />;
+    }
+    const noLead = check.state === 'no-lead';
+    const l = check.lead || {};
+    return (
+        <div className="flex flex-col gap-4 max-w-xl">
+            <Card>
+                <div className="flex items-start gap-3">
+                    <span aria-hidden="true" className="w-11 h-11 rounded-2xl flex items-center justify-center text-[22px] shrink-0" style={{ background: 'var(--t-butter)' }}><Ico e={noLead ? '🔎' : '🧾'} /></span>
+                    <div className="min-w-0">
+                        <h1 className="text-[20px] font-extrabold leading-tight">{ic(noLead ? 'Start from the enquiry' : 'Save the fee quote first')}</h1>
+                        <p className="text-[13.5px] mt-1" style={{ color: 'var(--muted)' }}>{ic(noLead
+                            ? 'An admission follows three steps: the enquiry, a saved fee quote, then this form. Open the enquiry (or add it), make the quote and save it.'
+                            : `${l.studentName || 'This enquiry'} has no saved fee quote yet. Make the quote, save it, then start the admission from there.`)}</p>
+                    </div>
+                </div>
+                <ol className="flex flex-col gap-2 mt-4 text-[13.5px]">
+                    {[['Enquiry', !noLead], ['Fee quote saved', false], ['Admission form', false]].map(([t, ok], i) => (
+                        <li key={t} className="flex items-center gap-3">
+                            <span className="w-6 h-6 rounded-full flex items-center justify-center text-[12px] font-bold" style={{ background: ok ? 'var(--ok)' : 'var(--cream2)', color: ok ? '#FFFFFF' : 'var(--ink)' }}>{ic(ok ? '✓' : String(i + 1))}</span>{ic(t)}
+                        </li>
+                    ))}
+                </ol>
+                <div className="flex flex-wrap gap-2 mt-5">
+                    {noLead
+                        ? <><button type="button" className="jb-act jb-act-ink" onClick={() => navigate('/staff/leads')}>Open my enquiries</button>
+                            <button type="button" className="jb-act jb-act-soft" onClick={() => navigate('/staff/calculator')}>Go to fee quote</button></>
+                        : <button type="button" className="jb-act jb-act-ink" onClick={() => navigate('/staff/calculator', { state: { leadId: l.id, prefillName: l.studentName || '', prefillPhone: l.parentPhone || l.phone || '', prefillCourse: l.courseInterest || '', id: l.id, studentName: l.studentName || '', parentPhone: l.parentPhone || '', phone: l.phone || '', courseInterest: l.courseInterest || '' } })}>Make the fee quote</button>}
+                    <button type="button" className="jb-act jb-act-soft" onClick={() => navigate(-1)}>Back</button>
+                </div>
+            </Card>
         </div>
     );
 };

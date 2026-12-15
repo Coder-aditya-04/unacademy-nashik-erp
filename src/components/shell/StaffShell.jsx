@@ -262,9 +262,9 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                     <div className="flex-1 sm:hidden" />
 
                     <GlobalSearch role={role} centerId={userProfile?.centerId} className="hidden xl:block" />
-                    {/* Home and Accounts have their own All / Nashik Road / College Road
-                        switch, so the header centre box would be a second, clashing one. */}
-                    {pathname.startsWith('/staff/accounts') || (isDirector && pathname === '/staff/dashboard') ? null : isDirector ? (
+                    {/* Home, Accounts and Leaderboard have their own All / Nashik Road /
+                        College Road switch, so the header centre box would be a second, clashing one. */}
+                    {pathname.startsWith('/staff/accounts') || (isDirector && ['/staff/dashboard', '/staff/leaderboard'].includes(pathname)) ? null : isDirector ? (
                         <label className="hidden md:flex items-center gap-1.5 px-3 h-[42px] rounded-full text-[13px] font-semibold" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>
                             <span aria-hidden="true"><Ico e="📍" /></span>
                             <span className="sr-only">Centre</span>

@@ -435,7 +435,7 @@ function App() {
 
         <Route path="/staff/leaderboard" element={
           <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
-            {['TELECALLER', 'COUNSELLOR', 'MANAGER', 'DIRECTOR'].includes(normaliseRole(userProfile?.role)) ? <Leaderboard userProfile={userProfile} currentCenter={currentCenter} /> : <NoAccess />}
+            {['TELECALLER', 'COUNSELLOR', 'MANAGER', 'DIRECTOR'].includes(normaliseRole(userProfile?.role)) ? <Leaderboard userProfile={userProfile} /> : <NoAccess />}
           </StaffLayout>
         } />
 

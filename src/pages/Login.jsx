@@ -55,6 +55,13 @@ const Login = () => {
                 setOk(true);
                 await pause(650);
 
+                if (userData.isActive === false) {
+                    // Staff who left: switched off in Team & logins.
+                    await auth.signOut();
+                    setOk(false);
+                    setError('This login is switched off. Ask your Manager or the Director if you still work here.');
+                    return;
+                }
                 if (userData.verified === false) {
                     navigate('/pending-approval');
                 } else {

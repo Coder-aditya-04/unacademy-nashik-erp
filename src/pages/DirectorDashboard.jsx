@@ -769,7 +769,7 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                 )
             }
 
-            {loginOf && <LoginSheet member={teamMembers.find(m => m.uid === loginOf.uid) || loginOf} onClose={() => setLoginOf(null)} />}
+            {loginOf && <LoginSheet member={teamMembers.find(m => m.uid === loginOf.uid) || loginOf} onClose={() => setLoginOf(null)} canSwitch={!isManager} />}
             {
                 isAddUserModalOpen && (
                     <Layer><div className="fixed inset-0 flex items-center justify-center z-[80] p-4" style={{ background: 'rgba(20,28,22,.42)', backdropFilter: 'blur(4px)' }} onClick={e => { if (e.target === e.currentTarget) setIsAddUserModalOpen(false); }} role="dialog" aria-modal="true" aria-label="Add a staff login">

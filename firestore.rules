@@ -122,13 +122,14 @@ service cloud.firestore {
       // Exception: Manager can update (Approve) users? No, we'll keep it strict for now and give Manager a specialized function or rule later if needed.
       // Wait, Manager needs to Approve. So Manager needs update permission on 'verified' field.
       // Let's broaden update for now to allow Manager to set verified: true.
-      // A Manager can approve or deactivate staff (verified / isActive) and
-      // keep the public BDE list, nothing else: no role changes, so no
-      // self-promotion, and never a Director's profile.
+      // A Manager can approve staff (verified) and keep the public BDE list,
+      // nothing else: no role changes, so no self-promotion, never a
+      // Director's profile, and no switching a login off (Aditya, 15 Dec:
+      // Managers create IDs but do not remove them).
       allow update: if isDirector()
                     || (isManager() && userId == 'metadata_bde_list')
                     || (isManager() && !isDirectorDoc() && sameCentreAsMe(resource.data)
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['verified', 'isActive']));
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['verified']));
       allow delete: if isDirector();
 
       // NEW: SESSIONS Sub-collection (Device Tracking)

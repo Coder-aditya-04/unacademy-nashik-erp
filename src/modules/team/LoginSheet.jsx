@@ -2,6 +2,8 @@
 // New password, new login email (when the old inbox is lost), switch off/on.
 // The login keeps its id, so admissions, leads and receipts stay with them.
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { openLeadsOf } from '../../services/userService';
 import { X } from 'lucide-react';
 import { Layer } from '../../components/j';
 import { Ico, ic } from '../../components/Ico';
@@ -9,13 +11,29 @@ import { setStaffPassword, setStaffEmail, setStaffActive, tempPassword, loginErr
 
 const label = 'block text-[12px] font-bold mb-1.5';
 
-export default function LoginSheet({ member, onClose }) {
+export default function LoginSheet({ member, onClose, canSwitch = true }) {
   const [pw, setPw] = useState(() => tempPassword());
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null); // { ok, text }
   const off = member.isActive === false;
 
+  const navigate = useNavigate();
+  // Open leads first (Aditya, 15 Dec 2026): send the boss to that person's
+  // list to move them, so no parent sits in a queue nobody works.
+  const switchOff = async () => {
+    let open = { total: 0 };
+    try { open = await openLeadsOf(member.uid); } catch (e) { console.error('open leads', e); }
+    if (open.total > 0) {
+      const parts = [open.admissions && `${open.admissions} open enquiries in Admissions`, open.telecalling && `${open.telecalling} telecalling leads`].filter(Boolean).join(' and ');
+      if (window.confirm(`${member.name} still has ${parts}.\n\nMove them to another person first, so no parent is missed. Open ${member.name}'s leads now?`)) {
+        onClose?.();
+        navigate(open.admissions ? '/staff/leads' : '/staff/tele', { state: { filterCounsellorId: member.uid } });
+      }
+      return;
+    }
+    if (window.confirm(`Switch off ${member.name}? They will not be able to sign in.`)) run('act', () => setStaffActive(member.uid, false));
+  };
   const run = async (key, fn) => {
     setBusy(key); setMsg(null);
     try {
@@ -62,15 +80,23 @@ export default function LoginSheet({ member, onClose }) {
               </button>
             </section>
 
+            {!canSwitch ? (
+            <section className="pt-4" style={{ borderTop: '1px solid var(--track)' }}>
+              <p className="text-[12.5px]" style={{ color: 'var(--muted)' }}>
+                {off ? 'This person is switched off and cannot sign in.' : 'Has this person left? Ask the Director to switch the login off.'}
+              </p>
+            </section>
+            ) : (
             <section className="pt-4" style={{ borderTop: '1px solid var(--track)' }}>
               <p className="text-[12.5px] mb-2" style={{ color: 'var(--muted)' }}>
                 {off ? 'This person is switched off and cannot sign in.' : 'Left the institute? Switch them off. Their name stays on every admission and receipt.'}
               </p>
               <button type="button" disabled={!!busy} className="jb-act" style={{ background: off ? 'var(--t-sage)' : 'var(--t-coral)' }}
-                onClick={() => { if (off || window.confirm(`Switch off ${member.name}? They will not be able to sign in.`)) run('act', () => setStaffActive(member.uid, off)); }}>
+                onClick={() => (off ? run('act', () => setStaffActive(member.uid, true)) : switchOff())}>
                 {busy === 'act' ? 'Saving…' : off ? 'Switch back on' : 'Switch off'}
               </button>
             </section>
+            )}
 
             {msg && <p role="status" className="text-[13px] font-semibold px-3 py-2 rounded-xl" style={{ background: msg.ok ? 'var(--t-sage)' : 'var(--t-coral)' }}>{msg.text}</p>}
           </div>

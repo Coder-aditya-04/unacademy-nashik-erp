@@ -36,7 +36,7 @@ export const setStaffActive = async (uid, active) => {
   } catch (e) {
     const code = String(e?.code || '');
     if (code.endsWith('permission-denied') || code.endsWith('invalid-argument')) throw e;
-    // Managers may only change verified / isActive on a profile (rules).
+    // Server function not deployed yet: Director-only direct write (rules).
     await updateDoc(doc(db, 'users', uid), { isActive: !!active });
     return { ok: true, note: active ? 'Switched on' : 'Switched off (login still works until the developer sets up login changes)' };
   }

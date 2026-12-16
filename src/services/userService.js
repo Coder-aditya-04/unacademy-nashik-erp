@@ -172,6 +172,19 @@ export const createCounselorAccount = async (email, password, name, role = 'COUN
     }
 };
 
+// Open work a person still holds (Aditya, 15 Dec 2026): checked before they
+// are switched off, so no parent is left in a queue nobody works.
+const ENDED = ['CONVERTED', 'ADMISSION_TAKEN', 'CLOSED', 'LOST', 'REJECTED', 'REFUNDED', 'NOT_INTERESTED', 'DROPPED', 'DUPLICATE'];
+export const openLeadsOf = async (uid) => {
+    const [a, t] = await Promise.all([
+        getDocs(query(collection(db, 'leads'), where('assignedTo', '==', uid))),
+        getDocs(query(collection(db, 'tele_leads'), where('assignedTo', '==', uid))).catch(() => ({ docs: [] })),
+    ]);
+    const admissions = a.docs.filter(d => !ENDED.includes(String(d.data().status || '').toUpperCase()) && !d.data().admissionId).length;
+    const telecalling = t.docs.filter(d => !d.data().archived && !d.data().promotedLeadId).length;
+    return { admissions, telecalling, total: admissions + telecalling };
+};
+
 // Never deletes: a deleted profile leaves the person's login with no
 // profile (they land on "register details") and their records nameless.
 // Switching off keeps everything; see services/staffLoginService.js.

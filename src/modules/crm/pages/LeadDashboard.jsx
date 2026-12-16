@@ -547,7 +547,7 @@ const LeadDashboard = ({ userProfile }) => {
                         )}
                         {canManageLeads && (
                             <select aria-label="Counsellor" value={selectedCounselor} onChange={(e) => setSelectedCounselor(e.target.value)} className={`${sel} max-w-[200px]`}>
-                                <option value="ALL">All counsellors</option>{staffList.map(st => <option key={st.uid} value={st.uid}>{ic(st.name)}</option>)}
+                                <option value="ALL">All counsellors</option>{staffList.map(st => <option key={st.uid} value={st.uid}>{ic(st.name)}{ic(st.isActive === false ? ' (left)' : '')}</option>)}
                             </select>
                         )}
                         <span className="inline-flex items-center gap-1.5 rounded-full px-3 h-[38px] text-[13px]" style={{ background: 'var(--cream)', boxShadow: '0 0 0 1px var(--line)' }}>
@@ -566,7 +566,7 @@ const LeadDashboard = ({ userProfile }) => {
                     <span className="text-[14px] font-bold">{ic(selectedLeads.length)} selected <button type="button" onClick={() => setSelectedLeads([])} className="ml-2 text-[12.5px] underline opacity-80">Clear</button></span>
                     <div className="flex flex-wrap gap-2">
                         <select aria-label="Send selected to" value="" onChange={(e) => handleBulkAssign(e.target.value)} className="jb-input !w-auto !py-2 !rounded-full text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
-                            <option value="" disabled>Send to counsellor…</option>{staffList.map(st => <option key={st.uid} value={st.uid}>{ic(st.name)}</option>)}
+                            <option value="" disabled>Send to counsellor…</option>{staffList.filter(st => st.isActive !== false).map(st => <option key={st.uid} value={st.uid}>{ic(st.name)}</option>)}
                         </select>
                         <button type="button" onClick={handleBulkDelete} className="jb-act !py-2" style={{ background: 'var(--t-coral)', color: 'var(--ink)' }}>Delete</button>
                     </div>
@@ -610,7 +610,7 @@ const LeadDashboard = ({ userProfile }) => {
                                             <select aria-label={`Counsellor for ${lead.studentName}`} value={lead.assignedTo || ''} onChange={(e) => handleAssignChange(lead.id, e.target.value)} className="jb-input !py-1.5 !rounded-full text-[12.5px] font-semibold">
                                                 <option value="" disabled>Send to…</option>
                                                 {lead.assignedTo && !staffList.find(st => st.uid === lead.assignedTo) && <option value={lead.assignedTo} disabled>{ic(lead.assignedByName || 'Unknown')} (not in list)</option>}
-                                                {staffList.map(st => <option key={st.uid} value={st.uid}>{ic(st.name)}{ic(isDirector && st.centerId ? ` · ${st.centerId.replace('UN_', '').replace('_', ' ')}` : '')}</option>)}
+                                                {staffList.filter(st => st.isActive !== false).map(st => <option key={st.uid} value={st.uid}>{ic(st.name)}{ic(isDirector && st.centerId ? ` · ${st.centerId.replace('UN_', '').replace('_', ' ')}` : '')}</option>)}
                                             </select>
                                         ) : <span className="text-[12.5px] font-semibold truncate block" style={{ color: 'var(--muted)' }}>{ic(lead.assignedByName || 'Not assigned')}</span>}
                                     </div>

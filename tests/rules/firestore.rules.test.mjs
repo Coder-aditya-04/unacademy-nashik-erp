@@ -111,6 +111,7 @@ await t('recovery cannot delete an admission', deleteDoc(doc(rec, 'admissions', 
 await t('manager adds a recovery user for own centre', setDoc(doc(mgr, 'users', 'rec2'), { role: 'RECOVERY', centerId: 'UN_COLLEGE', verified: true }), true);
 await t('manager cannot add a user for another centre', setDoc(doc(mgr, 'users', 'rec3'), { role: 'RECOVERY', centerId: 'UN_NASHIK_RD', verified: true }), false);
 await t('manager cannot approve a user of another centre', updateDoc(doc(mgr, 'users', 'pending3'), { verified: true }), false);
+await t('manager cannot switch off own-centre staff', updateDoc(doc(mgr, 'users', 'pending2'), { isActive: false }), false);
 await t('director approves a recovery user anywhere', updateDoc(doc(dir, 'users', 'pending3'), { verified: true }), true);
 await t('recovery cannot reserve a roll number', setDoc(doc(rec, 'counters', 'roll_11126'), { next: 99 }), false);
 await t('recovery cannot add a lead', addDoc(collection(rec, 'leads'), { phone: '9876543299', status: 'NEW', centerId: 'UN_COLLEGE' }), false);

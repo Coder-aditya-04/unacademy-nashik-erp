@@ -128,6 +128,11 @@ jobs:
         env:
           FIREBASE_PROJECT: unacademy-nashik-erp
         run: node scripts/lead-owners.mjs
+      - name: Staff profiles, logins and what each owns (read only)
+        if: inputs.step == 'check'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+        run: node scripts/staff-logins.mjs
 
       # ---------- 3. deploy ----------
       - name: Need a backup from the last 24 hours

@@ -11,7 +11,7 @@ import {
     CENTRES, CENTRE_NAME, centreOf, inCentre, isLive, paymentsOf, createdMs, rangeFor, inRange,
     collectedIn, sparkBuckets, periodRange, yearWord, phoneOf, balanceOf, programLabel, ago, dateLabel,
 } from '../j/data';
-import { parseDay } from '../../utils/recovery';
+import { parseDay, planDueDay } from '../../utils/recovery';
 import { subscribePendingIntakes, verifyIntake, rejectIntake, intakeMs } from '../../services/paymentIntake';
 import { useToast } from '../../components/j/context';
 import { hostelBalance, hostelLabel, hostelPaidOf } from '../../services/hostelPay';
@@ -266,7 +266,14 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
 
         const collected = collectedIn(liveEvery, range);
         const outstanding = live.reduce((x, a) => x + balanceOf(a), 0);
-        const dueInRange = live.filter(a => { const d = parseDay(a.nextPaymentDate); return d != null && d < range[1]; }).reduce((x, a) => x + balanceOf(a), 0);
+        // Due in the window: the next payment date, else the instalment plan.
+        // Most older admissions have neither, and their balance is owed all the
+        // same, so it counts once the window runs past today. Before, those
+        // were left out and "Collected so far" read 100% for All years.
+        const dueInRange = live.filter(a => {
+            const d = parseDay(a.nextPaymentDate) ?? planDueDay(a);
+            return d != null ? d < range[1] : range[1] > now;
+        }).reduce((x, a) => x + balanceOf(a), 0);
         const promised = live.filter(a => { const d = parseDay(a.promisedDate); return d != null && d >= dayStart(now); }).reduce((x, a) => x + balanceOf(a), 0);
         const pays = liveEvery.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, range)).map(p => ({ ...p, a })));
         const buckets = sparkBuckets(period, now);

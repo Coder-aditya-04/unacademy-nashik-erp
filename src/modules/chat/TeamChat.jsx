@@ -32,7 +32,7 @@ const TeamChat = ({ userProfile }) => {
     const [find, setFind] = useState('');
     const [open, setOpen] = useState(false); // phone: the list or one chat
     useEffect(() => (uid ? subscribeMyChats(uid, setDms) : undefined), [uid]);
-    useEffect(() => { if (picking && people === null) fetchPeople(uid).then(setPeople).catch(() => setPeople([])); }, [picking, people, uid]);
+    useEffect(() => { if (picking && people === null) fetchPeople(userProfile).then(setPeople).catch(() => setPeople([])); }, [picking, people, userProfile]);
     const other = isDm(room) ? (() => { const id = dmOther(room, uid); const t = dms.find(d => d.id === room); return { uid: id, name: t?.names?.[id] || (people || []).find(p => p.uid === id)?.name || 'Colleague' }; })() : null;
     const title = other ? other.name : rooms.find(r => r.id === room)?.label || 'Team';
     const go = (r) => { setRoom(r); setOpen(true); setPicking(false); };
@@ -70,7 +70,7 @@ const TeamChat = ({ userProfile }) => {
                         <div className="overflow-y-auto mt-1.5 space-y-1">
                             {people === null ? <div className="jb-sk h-[80px] rounded-xl" /> : shown.map(p => (
                                 <button key={p.uid} type="button" onClick={() => go(dmRoom(uid, p.uid))} className="w-full flex items-center gap-2 rounded-xl px-2 py-1.5 text-left jb-lift" style={{ background: 'var(--cream)' }}>
-                                    <Avatar name={p.name} size={28} /><span className="min-w-0"><b className="block text-[13px] truncate">{ic(p.name)}</b><span className="text-[11.5px]" style={{ color: 'var(--muted)' }}>{ic(ROLE[p.role] || p.role)}</span></span>
+                                    <Avatar name={p.name} size={28} /><span className="min-w-0"><b className="block text-[13px] truncate">{ic(p.name)}</b><span className="text-[11.5px]" style={{ color: 'var(--muted)' }}>{ic(ROLE[p.role] || p.role)}{p.centreLabel ? ` · ${p.centreLabel}` : ''}</span></span>
                                 </button>
                             ))}
                         </div>

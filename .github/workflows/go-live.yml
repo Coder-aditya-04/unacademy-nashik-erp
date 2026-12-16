@@ -4,6 +4,12 @@
 #                Cloud Storage bucket of the live project. Changes nothing.
 #   2. check   - read-only reports on live data (roll numbers, academic year
 #                dry run, document counts). Changes nothing.
+#   functions  - deploys the server functions (functions/) to live: the
+#                staffLogin function behind Team > password / email / switch
+#                off. Needs confirm = GO LIVE. Changes no data.
+#   fix-staff  - one-off clean-up of duplicate staff logins (16 Dec 2026).
+#                Dry run unless confirm = FIX STAFF; then needs a backup
+#                from the last 24 hours.
 #   3. deploy  - needs confirm = GO LIVE and a backup from the last 24 hours.
 #                Deploys Firestore rules, indexes and Storage rules to live,
 #                then publishes the new web app to GitHub Pages
@@ -16,12 +22,12 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: 'backup, check or deploy'
+        description: 'backup, check, deploy, functions or fix-staff'
         type: choice
-        options: [backup, check, deploy]
+        options: [backup, check, deploy, functions, fix-staff]
         default: backup
       confirm:
-        description: 'For deploy only: type GO LIVE'
+        description: 'deploy / functions: type GO LIVE. fix-staff: type FIX STAFF (empty = dry run)'
         type: string
         default: ''
 
@@ -47,7 +53,7 @@ jobs:
           if [ "$HAS_KEY" != "true" ]; then echo "FIREBASE_SERVICE_ACCOUNT_LIVE is not set."; exit 1; fi
 
       - name: Stop a deploy without the typed confirmation
-        if: inputs.step == 'deploy' && inputs.confirm != 'GO LIVE'
+        if: (inputs.step == 'deploy' || inputs.step == 'functions') && inputs.confirm != 'GO LIVE'
         run: |
           echo "Deploy needs confirm = GO LIVE."; exit 1
 
@@ -118,15 +124,25 @@ jobs:
         env:
           FIREBASE_PROJECT: unacademy-nashik-erp
         run: node scripts/money-check.mjs
+      - name: Full ledger totals by centre (read only)
+        if: inputs.step == 'check'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+        run: node scripts/ledger-check.mjs
       - name: Leads per staff member (read only)
         if: inputs.step == 'check'
         env:
           FIREBASE_PROJECT: unacademy-nashik-erp
         run: node scripts/lead-owners.mjs
+      - name: Staff profiles, logins and what each owns (read only)
+        if: inputs.step == 'check'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+        run: node scripts/staff-logins.mjs
 
       # ---------- 3. deploy ----------
       - name: Need a backup from the last 24 hours
-        if: inputs.step == 'deploy'
+        if: inputs.step == 'deploy' || (inputs.step == 'fix-staff' && inputs.confirm == 'FIX STAFF')
         run: |
           LAST=$(gcloud storage ls "gs://$BACKUP_BUCKET/firestore/" | sed 's#.*/firestore/##; s#/$##' | sort | tail -1)
           echo "Latest backup: $LAST"
@@ -152,6 +168,27 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           npx gh-pages -d dist -m "Go live: new ERP from ${GITHUB_SHA::7}" \
             -r "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+
+      # ---------- server functions ----------
+      - name: Deploy server functions to live
+        if: inputs.step == 'functions'
+        run: |
+          npm ci --prefix functions
+          npx firebase deploy --project "$LIVE_PROJECT" --only functions --non-interactive --force
+
+      # ---------- one-off staff login clean-up ----------
+      - name: Fix duplicate staff logins (dry run unless FIX STAFF)
+        if: inputs.step == 'fix-staff'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+          APPLY: ${{ inputs.confirm == 'FIX STAFF' && 'yes' || 'no' }}
+          AKANSHA_ROLE: ${{ vars.AKANSHA_ROLE || 'COUNSELOR' }}
+        run: node scripts/one-off/fix-staff-logins-16dec.mjs
+      - name: Staff report after the clean-up
+        if: inputs.step == 'fix-staff'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+        run: node scripts/staff-logins.mjs
 
       - name: Remove key
         if: always()

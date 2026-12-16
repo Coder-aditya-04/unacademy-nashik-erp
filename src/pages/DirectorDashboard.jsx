@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { db } from '../firebase';
 import { collection, query, where, doc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { Search, FileText, UserCog, RefreshCw, Check, X, Bell, MapPin, Calendar, DollarSign, Filter, TrendingUp, Users, AlertOctagon, Wallet, Download, LayoutDashboard, CheckCircle, UserCheck, Clock, PhoneCall } from 'lucide-react';
 import StudentManager from '../components/StudentManager'; // Import the Modal
 import { processApproval } from '../services/approvalService';
 import { subscribeAdmissions } from '../services/cacheService';
-import { createCounselorAccount, approveUser, rejectUser, openLeadsOf, closeStaffLogin, reopenStaffLogin } from '../services/userService';
+import { createCounselorAccount, approveUser, rejectUser } from '../services/userService';
+import LoginSheet from '../modules/team/LoginSheet';
 import PerformanceReport from '../modules/admin/components/PerformanceReport';
 import CounsellorCollectionReport from '../modules/admin/components/CounsellorCollectionReport';
 import { exportToCSV, formatAdmissionsForExport } from '../utils/exportUtils';
@@ -21,7 +21,6 @@ import { Ico, ic } from '../components/Ico';
 
 // Hardened DirectorDashboard.jsx
 const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERVIEW' }) => {
-    const navigate = useNavigate();
     const [admissions, setAdmissions] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
@@ -32,6 +31,7 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
     const [viewCenter, setViewCenter] = useState(isManager ? (center?.id || 'UN_COLLEGE') : 'ALL');
     const [teamMembers, setTeamMembers] = useState([]);
     const [isAddUserModalOpen, setIsAddUserModalOpen] = useState(false);
+    const [loginOf, setLoginOf] = useState(null); // Team: whose login sheet is open
     const [isBDEModalOpen, setIsBDEModalOpen] = useState(false); // NEW STATE
     const [reminders, setReminders] = useState([]); // Reminder State
     const [newUser, setNewUser] = useState({ name: '', email: '', password: '' });
@@ -328,9 +328,8 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
 
                     return isTeamMember && isVisibleCenter;
                 });
-                // People who left (login closed) go to the bottom of the list.
-                filtered.sort((a, b) => Number(a.isActive === false) - Number(b.isActive === false));
-                setTeamMembers(filtered);
+                // Switched-off staff go to the end of the list.
+                setTeamMembers(filtered.sort((a, b) => (a.isActive === false) - (b.isActive === false)));
                 setStaffCounts({ total: staff.length, filtered: filtered.length });
             }, (err) => {
                 console.error("Team subscription error:", err);
@@ -405,30 +404,22 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
     };
 
 
-    // Someone left: close the login but keep the profile, so their name stays
-    // on admissions, leads and history. Only the Director; open leads first.
-    const handleDeleteUser = async (uid) => {
-        const m = teamMembers.find(x => x.uid === uid);
-        const name = m?.name || 'This person';
-        try {
-            const open = await openLeadsOf(uid);
-            if (open.total > 0) {
-                const parts = [open.admissions && `${open.admissions} open enquiries in Admissions`, open.telecalling && `${open.telecalling} telecalling leads`].filter(Boolean).join(' and ');
-                if (window.confirm(`${name} still has ${parts}.\n\nMove them to another person first, so no parent is missed. Open ${name}'s leads now?`)) {
-                    navigate(open.admissions ? '/staff/leads' : '/staff/tele', { state: { filterCounsellorId: uid } });
-                }
-                return;
-            }
-            if (!window.confirm(`Close ${name}'s login? They can't sign in any more. Their name stays on every admission, lead and record. You can open it again later.`)) return;
-            await closeStaffLogin(uid, userProfile?.name);
-            alert(`${name}'s login is closed.`);
-        } catch (err) {
-            console.error('Close login error:', err);
-            alert('Could not close the login. Check the internet and try again.');
-        }
+    // Two spellings of one person ("Akansha" / "akansha rawat") count as the same name.
+    const sameName = (a, b) => {
+        const n = (x) => String(x || '').toLowerCase().replace(/[^a-z ]/g, '').trim().split(/\s+/).filter(Boolean);
+        const [x, y] = [n(a), n(b)];
+        if (!x.length || !y.length) return false;
+        return x.join(' ') === y.join(' ') || (x[0] === y[0] && (x.length === 1 || y.length === 1 || x[1] === y[1]));
     };
-    const handleReopenUser = async (uid) => {
-        try { await reopenStaffLogin(uid); } catch (err) { console.error(err); alert('Could not open the login again.'); }
+
+    // Team & logins: who this person may manage (same rule as the server).
+    const canManage = (m) => {
+        const me = String(userProfile?.role || '').toUpperCase();
+        if (m.uid === (userProfile?.uid || userProfile?.id)) return false;
+        if (me === 'DIRECTOR') return true;
+        if (me !== 'MANAGER') return false;
+        const r = String(m.role || '').toUpperCase();
+        return !['DIRECTOR', 'MANAGER', 'ACCOUNTANT'].includes(r) && !!userProfile?.centerId && m.centerId === userProfile.centerId;
     };
 
     const handleUserApproval = async (uid, shouldApprove) => {
@@ -727,7 +718,7 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                                     {pendingUsers.map(u => (
                                         <li key={u.uid} className="flex flex-wrap items-center gap-3 p-3 rounded-2xl" style={{ background: 'var(--t-butter)' }}>
                                             <JAvatar name={u.name} size={38} />
-                                            <div className="flex-1 min-w-0"><b className="block text-[14px] truncate">{ic(u.name)}</b><span className="block text-[12px] truncate" style={{ color: 'var(--sub)' }}>{ic(u.email)} · wants {String(u.role || '').replace(/_/g, ' ').toLowerCase()} · {ic(u.centerId || 'no centre')}</span></div>
+                                            <div className="flex-1 min-w-0"><b className="block text-[14px] truncate">{ic(u.name)}</b><span className="block text-[12px] truncate" style={{ color: 'var(--sub)' }}>{ic(u.email)} · wants {String(u.role || '').replace(/_/g, ' ').toLowerCase()} · {ic(u.centerId || 'no centre')}</span>{(() => { const same = teamMembers.find(m => sameName(m.name, u.name)); return same ? <span className="block text-[12px] font-bold mt-0.5" style={{ color: 'var(--late)' }}>Already in the team as {ic(same.name)} ({ic(same.email)}). Approving makes a second login. Reject this and reset their password instead.</span> : null; })()}</div>
                                             <button type="button" onClick={() => handleUserApproval(u.uid, true)} className="jb-act jb-act-ink !py-1.5">Approve</button>
                                             <button type="button" onClick={() => handleUserApproval(u.uid, false)} className="jb-act !py-1.5" style={{ background: 'var(--t-coral)' }}>Reject</button>
                                         </li>
@@ -742,13 +733,10 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                                     {teamMembers.map((member, k) => (
                                         <li key={member.uid} className="jb-rise flex items-center gap-3 px-4 py-3" style={{ borderTop: k ? '1px solid var(--track)' : 'none', animationDelay: `${Math.min(k, 8) * 30}ms` }}>
                                             <JAvatar name={member.name} size={38} />
-                                            <div className="flex-1 min-w-0"><b className="block text-[14px] truncate">{ic(member.name)}</b><span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{ic(member.email)}</span></div>
+                                            <div className="flex-1 min-w-0" style={{ opacity: member.isActive === false ? .55 : 1 }}><b className="block text-[14px] truncate">{ic(member.name)}{member.isActive === false && <span className="ml-2 text-[11px] font-bold px-2 py-0.5 rounded-full align-middle" style={{ background: 'var(--t-coral)' }}>Switched off</span>}</b><span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{ic(member.email)}</span></div>
                                             <span className="hidden sm:inline text-[11.5px] font-bold px-2.5 py-1 rounded-full" style={{ background: { DIRECTOR: 'var(--t-lilac)', MANAGER: 'var(--t-blue)', ACCOUNTANT: 'var(--t-sage)', COUNSELLOR: 'var(--t-butter)' }[String(member.role || '').toUpperCase()] || 'var(--cream)' }}>{String(member.role || '').length <= 3 ? String(member.role).toUpperCase() : String(member.role || '').replace(/_/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase())}</span>
                                             <span className="hidden md:inline w-[120px] text-[12.5px] font-semibold" style={{ color: 'var(--muted)' }}>{ic(({ UN_COLLEGE: 'College Road', UN_NASHIK_RD: 'Nashik Road', PRAYAS: 'Prayaas' })[member.centerId] || member.centerId || '—')}</span>
-                                            {member.isActive === false && <span className="text-[11.5px] font-bold px-2.5 py-1 rounded-full" style={{ background: 'var(--cream2, #F4EFE6)', color: 'var(--muted)' }}>Left · login closed</span>}
-                                            {userProfile?.role === 'DIRECTOR' && (member.isActive === false
-                                                ? <button type="button" onClick={() => handleReopenUser(member.uid)} className="jb-act jb-act-line !py-1.5 text-[12px]">Open again</button>
-                                                : <button type="button" onClick={() => handleDeleteUser(member.uid)} aria-label={`Close ${member.name}'s login`} title="Close login (keeps their name on records)" className="w-8 h-8 rounded-full text-[13px]" style={{ background: 'var(--t-coral)' }}><Ico e="🗑️" /></button>)}
+                                            {canManage(member) && <button type="button" onClick={() => setLoginOf(member)} aria-label={`Login of ${member.name}: password, email, switch off`} title="Password, email, switch off" className="w-8 h-8 rounded-full grid place-items-center text-[13px]" style={{ background: 'var(--cream)' }}><Ico e="🔐" /></button>}
                                         </li>
                                     ))}
                                 </ul>
@@ -781,6 +769,7 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                 )
             }
 
+            {loginOf && <LoginSheet member={teamMembers.find(m => m.uid === loginOf.uid) || loginOf} onClose={() => setLoginOf(null)} />}
             {
                 isAddUserModalOpen && (
                     <Layer><div className="fixed inset-0 flex items-center justify-center z-[80] p-4" style={{ background: 'rgba(20,28,22,.42)', backdropFilter: 'blur(4px)' }} onClick={e => { if (e.target === e.currentTarget) setIsAddUserModalOpen(false); }} role="dialog" aria-modal="true" aria-label="Add a staff login">

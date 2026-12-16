@@ -1,5 +1,5 @@
 import { db, firebaseConfig, USE_EMULATOR } from '../firebase';
-import { collection, query, where, getDocs, getDoc, doc, setDoc, deleteDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, getDocs, getDoc, doc, setDoc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { initializeApp } from "firebase/app";
 import { getAuth, createUserWithEmailAndPassword, signOut, connectAuthEmulator } from "firebase/auth";
 
@@ -172,9 +172,8 @@ export const createCounselorAccount = async (email, password, name, role = 'COUN
     }
 };
 
-// Staff who leave (Aditya, 15 Dec 2026). The profile is kept, so admissions,
-// leads and history still show their name; only the login is closed
-// (isActive: false). Director only (rules). Open leads must be moved first.
+// Open work a person still holds (Aditya, 15 Dec 2026): checked before they
+// are switched off, so no parent is left in a queue nobody works.
 const ENDED = ['CONVERTED', 'ADMISSION_TAKEN', 'CLOSED', 'LOST', 'REJECTED', 'REFUNDED', 'NOT_INTERESTED', 'DROPPED', 'DUPLICATE'];
 export const openLeadsOf = async (uid) => {
     const [a, t] = await Promise.all([
@@ -185,17 +184,13 @@ export const openLeadsOf = async (uid) => {
     const telecalling = t.docs.filter(d => !d.data().archived && !d.data().promotedLeadId).length;
     return { admissions, telecalling, total: admissions + telecalling };
 };
-export const closeStaffLogin = (uid, by) => updateDoc(doc(db, 'users', uid), { isActive: false, leftAt: serverTimestamp(), leftBy: by || 'Director' });
-export const reopenStaffLogin = (uid) => updateDoc(doc(db, 'users', uid), { isActive: true, leftAt: null, leftBy: null });
 
+// Never deletes: a deleted profile leaves the person's login with no
+// profile (they land on "register details") and their records nameless.
+// Switching off keeps everything; see services/staffLoginService.js.
 export const deleteCounselorProfile = async (uid) => {
-    try {
-        await deleteDoc(doc(db, "users", uid));
-        return true;
-    } catch (error) {
-        console.error("Error deleting counselor:", error);
-        throw error;
-    }
+    await updateDoc(doc(db, "users", uid), { isActive: false, deactivatedAt: new Date() });
+    return true;
 };
 
 // --- NEW: User Approval Workflow ---

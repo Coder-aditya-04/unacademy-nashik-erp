@@ -9,7 +9,7 @@ import { Card, Empty, Contact, Seg } from '../../components/j';
 import { useToast } from '../../components/j/context';
 import { lakh, DAY, dayStart } from '../../components/j/util';
 import { normaliseRole, ROLE_LABEL } from '../../utils/navItems';
-import { isLive, collectedIn, rangeFor, createdMs, inRange, overdueList, inCentre } from '../j/data';
+import { isLive, moneyIn, rangeFor, createdMs, inRange, overdueList, inCentre } from '../j/data';
 import { toMs } from '../../components/j/util';
 import { Ico, ic } from '../../components/Ico';
 import { isClosedStatus } from '../../utils/leadOptions';
@@ -53,7 +53,7 @@ const useTargets = (role, userProfile) => {
     const scope = role === 'DIRECTOR' ? 'ALL' : (userProfile?.centerId || 'ALL');
     useEffect(() => {
         if (!['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'RECOVERY', 'COUNSELLOR'].includes(role)) return undefined;
-        return subscribeAdmissions(scope, (d) => setAdm(d || []));
+        return subscribeAdmissions(scope, (d) => setAdm(d || []), { allSessions: true });
     }, [role, scope]);
     useEffect(() => {
         if (!['DIRECTOR', 'MANAGER', 'COUNSELLOR', 'BDE'].includes(role)) return undefined;
@@ -61,6 +61,7 @@ const useTargets = (role, userProfile) => {
     }, [role, scope]);
     return useMemo(() => {
         const live = adm.filter(a => isLive(a) && inCentre(a, scope));
+        const inScope = adm.filter(a => inCentre(a, scope));
         const today = rangeFor('TODAY'), month = rangeFor('MONTH');
         const t = ymd(Date.now());
         const mine = (l) => l.assignedTo === userProfile?.uid;
@@ -68,7 +69,7 @@ const useTargets = (role, userProfile) => {
         const overdue = overdueList(live);
         switch (role) {
             case 'DIRECTOR': case 'MANAGER': return [
-                ['Fees in today', lakh(collectedIn(live, today))],
+                ['Fees in today', lakh(moneyIn(inScope, today))],
                 ['Admissions this month', String(live.filter(a => inRange(createdMs(a), month)).length)],
                 ['Waiting for Accounts', String(live.filter(a => a.status === 'PENDING_APPROVAL' || a.status === 'TOKEN_PAID').length)],
             ];
@@ -79,8 +80,8 @@ const useTargets = (role, userProfile) => {
             ];
             case 'ACCOUNTANT': return [
                 ['Payments to verify', String(live.filter(a => ['TOKEN_PAID', 'PENDING_APPROVAL'].includes(a.status)).length)],
-                ['Fees in today', lakh(collectedIn(live, today))],
-                ['Fees this month', lakh(collectedIn(live, month))],
+                ['Fees in today', lakh(moneyIn(inScope, today))],
+                ['Fees this month', lakh(moneyIn(inScope, month))],
             ];
             case 'RECOVERY': return [
                 ['Parents to call', String(overdue.filter(o => (toMs(o.a.lastContactAt) || 0) < today[0]).length)],

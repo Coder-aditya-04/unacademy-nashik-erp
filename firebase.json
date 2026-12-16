@@ -24,7 +24,11 @@
             "host": "127.0.0.1",
             "port": 4000
         },
-        "singleProjectMode": true
+        "singleProjectMode": true,
+        "functions": {
+            "host": "127.0.0.1",
+            "port": 5001
+        }
     },
     "hosting": [
         {
@@ -34,6 +38,17 @@
                 "firebase.json",
                 "**/.*",
                 "**/node_modules/**"
+            ]
+        }
+    ],
+    "functions": [
+        {
+            "source": "functions",
+            "codebase": "default",
+            "ignore": [
+                "node_modules",
+                ".git",
+                "*.log"
             ]
         }
     ]

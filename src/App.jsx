@@ -1,5 +1,6 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { setScopeUser } from './services/scope';
+import { resetForUser } from './services/cacheService';
 import { HashRouter, Routes, Route, Link, Navigate } from 'react-router-dom';
 import { normaliseRole } from './utils/navItems';
 import { getAuth, onAuthStateChanged, signOut } from 'firebase/auth';
@@ -92,15 +93,14 @@ const StaffLayout = ({ children, user, userProfile, handleLogout, currentCenter,
     return <Navigate to="/pending-approval" replace />;
   }
 
-  // Staff who left: the Director closed the login (profile kept for records).
+  // Switched off in Team & logins (left the institute): no staff pages.
   if (userProfile.isActive === false) {
     return (
-      <div className="kap min-h-screen flex items-center justify-center p-6" style={{ background: 'var(--cream, #FBF7F0)' }}>
-        <div className="jb-card text-center max-w-sm" style={{ padding: 28 }}>
-          <h2 className="jb-h text-[22px]">This login is closed</h2>
-          <p className="text-[14px] mt-2" style={{ color: 'var(--muted)' }}>The Director has closed this account. Ask the office if this is a mistake.</p>
-          <button type="button" onClick={handleLogout} className="jb-act jb-act-ink mt-5" style={{ padding: '11px 18px', fontSize: 14 }}>Sign out</button>
-        </div>
+      <div className="max-w-md mx-auto mt-16 jb-card jb-rise text-center" style={{ padding: 28 }}>
+        <span className="w-16 h-16 rounded-full inline-flex items-center justify-center text-[30px]" style={{ background: 'var(--t-coral)' }} aria-hidden="true"><Ico e="🔒" /></span>
+        <h2 className="jb-h text-[22px] mt-4">This login is switched off</h2>
+        <p className="text-[14px] mt-1" style={{ color: 'var(--muted)' }}>Ask your Manager or the Director if you still work here.</p>
+        <button type="button" onClick={handleLogout} className="jb-act jb-act-ink inline-flex mt-5" style={{ padding: '11px 18px', fontSize: 14 }}>Sign out</button>
       </div>
     );
   }
@@ -136,6 +136,9 @@ function App() {
     try { localStorage.removeItem("user_profile_override"); } catch { /* storage blocked */ }
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      // A different login in this tab starts with empty lists (see cacheService).
+      resetForUser(currentUser?.uid);
+      if (!currentUser) setScopeUser(null);
       if (currentUser) {
         setUser(currentUser);
         const userDocRef = doc(db, 'users', currentUser.uid);

@@ -56,6 +56,21 @@ export const inRange = (ms, [a, b]) => ms != null && ms >= a && ms < b;
 
 export const collectedIn = (admissions, range) => admissions.reduce((sum, a) => sum + paymentsOf(a).filter(p => inRange(p.ms, range)).reduce((x, p) => x + p.amount, 0), 0);
 
+// ONE rule for "money in" on every screen (Aditya, 16 Dec 2026), the same
+// as the Accounts Full ledger: every payment of a verified admission
+// (ACTIVE, COMPLETED or REFUNDED, so money from students who later left
+// counts too), minus refunds paid back. Refunds are saved as minus amounts
+// in payments[]. Tokens still waiting for Accounts are not counted yet.
+export const PAID_IN = ['ACTIVE', 'COMPLETED', 'REFUNDED'];
+export const paysIn = (a) => PAID_IN.includes(String(a?.status || '').toUpperCase());
+export const paidBackIn = (admissions, range) => admissions.reduce((sum, a) => sum + (Array.isArray(a.payments) ? a.payments : [])
+    .filter(p => Number(p.amount) < 0 && inRange(toMs(p.date), range))
+    .reduce((x, p) => x - Number(p.amount), 0), 0);
+export const moneyIn = (admissions, range) => {
+    const verified = (admissions || []).filter(paysIn);
+    return collectedIn(verified, range) - paidBackIn(verified, range);
+};
+
 // Seven buckets ending now: days for Today and This month, months for Session.
 export const sparkBuckets = (period, now = Date.now()) => {
     const out = [];

@@ -14,7 +14,7 @@ import { useToast } from '../../components/j/context';
 import { inr, lakh, DAY, dayStart } from '../../components/j/util';
 import {
     CENTRES, CENTRE_NAME, CENTRE_TONE, centreOf, inCentre, isLive, paymentsOf, createdMs, rangeFor, inRange,
-    collectedIn, sparkBuckets, overdueList, periodRange, yearWord, phoneOf, balanceOf, programLabel, ago,
+    moneyIn, sparkBuckets, overdueList, periodRange, yearWord, phoneOf, balanceOf, programLabel, ago,
 } from '../j/data';
 import { parseDay } from '../../utils/recovery';
 import { admissionSession } from '../../utils/academicYear';
@@ -105,9 +105,9 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
         const buckets = sparkBuckets(period, now);
         const centreLeads = leads.filter(l => inCentre(l, centre));
 
-        const collected = collectedIn(live, range);
+        const collected = moneyIn(all, range);
         const prevRange = [range[0] - (range[1] - range[0]), range[0]];
-        const prevCollected = period === 'YEAR' && yearKey === 'ALL' ? 0 : collectedIn(live, prevRange);
+        const prevCollected = period === 'YEAR' && yearKey === 'ALL' ? 0 : moneyIn(all, prevRange);
         const newAdm = live.filter(a => inRange(createdMs(a), range));
         const waitingDocs = live.filter(a => a.status === 'PENDING_APPROVAL').length;
         const enq = centreLeads.filter(l => inRange(createdMs(l), range));
@@ -116,7 +116,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
         const overdueSum = overdue.reduce((x, o) => x + o.d.balance, 0);
 
         const monthAdm = live.filter(a => inRange(createdMs(a), month)).length;
-        const monthCol = collectedIn(live, month);
+        const monthCol = moneyIn(all, month);
         const d = new Date(now);
         const daysIn = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
         const t = targets[centre] || {};
@@ -134,7 +134,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
         });
 
         // Collection by centre (All view).
-        const byCentre = ['UN_NASHIK_RD', 'UN_COLLEGE'].map(c => ({ c, amount: collectedIn((admissions || []).filter(a => isLive(a) && centreOf(a) === c), range) }));
+        const byCentre = ['UN_NASHIK_RD', 'UN_COLLEGE'].map(c => ({ c, amount: moneyIn((admissions || []).filter(a => centreOf(a) === c), range) }));
 
         // Counsellors by admissions this period.
         const board = {};
@@ -156,7 +156,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
             collected, prevCollected, newAdm: newAdm.length, waitingDocs, enq: enq.length, enqJoined, overdue, overdueSum,
             monthAdm, monthCol, pace: d.getDate() / daysIn, dayOf: d.getDate(), daysIn, target, week, byCentre, leaders, risk, feed,
             spark: {
-                col: buckets.map(b => collectedIn(live, b)),
+                col: buckets.map(b => moneyIn(all, b)),
                 adm: buckets.map(b => live.filter(a => inRange(createdMs(a), b)).length),
                 enq: buckets.map(b => centreLeads.filter(l => inRange(createdMs(l), b)).length),
             },

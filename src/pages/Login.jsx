@@ -56,10 +56,10 @@ const Login = () => {
                 await pause(650);
 
                 if (userData.isActive === false) {
-                    // Staff who left: login closed by the Director.
+                    // Staff who left: switched off in Team & logins.
                     await auth.signOut();
                     setOk(false);
-                    setError('This login is closed. Ask the office if this is a mistake.');
+                    setError('This login is switched off. Ask your Manager or the Director if you still work here.');
                     return;
                 }
                 if (userData.verified === false) {

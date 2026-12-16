@@ -41,7 +41,7 @@ const stagingConfig = () => {
 export const firebaseConfig = FIREBASE_ENV === 'staging' ? stagingConfig() : LIVE_CONFIG;
 
 // Initialize Firebase
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 // Local test mode: `npm run dev:local` talks to the Firebase emulators
 // (seeded by scripts/seed-staging.mjs) and never touches live data.
 export const USE_EMULATOR = import.meta.env.VITE_USE_EMULATOR === 'true';

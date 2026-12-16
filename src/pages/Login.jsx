@@ -209,7 +209,7 @@ const Login = () => {
                         Continue with Google
                     </button>
 
-                    <p className="text-center text-slate-500 text-xs mt-10">&copy; {new Date().getFullYear()} KAP Edutech Pvt Ltd · Staff access only</p>
+                    <p className="text-center text-slate-500 text-xs mt-10">&copy; {new Date().getFullYear()} KAP Edutech Pvt Ltd · Staff access only · <a href="https://prayaaseducation.co.in/privacy.html" target="_blank" rel="noopener noreferrer" className="underline">Privacy policy</a></p>
                 </div>
             </main>
         </div>

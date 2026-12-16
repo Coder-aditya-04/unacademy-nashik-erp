@@ -19,6 +19,11 @@ name: Deploy to staging
 on:
   workflow_dispatch:
     inputs:
+      site:
+        description: closed = staging shows a "moved to prayaaseducation.co.in" page (Aditya, 16 Dec 2026). app = the staging ERP again.
+        type: choice
+        options: [closed, app]
+        default: closed
       reseed:
         description: Wipe staging data and load the sample data again
         type: boolean
@@ -70,7 +75,7 @@ jobs:
         run: npm ci
 
       - name: Build against staging
-        if: env.HAS_KEY == 'true'
+        if: env.HAS_KEY == 'true' && inputs.site == 'app'
         env:
           VITE_FIREBASE_ENV: staging
           VITE_STAGING_FIREBASE_CONFIG: ${{ vars.STAGING_FIREBASE_CONFIG }}
@@ -86,10 +91,23 @@ jobs:
         run: printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
 
       - name: Deploy hosting and rules to staging
-        if: env.HAS_KEY == 'true' && (github.event_name != 'workflow_dispatch' || inputs.deploy_app)
+        if: env.HAS_KEY == 'true' && inputs.site == 'app' && inputs.deploy_app
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: npx firebase deploy --project staging --only hosting:staging,firestore:rules,firestore:indexes,storage --non-interactive
+
+      # Staging is closed since the new ERP went live (16 Dec 2026): every
+      # address on the staging site shows a short "moved" page and sends the
+      # person to prayaaseducation.co.in. Only hosting changes; staging data,
+      # logins and rules stay as they are.
+      - name: Close the staging site (moved page only)
+        if: env.HAS_KEY == 'true' && inputs.site == 'closed'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: |
+          rm -rf dist && mkdir dist
+          cp staging-closed/index.html staging-closed/404.html dist/
+          npx firebase deploy --project staging --only hosting:staging --non-interactive
 
       - name: Reload sample data (only when asked)
         if: env.HAS_KEY == 'true' && github.event_name == 'workflow_dispatch' && inputs.reseed

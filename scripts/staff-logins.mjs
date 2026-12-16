@@ -15,7 +15,8 @@ const auth = getAuth();
 const mask = (e) => {
   if (!e) return '-';
   const [u, d] = String(e).split('@');
-  return `${u.slice(0, 4)}…@${d || ''}`;
+  // Company addresses all start "con-", so keep enough to tell them apart.
+  return `${u.slice(0, /unacademy/i.test(d || '') ? 12 : 5)}…@${d || ''}`;
 };
 const day = (t) => {
   if (!t) return '-';
@@ -41,12 +42,22 @@ const users = (await db.collection('users').get()).docs
 // What each uid owns
 const own = new Map();
 const bump = (uid, k) => { if (!uid) return; const r = own.get(uid) || {}; r[k] = (r[k] || 0) + 1; own.set(uid, r); };
+// The names written on records, per uid (to name ids that lost their profile)
+const seen = new Map();
+const saw = (uid, name) => { if (!uid || !name) return; const m = seen.get(uid) || new Map(); m.set(name, (m.get(name) || 0) + 1); seen.set(uid, m); };
+const namesOf = (uid) => [...(seen.get(uid) || new Map())].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, c]) => `${n} x${c}`).join(', ') || '?';
 (await db.collection('admissions').get()).docs.forEach(d => {
   const a = d.data();
-  bump(a.counsellorId, 'adm');
+  bump(a.counsellorId, 'adm'); saw(a.counsellorId, a.counsellorName);
   if (a.bookedById && a.bookedById !== a.counsellorId) bump(a.bookedById, 'booked');
 });
-(await db.collection('leads').get()).docs.forEach(d => bump(d.data().assignedTo, 'leads'));
+(await db.collection('leads').get()).docs.forEach(d => { const x = d.data(); bump(x.assignedTo, 'leads'); saw(x.assignedTo, x.assignedToName); });
+// Last time each uid made an admission
+const lastAdm = new Map();
+(await db.collection('admissions').get()).docs.forEach(d => {
+  const a = d.data(); const t = a.createdAt?.toDate?.() || (a.createdAt ? new Date(a.createdAt) : null);
+  if (a.counsellorId && t && !isNaN(t) && (!lastAdm.has(a.counsellorId) || lastAdm.get(a.counsellorId) < t)) lastAdm.set(a.counsellorId, t);
+});
 (await db.collection('tele_leads').get()).docs.forEach(d => bump(d.data().assignedTo, 'tele'));
 (await db.collection('calls').get()).docs.forEach(d => bump(d.data().byUid, 'calls'));
 
@@ -97,14 +108,14 @@ users.forEach(u => { const k = norm(String(u.name || '').trim().split(/\s+/)[0])
 console.log('\n=== Logins with no staff profile ===');
 [...logins.values()].filter(l => !users.some(u => u.id === l.uid)).forEach(l => {
   const o = own.get(l.uid) || {};
-  console.log(`  ${mask(l.email).padEnd(24)} ${(l.providerData.map(p => p.providerId).join('+') || '-').padEnd(20)} made ${day(l.metadata.creationTime)} last ${day(l.metadata.lastSignInTime)} | owns adm ${o.adm || 0} leads ${o.leads || 0} | ${l.uid.slice(0, 6)}`);
+  console.log(`  ${mask(l.email).padEnd(24)} ${(l.providerData.map(p => p.providerId).join('+') || '-').padEnd(20)} made ${day(l.metadata.creationTime)} last ${day(l.metadata.lastSignInTime)} | owns adm ${o.adm || 0} leads ${o.leads || 0} last adm ${day(lastAdm.get(l.uid))} | ${l.uid.slice(0, 6)} | names on records: ${namesOf(l.uid)}`);
 });
 
 // 3. Things owned by an id that has no profile
 console.log('\n=== Owners with no staff profile ===');
 [...own].filter(([uid]) => !users.some(u => u.id === uid)).forEach(([uid, o]) => {
   if (['unknown', 'Unknown', '(none)'].includes(uid)) { console.log(`  "${uid}": ${JSON.stringify(o)}`); return; }
-  console.log(`  ${uid.slice(0, 6)} ${logins.has(uid) ? 'has login' : 'no login'} ${JSON.stringify(o)}`);
+  console.log(`  ${uid.slice(0, 6)} ${logins.has(uid) ? 'has login' : 'no login'} ${JSON.stringify(o)} names: ${namesOf(uid)}`);
 });
 
 // 4. Everyone, by centre and role

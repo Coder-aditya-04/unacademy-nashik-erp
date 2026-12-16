@@ -17,7 +17,9 @@ service cloud.firestore {
     // 2.5 Is the user verified/approved?
     function isVerified() {
       let data = getUserData();
-      return isSignedIn() && data != null && data.get('verified', true) != false;
+      // A switched-off person (left the institute) has no access at all.
+      return isSignedIn() && data != null && data.get('verified', true) != false
+             && data.get('isActive', true) != false;
     }
 
     // 3. Is the user a DIRECTOR?
@@ -543,6 +545,13 @@ service cloud.firestore {
     match /login_audit_logs/{logId} {
       allow create: if isSignedIn(); // Allow logging on login
       allow read: if isDirector(); // Only Director sees login history
+    }
+
+    // Password / email / switch-off changes made through the staffLogin
+    // server function (it writes with admin rights). Director reads only.
+    match /staff_login_audit/{logId} {
+      allow read: if isDirector();
+      allow write: if false;
     }
   }
 }

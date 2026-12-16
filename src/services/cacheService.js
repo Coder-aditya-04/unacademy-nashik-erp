@@ -30,6 +30,25 @@ export const setSessionFilter = (key) => {
 };
 let leadsListeners = {}; // centerFilter -> { unsubscribe, callbacks: Set, lastData }
 
+// A new login in the same tab must not see the last login's lists. Firestore
+// keeps a copy of every record this browser has read, and a listener first
+// answers from that copy: a College Road login leaves College Road records
+// behind, so the Accounts Full ledger showed only College Road (16 Dec 2026).
+// Drop every listener and cache whenever the signed-in user changes.
+let cacheUid;
+export const resetForUser = (uid) => {
+    const next = uid || null;
+    if (cacheUid === next) return;
+    cacheUid = next;
+    [admissionsListeners, leadsListeners].forEach(set => Object.values(set).forEach(l => { try { l.unsubscribe?.(); } catch { /* already closed */ } }));
+    admissionsListeners = {};
+    leadsListeners = {};
+    admissionsCache = {};
+    leadsCache = {};
+    delete window.admissionsAllRaw;
+    delete window.admissionsLastFetch;
+};
+
 // Helper to serialize Firestore data to handle Timestamps properly
 
 // Helper to deserialize Firestore data and reconstruct Timestamp-like objects
@@ -50,10 +69,11 @@ export const subscribeAdmissions = (centerIdIn = 'ALL', callback, { allSessions 
         };
     }
     
-    admissionsListeners[centerId].callbacks.set(callback, allSessions);
+    const entry = admissionsListeners[centerId];
+    entry.callbacks.set(callback, allSessions);
     
     if (admissionsListeners[centerId].lastData) {
-        callback(forSession(admissionsListeners[centerId].lastData, allSessions));
+        callback(forSession(admissionsListeners[centerId].lastData, allSessions), admissionsListeners[centerId].meta);
     }
     
     if (!admissionsListeners[centerId].unsubscribe) {
@@ -65,7 +85,12 @@ export const subscribeAdmissions = (centerIdIn = 'ALL', callback, { allSessions 
             q = query(transactionsRef);
         }
         
-        admissionsListeners[centerId].unsubscribe = onSnapshot(q, (snapshot) => {
+        const listener = admissionsListeners[centerId];
+        // includeMetadataChanges: also hear when the server confirms a list
+        // the browser's copy already showed, so pages can tell a full server
+        // answer (fromCache false) from a partial local copy.
+        listener.unsubscribe = onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
+            if (admissionsListeners[centerId] !== listener) return;
             const allData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             
             allData.sort((a, b) => {
@@ -74,29 +99,38 @@ export const subscribeAdmissions = (centerIdIn = 'ALL', callback, { allSessions 
                 return timeB - timeA;
             });
             
-            admissionsListeners[centerId].lastData = allData;
-            admissionsCache[centerId] = { data: allData, lastFetch: Date.now() };
+            listener.lastData = allData;
+            listener.meta = { fromCache: snapshot.metadata.fromCache, at: new Date() };
+            // Only a server answer is complete enough to serve as a cache.
+            if (!snapshot.metadata.fromCache) admissionsCache[centerId] = { data: allData, lastFetch: Date.now() };
             
-            if (centerId === 'ALL') {
+            if (centerId === 'ALL' && !snapshot.metadata.fromCache) {
                 window.admissionsAllRaw = allData;
                 window.admissionsLastFetch = Date.now();
             }
             
-            admissionsListeners[centerId].callbacks.forEach((all, cb) => {
-                try { cb(forSession(allData, all)); } catch (err) { console.error(err); }
+            listener.callbacks.forEach((all, cb) => {
+                try { cb(forSession(allData, all), listener.meta); } catch (err) { console.error(err); }
             });
         }, (error) => {
             console.error(`Error in admissions subscription for ${centerId}:`, error);
+            // The listener is dead. Tell the pages (their numbers came only from
+            // the browser's copy) and forget it, so the next page asks again.
+            listener.meta = { ...(listener.meta || {}), error: error?.code || 'error' };
+            listener.callbacks.forEach((all, cb) => {
+                try { cb(forSession(listener.lastData || [], all), listener.meta); } catch (err) { console.error(err); }
+            });
+            if (admissionsListeners[centerId] === listener) delete admissionsListeners[centerId];
         });
     }
     
     return () => {
-        const listener = admissionsListeners[centerId];
+        const listener = entry;
         if (listener) {
             listener.callbacks.delete(callback);
             if (listener.callbacks.size === 0) {
                 if (listener.unsubscribe) listener.unsubscribe();
-                delete admissionsListeners[centerId];
+                if (admissionsListeners[centerId] === listener) delete admissionsListeners[centerId];
             }
         }
     };
@@ -240,6 +274,9 @@ export const subscribeLeads = (centerIn = 'ALL', callback) => {
             });
         }, (error) => {
             console.error(`Error in leads subscription for ${centerFilter}:`, error);
+            // Forget the dead listener so the next page asks the server again.
+            const dead = leadsListeners[centerFilter];
+            if (dead) { dead.unsubscribe = null; delete leadsListeners[centerFilter]; }
         });
     }
     

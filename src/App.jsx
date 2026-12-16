@@ -1,5 +1,6 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { setScopeUser } from './services/scope';
+import { resetForUser } from './services/cacheService';
 import { HashRouter, Routes, Route, Link, Navigate } from 'react-router-dom';
 import { normaliseRole } from './utils/navItems';
 import { getAuth, onAuthStateChanged, signOut } from 'firebase/auth';
@@ -123,6 +124,9 @@ function App() {
     try { localStorage.removeItem("user_profile_override"); } catch { /* storage blocked */ }
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      // A different login in this tab starts with empty lists (see cacheService).
+      resetForUser(currentUser?.uid);
+      if (!currentUser) setScopeUser(null);
       if (currentUser) {
         setUser(currentUser);
         const userDocRef = doc(db, 'users', currentUser.uid);

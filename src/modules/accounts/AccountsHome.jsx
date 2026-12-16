@@ -354,7 +354,7 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                 <div className="flex flex-col gap-4" aria-busy="true"><div className="jb-grid4"><div className="jb-sk h-36" /><div className="jb-sk h-36" /><div className="jb-sk h-36" /><div className="jb-sk h-36" /></div><div className="jb-sk h-96" /></div>
             ) : (<>
                 <div className="jb-grid4">
-                    <Tile tone="sage" title="Collected" emoji="💰" onClick={() => openPays(`Collected ${periodWord}`, () => true)} spark={v.spark} value={<Count value={v.collected} format={inr} />} sub={`${v.payCount} payments ${periodWord}${v.refundedOut > 0 ? ` · ${lakh(v.refundedOut)} refunded` : ''}`} />
+                    <Tile tone="sage" title="Collected" emoji="💰" onClick={() => openPays(`Collected ${periodWord}`, () => true)} spark={v.spark} value={<Count value={v.collected} format={inr} />} sub={`${v.payCount} payments ${periodWord}`} />
                     <Tile tone="blue" title="Money in today" emoji="📥" delay={60} onClick={() => openToday()} value={<Count value={v.todayIn} format={inr} />} sub="All modes, all desks" />
                     <Tile tone="coral" title="Still to collect" emoji="⏰" delay={120} onClick={() => openDue('Still to collect', () => true)} value={<Count value={v.outstanding} format={lakh} />} sub={yearKey === 'ALL' ? 'Balance across live admissions' : `Balance of ${yearKey} students`} />
                     <div className="jb-rise flex flex-col rounded-[24px] p-5" style={{ background: 'var(--pine)', color: '#FFFFFF', animationDelay: '180ms', minHeight: 150 }}>

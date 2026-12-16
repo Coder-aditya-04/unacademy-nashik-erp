@@ -22,6 +22,14 @@ test('Manager: own-centre staff only, never Director/Manager/Accounts', () => {
   assert.ok(canManageLogin({ role: 'MANAGER', centerId: '' }, 'm', { role: 'COUNSELOR', centerId: '' }, 'c'));
 });
 
+test('Only the Director switches a login off or on', () => {
+  assert.equal(canManageLogin(dir, 'd', counsCR, 'c', 'off'), null);
+  assert.equal(canManageLogin(dir, 'd', counsCR, 'c', 'on'), null);
+  assert.ok(canManageLogin(mgrCR, 'm', counsCR, 'c', 'off'));
+  assert.ok(canManageLogin(mgrCR, 'm', counsCR, 'c', 'on'));
+  assert.equal(canManageLogin(mgrCR, 'm', counsCR, 'c', 'password'), null);
+});
+
 test('Others, switched-off or pending callers are refused', () => {
   assert.ok(canManageLogin(counsCR, 'c', counsCR, 'c2'));
   assert.ok(canManageLogin({ ...dir, isActive: false }, 'd', counsCR, 'c'));

@@ -11,7 +11,7 @@ import { setStaffPassword, setStaffEmail, setStaffActive, tempPassword, loginErr
 
 const label = 'block text-[12px] font-bold mb-1.5';
 
-export default function LoginSheet({ member, onClose }) {
+export default function LoginSheet({ member, onClose, canSwitch = true }) {
   const [pw, setPw] = useState(() => tempPassword());
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState('');
@@ -80,6 +80,13 @@ export default function LoginSheet({ member, onClose }) {
               </button>
             </section>
 
+            {!canSwitch ? (
+            <section className="pt-4" style={{ borderTop: '1px solid var(--track)' }}>
+              <p className="text-[12.5px]" style={{ color: 'var(--muted)' }}>
+                {off ? 'This person is switched off and cannot sign in.' : 'Has this person left? Ask the Director to switch the login off.'}
+              </p>
+            </section>
+            ) : (
             <section className="pt-4" style={{ borderTop: '1px solid var(--track)' }}>
               <p className="text-[12.5px] mb-2" style={{ color: 'var(--muted)' }}>
                 {off ? 'This person is switched off and cannot sign in.' : 'Left the institute? Switch them off. Their name stays on every admission and receipt.'}
@@ -89,6 +96,7 @@ export default function LoginSheet({ member, onClose }) {
                 {busy === 'act' ? 'Saving…' : off ? 'Switch back on' : 'Switch off'}
               </button>
             </section>
+            )}
 
             {msg && <p role="status" className="text-[13px] font-semibold px-3 py-2 rounded-xl" style={{ background: msg.ok ? 'var(--t-sage)' : 'var(--t-coral)' }}>{msg.text}</p>}
           </div>

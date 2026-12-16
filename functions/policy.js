@@ -1,7 +1,9 @@
 // Who may manage whose login. Pure functions, so they are unit tested
 // (tests/unit/staffLoginPolicy.test.mjs) and shared by the server function.
 //   Director: anyone except themselves (they use "forgot password").
-//   Manager:  staff of their own centre, never a Director, Manager or Accounts.
+//   Manager:  staff of their own centre, never a Director, Manager or Accounts,
+//             and never switch a login off or on (Aditya, 15 Dec 2026:
+//             Managers create IDs but do not remove them).
 //   Everyone else: nobody.
 
 const up = (s) => String(s || '').trim().toUpperCase();
@@ -9,7 +11,7 @@ const centreOf = (p) => up(p?.centerId || p?.CenterId || p?.CentreId);
 
 export const isOn = (p) => !!p && p.verified !== false && p.isActive !== false;
 
-export function canManageLogin(caller, callerUid, target, targetUid) {
+export function canManageLogin(caller, callerUid, target, targetUid, action = '') {
   if (!isOn(caller)) return 'Your login is not active.';
   if (!target) return 'That staff member was not found.';
   if (callerUid === targetUid) return 'Use "Forgot password" for your own login.';
@@ -18,6 +20,7 @@ export function canManageLogin(caller, callerUid, target, targetUid) {
   if (role === 'DIRECTOR') return null;
   if (role === 'MANAGER') {
     if (['DIRECTOR', 'MANAGER', 'ACCOUNTANT'].includes(tRole)) return 'Only the Director can change this login.';
+    if (action === 'off' || action === 'on') return 'Only the Director can switch a login off or on.';
     if (!centreOf(caller) || centreOf(caller) !== centreOf(target)) return 'This person is not in your centre.';
     return null;
   }

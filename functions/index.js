@@ -30,7 +30,7 @@ export const staffLogin = onCall({ region: 'asia-south1', maxInstances: 2 }, asy
   ]);
   const caller = callerSnap.data();
   const target = targetSnap.exists ? targetSnap.data() : null;
-  const denied = canManageLogin(caller, callerUid, target, uid);
+  const denied = canManageLogin(caller, callerUid, target, uid, action);
   if (denied) throw new HttpsError('permission-denied', denied);
 
   let note = '';

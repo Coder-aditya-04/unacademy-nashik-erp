@@ -4,7 +4,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { subscribePlanner, savePlanner } from '../../services/plannerService';
-import { subscribeAdmissions, subscribeLeads } from '../../services/cacheService';
+import { subscribeAdmissions } from '../../services/cacheService';
+import { subscribeMyLeads, subscribeLeadsSince } from '../../services/leadService';
 import { Card, Empty, Contact, Seg } from '../../components/j';
 import { useToast } from '../../components/j/context';
 import { lakh, DAY, dayStart } from '../../components/j/util';
@@ -55,10 +56,16 @@ const useTargets = (role, userProfile) => {
         if (!['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'RECOVERY', 'COUNSELLOR'].includes(role)) return undefined;
         return subscribeAdmissions(scope, (d) => setAdm(d || []), { allSessions: true });
     }, [role, scope]);
+    // Only the leads these numbers need, not the whole list (Firebase bill,
+    // 16 Dec 2026): a counsellor's own leads; leads added today (a BDE).
+    // Director and Manager numbers here use admissions only.
+    const uid = userProfile?.uid;
     useEffect(() => {
-        if (!['DIRECTOR', 'MANAGER', 'COUNSELLOR', 'BDE'].includes(role)) return undefined;
-        return subscribeLeads(scope, (d) => setLeads(d || []));
-    }, [role, scope]);
+        if (role === 'COUNSELLOR' && uid) return subscribeMyLeads(uid, (d) => setLeads((d || []).filter(l => inCentre(l, scope))));
+        if (role === 'BDE') return subscribeLeadsSince(dayStart(), (d) => setLeads(d || []));
+        setLeads([]);
+        return undefined;
+    }, [role, scope, uid]);
     return useMemo(() => {
         const live = adm.filter(a => isLive(a) && inCentre(a, scope));
         const inScope = adm.filter(a => inCentre(a, scope));

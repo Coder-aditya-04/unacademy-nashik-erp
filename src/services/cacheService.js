@@ -1,15 +1,24 @@
 import { centreIds, scopedCentre } from './scope';
 // src/services/cacheService.js
-import { collection, query, getDocs, where, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { admissionSession } from '../utils/academicYear';
 
-const CACHE_TTL = 15 * 1000; // 15 seconds cache TTL for fast initial load and fresh navigation
+// Firestore bills one read per record each time a whole list is fetched
+// (getDocs) or a listener is opened from scratch, but an open listener only
+// pays for the records that change. So (Firebase bill, 16 Dec 2026):
+// - each list (admissions / leads, per centre) has ONE shared listener;
+// - it stays open a little while after the last page lets go, so moving
+//   between pages does not download the list again;
+// - one-off fetches (getCachedAdmissions / getCachedLeads) borrow that
+//   listener instead of calling getDocs, and keep it open for a while.
+const KEEP_OPEN_MS = 2 * 60 * 1000;   // after the last page closes
+const HOLD_MS = 15 * 60 * 1000;       // after the last one-off fetch
+const WAIT_MS = 20 * 1000;            // longest wait for the server's answer
 
-let admissionsCache = {}; // centerId -> { data, lastFetch }
-let leadsCache = {}; // centerFilter -> { data, lastFetch }
-
-let admissionsListeners = {}; // centerId -> { unsubscribe, callbacks: Map(callback -> allSessions), lastData }
+let admissionsListeners = {}; // centerId -> { unsubscribe, callbacks: Map(callback -> allSessions), lastData, meta, closeTimer }
+let leadsListeners = {}; // centerFilter -> { unsubscribe, callbacks: Map(callback -> true), lastData, meta, closeTimer }
+let holds = {}; // 'adm:ALL' / 'leads:UN_COLLEGE' -> { stop, timer }
 
 // Academic-session filter chosen in the header (AcademicYearProvider).
 // 'ALL' shows every session. Screens that must see every session whatever
@@ -25,10 +34,9 @@ export const setSessionFilter = (key) => {
     sessionFilter = next;
     Object.values(admissionsListeners).forEach(l => {
         if (!l.lastData) return;
-        l.callbacks.forEach((allSessions, cb) => { try { cb(forSession(l.lastData, allSessions)); } catch (err) { console.error(err); } });
+        l.callbacks.forEach((allSessions, cb) => { try { cb(forSession(l.lastData, allSessions), l.meta); } catch (err) { console.error(err); } });
     });
 };
-let leadsListeners = {}; // centerFilter -> { unsubscribe, callbacks: Set, lastData }
 
 // A new login in the same tab must not see the last login's lists. Firestore
 // keeps a copy of every record this browser has read, and a listener first
@@ -40,18 +48,113 @@ export const resetForUser = (uid) => {
     const next = uid || null;
     if (cacheUid === next) return;
     cacheUid = next;
-    [admissionsListeners, leadsListeners].forEach(set => Object.values(set).forEach(l => { try { l.unsubscribe?.(); } catch { /* already closed */ } }));
+    Object.values(holds).forEach(h => clearTimeout(h.timer));
+    holds = {};
+    [admissionsListeners, leadsListeners].forEach(set => Object.values(set).forEach(l => {
+        clearTimeout(l.closeTimer);
+        try { l.unsubscribe?.(); } catch { /* already closed */ }
+    }));
     admissionsListeners = {};
     leadsListeners = {};
-    admissionsCache = {};
-    leadsCache = {};
     delete window.admissionsAllRaw;
     delete window.admissionsLastFetch;
 };
 
-// Helper to serialize Firestore data to handle Timestamps properly
+const sortNewestFirst = (list) => list.sort((a, b) => {
+    const timeA = a.createdAt?.seconds || (a.createdAt ? new Date(a.createdAt).getTime() / 1000 : 0);
+    const timeB = b.createdAt?.seconds || (b.createdAt ? new Date(b.createdAt).getTime() / 1000 : 0);
+    return timeB - timeA;
+});
 
-// Helper to deserialize Firestore data and reconstruct Timestamp-like objects
+// One shared listener per key. `set` is admissionsListeners or leadsListeners
+// (passed as a getter, since resetForUser swaps the objects).
+const openShared = ({ getSet, key, makeQuery, label, sort, onServerData, deliver }) => {
+    const set = getSet();
+    let entry = set[key];
+    if (!entry) entry = set[key] = { callbacks: new Map(), unsubscribe: null, lastData: null, meta: null, closeTimer: null };
+    clearTimeout(entry.closeTimer);
+    entry.closeTimer = null;
+    if (entry.unsubscribe) return entry;
+
+    const listener = entry;
+    // includeMetadataChanges: also hear when the server confirms a list the
+    // browser's copy already showed, so pages can tell a full server answer
+    // (fromCache false) from a partial local copy. Metadata changes cost no reads.
+    listener.unsubscribe = onSnapshot(makeQuery(), { includeMetadataChanges: true }, (snapshot) => {
+        if (getSet()[key] !== listener) return;
+        const fromCache = snapshot.metadata.fromCache;
+        const changed = !listener.lastData || snapshot.docChanges().length > 0 || listener.meta?.fromCache !== fromCache || listener.meta?.error;
+        // A server acknowledging our own write changes nothing on screen.
+        if (!changed) return;
+        const allData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        if (sort) sort(allData);
+        listener.lastData = allData;
+        listener.meta = { fromCache, at: new Date() };
+        if (!fromCache) onServerData?.(allData);
+        listener.callbacks.forEach((opt, cb) => {
+            try { deliver(cb, allData, opt, listener.meta); } catch (err) { console.error(err); }
+        });
+    }, (error) => {
+        console.error(`Error in ${label} subscription for ${key}:`, error);
+        // The listener is dead. Tell the pages (their numbers came only from
+        // the browser's copy) and forget it, so the next page asks again.
+        listener.unsubscribe = null;
+        listener.meta = { ...(listener.meta || {}), error: error?.code || 'error' };
+        listener.callbacks.forEach((opt, cb) => {
+            try { deliver(cb, listener.lastData || [], opt, listener.meta); } catch (err) { console.error(err); }
+        });
+        if (getSet()[key] === listener) delete getSet()[key];
+    });
+    return entry;
+};
+
+const leaveShared = (getSet, key, entry, callback) => {
+    entry.callbacks.delete(callback);
+    if (entry.callbacks.size > 0 || entry.closeTimer) return;
+    // Keep the list open a little: the next page usually wants it too.
+    entry.closeTimer = setTimeout(() => {
+        entry.closeTimer = null;
+        if (entry.callbacks.size > 0) return;
+        try { entry.unsubscribe?.(); } catch { /* already closed */ }
+        entry.unsubscribe = null;
+        if (getSet()[key] === entry) delete getSet()[key];
+    }, KEEP_OPEN_MS);
+};
+
+// Resolves with the list once the server has answered (not just the
+// browser's copy), and keeps the listener open for HOLD_MS.
+const fromServer = (holdKey, subscribe, current) => {
+    const h = holds[holdKey];
+    if (h && current()?.unsubscribe) {
+        clearTimeout(h.timer);
+    } else {
+        // No hold yet, or its listener died: open (or join) a live one.
+        if (h) { clearTimeout(h.timer); h.stop?.(); }
+        holds[holdKey] = { stop: subscribe(() => {}), timer: null };
+    }
+    const mine = holds[holdKey];
+    mine.timer = setTimeout(() => { if (holds[holdKey] === mine) { delete holds[holdKey]; mine.stop?.(); } }, HOLD_MS);
+
+    const now = current();
+    if (now?.lastData && now.meta && !now.meta.fromCache && !now.meta.error && now.unsubscribe) return Promise.resolve(now.lastData);
+    return new Promise((resolve, reject) => {
+        let stop = null;
+        let done = false;
+        const finish = (fn, v) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            setTimeout(() => stop?.(), 0);
+            fn(v);
+        };
+        const timer = setTimeout(() => finish(reject, new Error('Timed out waiting for the server')), WAIT_MS);
+        stop = subscribe((data, meta) => {
+            if (meta?.error) finish(reject, new Error(meta.error));
+            else if (meta && !meta.fromCache) finish(resolve, data);
+        });
+        if (done) setTimeout(() => stop?.(), 0);
+    });
+};
 
 /**
  * Subscribes to real-time updates for the admissions collection.
@@ -61,172 +164,49 @@ export const resetForUser = (uid) => {
  */
 export const subscribeAdmissions = (centerIdIn = 'ALL', callback, { allSessions = false } = {}) => {
     const centerId = scopedCentre(centerIdIn);
-    if (!admissionsListeners[centerId]) {
-        admissionsListeners[centerId] = {
-            callbacks: new Map(),
-            unsubscribe: null,
-            lastData: null
-        };
-    }
-    
-    const entry = admissionsListeners[centerId];
-    entry.callbacks.set(callback, allSessions);
-    
-    if (admissionsListeners[centerId].lastData) {
-        callback(forSession(admissionsListeners[centerId].lastData, allSessions), admissionsListeners[centerId].meta);
-    }
-    
-    if (!admissionsListeners[centerId].unsubscribe) {
-        const transactionsRef = collection(db, "admissions");
-        let q;
-        if (centerId && centerId !== 'ALL') {
-            q = query(transactionsRef, where("centerId", "in", centreIds(centerId)));
-        } else {
-            q = query(transactionsRef);
-        }
-        
-        const listener = admissionsListeners[centerId];
-        // includeMetadataChanges: also hear when the server confirms a list
-        // the browser's copy already showed, so pages can tell a full server
-        // answer (fromCache false) from a partial local copy.
-        listener.unsubscribe = onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
-            if (admissionsListeners[centerId] !== listener) return;
-            const allData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            
-            allData.sort((a, b) => {
-                const timeA = a.createdAt?.seconds || (a.createdAt ? new Date(a.createdAt).getTime() / 1000 : 0);
-                const timeB = b.createdAt?.seconds || (b.createdAt ? new Date(b.createdAt).getTime() / 1000 : 0);
-                return timeB - timeA;
-            });
-            
-            listener.lastData = allData;
-            listener.meta = { fromCache: snapshot.metadata.fromCache, at: new Date() };
-            // Only a server answer is complete enough to serve as a cache.
-            if (!snapshot.metadata.fromCache) admissionsCache[centerId] = { data: allData, lastFetch: Date.now() };
-            
-            if (centerId === 'ALL' && !snapshot.metadata.fromCache) {
+    const getSet = () => admissionsListeners;
+    const entry = openShared({
+        getSet,
+        key: centerId,
+        label: 'admissions',
+        makeQuery: () => {
+            const ref = collection(db, "admissions");
+            return centerId && centerId !== 'ALL' ? query(ref, where("centerId", "in", centreIds(centerId))) : query(ref);
+        },
+        sort: sortNewestFirst,
+        onServerData: (allData) => {
+            if (centerId === 'ALL') {
                 window.admissionsAllRaw = allData;
                 window.admissionsLastFetch = Date.now();
             }
-            
-            listener.callbacks.forEach((all, cb) => {
-                try { cb(forSession(allData, all), listener.meta); } catch (err) { console.error(err); }
-            });
-        }, (error) => {
-            console.error(`Error in admissions subscription for ${centerId}:`, error);
-            // The listener is dead. Tell the pages (their numbers came only from
-            // the browser's copy) and forget it, so the next page asks again.
-            listener.meta = { ...(listener.meta || {}), error: error?.code || 'error' };
-            listener.callbacks.forEach((all, cb) => {
-                try { cb(forSession(listener.lastData || [], all), listener.meta); } catch (err) { console.error(err); }
-            });
-            if (admissionsListeners[centerId] === listener) delete admissionsListeners[centerId];
-        });
-    }
-    
-    return () => {
-        const listener = entry;
-        if (listener) {
-            listener.callbacks.delete(callback);
-            if (listener.callbacks.size === 0) {
-                if (listener.unsubscribe) listener.unsubscribe();
-                if (admissionsListeners[centerId] === listener) delete admissionsListeners[centerId];
-            }
-        }
-    };
-};
-
-/**
- * Retrieves admissions collection, utilizing client-side caching.
- * @param {string} centerId - Center ID ('ALL' or specific center ID)
- * @param {boolean} forceRefresh - If true, bypasses the cache and queries Firestore directly.
- */
-export const getCachedAdmissions = async (centerId = 'ALL', forceRefresh = false, { allSessions = false } = {}) =>
-    forSession(await fetchAdmissions(scopedCentre(centerId), forceRefresh), allSessions);
-
-const fetchAdmissions = async (centerId = 'ALL', forceRefresh = false) => {
-    // If there is active subscription data, serve it instantly
-    if (!forceRefresh && admissionsListeners[centerId]?.lastData) {
-        return admissionsListeners[centerId].lastData;
-    }
-
-    const now = Date.now();
-    
-    // 1. Check in-memory cache
-    if (!forceRefresh && admissionsCache[centerId] && (now - admissionsCache[centerId].lastFetch < CACHE_TTL)) {
-        console.log(`⚡ [CacheService] admissionsCache (${centerId}) served from in-memory`);
-        return admissionsCache[centerId].data;
-    }
-    
-    // 2. Fetch fresh from Firestore
-    console.log(`🔥 [CacheService] Fetching admissions (${centerId}) fresh from Firestore...`);
-    const transactionsRef = collection(db, "admissions");
-    let q;
-    if (centerId && centerId !== 'ALL') {
-        q = query(transactionsRef, where("centerId", "in", centreIds(centerId)));
-    } else {
-        q = query(transactionsRef);
-    }
-    
-    const querySnapshot = await getDocs(q);
-    const allData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    
-    // Sort client-side by createdAt desc to avoid requiring composite indexes
-    allData.sort((a, b) => {
-        const timeA = a.createdAt?.seconds || (a.createdAt ? new Date(a.createdAt).getTime() / 1000 : 0);
-        const timeB = b.createdAt?.seconds || (b.createdAt ? new Date(b.createdAt).getTime() / 1000 : 0);
-        return timeB - timeA;
+        },
+        deliver: (cb, data, all, meta) => cb(forSession(data, all), meta),
     });
-    
-    // Update caches
-    admissionsCache[centerId] = { data: allData, lastFetch: now };
-    
-    // Keep window-level cache updated
-    if (centerId === 'ALL') {
-        window.admissionsAllRaw = allData;
-        window.admissionsLastFetch = now;
-    }
-    
-    return allData;
+    entry.callbacks.set(callback, allSessions);
+    if (entry.lastData) callback(forSession(entry.lastData, allSessions), entry.meta);
+    return () => leaveShared(getSet, centerId, entry, callback);
 };
 
 /**
- * Clears the admissions cache.
- * @param {string} centerId - Center ID to clear, or 'ALL' to clear all admissions cache.
+ * Admissions for a centre, as the server has them. Borrows the shared
+ * listener (no extra reads when it is already open).
+ * @param {string} centerId - Center ID ('ALL' or specific center ID)
+ * @param {boolean} forceRefresh - Kept for old callers; an open listener is always current.
  */
-export const clearAdmissionsCache = (centerId = 'ALL') => {
-    console.log(`🗑️ [CacheService] Clearing admissions cache for: ${centerId}`);
-    if (centerId === 'ALL') {
-        admissionsCache = {};
-        try {
-            const keysToRemove = [];
-            for (let i = 0; i < sessionStorage.length; i++) {
-                const key = sessionStorage.key(i);
-                if (key && key.startsWith('admissions_cache_')) {
-                    keysToRemove.push(key);
-                }
-            }
-            keysToRemove.forEach(key => sessionStorage.removeItem(key));
-        } catch (e) {}
-        window.admissionsAllRaw = null;
-        window.admissionsLastFetch = 0;
-    } else {
-        delete admissionsCache[centerId];
-        try {
-            sessionStorage.removeItem(`admissions_cache_${centerId}`);
-            sessionStorage.removeItem(`admissions_cache_${centerId}_time`);
-        } catch (e) {}
-        
-        // Also clear 'ALL' cache since a write in one center changes the 'ALL' list
-        delete admissionsCache['ALL'];
-        try {
-            sessionStorage.removeItem(`admissions_cache_ALL`);
-            sessionStorage.removeItem(`admissions_cache_ALL_time`);
-        } catch (e) {}
-        window.admissionsAllRaw = null;
-        window.admissionsLastFetch = 0;
-    }
+export const getCachedAdmissions = async (centerIdIn = 'ALL', forceRefresh = false, { allSessions = false } = {}) => {
+    void forceRefresh;
+    const centerId = scopedCentre(centerIdIn);
+    const data = await fromServer(`adm:${centerId}`,
+        (cb) => subscribeAdmissions(centerId, cb, { allSessions: true }),
+        () => admissionsListeners[centerId]);
+    return forSession(data, allSessions);
 };
+
+/**
+ * Kept for old callers. Open listeners already include every saved change,
+ * so there is nothing to throw away.
+ */
+export const clearAdmissionsCache = () => {};
 
 /**
  * Subscribes to real-time updates for the leads collection.
@@ -236,141 +216,36 @@ export const clearAdmissionsCache = (centerId = 'ALL') => {
  */
 export const subscribeLeads = (centerIn = 'ALL', callback) => {
     const centerFilter = scopedCentre(centerIn);
-    if (!leadsListeners[centerFilter]) {
-        leadsListeners[centerFilter] = {
-            callbacks: new Set(),
-            unsubscribe: null,
-            lastData: null
-        };
-    }
-    
-    leadsListeners[centerFilter].callbacks.add(callback);
-    
-    if (leadsListeners[centerFilter].lastData) {
-        callback(leadsListeners[centerFilter].lastData);
-    }
-    
-    if (!leadsListeners[centerFilter].unsubscribe) {
-        const leadsRef = collection(db, "leads");
-        let q;
-        if (centerFilter !== 'ALL') {
-            q = query(leadsRef, where("centerId", "in", centreIds(centerFilter)));
-        } else {
-            q = query(leadsRef);
-        }
-        
-        leadsListeners[centerFilter].unsubscribe = onSnapshot(q, (snapshot) => {
-            const allData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            
-            leadsListeners[centerFilter].lastData = allData;
-            leadsCache[centerFilter] = { data: allData, lastFetch: Date.now() };
-            
-            const cacheKey = `leads_cache_${centerFilter}`;
-            window[cacheKey] = allData;
-            window[`${cacheKey}_time`] = Date.now();
-            
-            leadsListeners[centerFilter].callbacks.forEach(cb => {
-                try { cb(allData); } catch (err) { console.error(err); }
-            });
-        }, (error) => {
-            console.error(`Error in leads subscription for ${centerFilter}:`, error);
-            // Forget the dead listener so the next page asks the server again.
-            const dead = leadsListeners[centerFilter];
-            if (dead) { dead.unsubscribe = null; delete leadsListeners[centerFilter]; }
-        });
-    }
-    
-    return () => {
-        const listener = leadsListeners[centerFilter];
-        if (listener) {
-            listener.callbacks.delete(callback);
-            if (listener.callbacks.size === 0) {
-                if (listener.unsubscribe) listener.unsubscribe();
-                delete leadsListeners[centerFilter];
-            }
-        }
-    };
+    const getSet = () => leadsListeners;
+    const entry = openShared({
+        getSet,
+        key: centerFilter,
+        label: 'leads',
+        makeQuery: () => {
+            const ref = collection(db, "leads");
+            return centerFilter !== 'ALL' ? query(ref, where("centerId", "in", centreIds(centerFilter))) : query(ref);
+        },
+        deliver: (cb, data, _opt, meta) => cb(data, meta),
+    });
+    entry.callbacks.set(callback, true);
+    if (entry.lastData) callback(entry.lastData, entry.meta);
+    return () => leaveShared(getSet, centerFilter, entry, callback);
 };
 
 /**
- * Retrieves leads collection, utilizing client-side caching.
+ * Leads for a centre, as the server has them. Borrows the shared listener.
  * @param {string} centerFilter - Center filter ('ALL' or specific center ID)
- * @param {boolean} forceRefresh - If true, bypasses the cache and queries Firestore directly.
+ * @param {boolean} forceRefresh - Kept for old callers.
  */
 export const getCachedLeads = async (centerIn = 'ALL', forceRefresh = false) => {
+    void forceRefresh;
     const centerFilter = scopedCentre(centerIn);
-    // If there is active subscription data, serve it instantly
-    if (!forceRefresh && leadsListeners[centerFilter]?.lastData) {
-        return leadsListeners[centerFilter].lastData;
-    }
-
-    const now = Date.now();
-    const cacheKey = `leads_cache_${centerFilter}`;
-    const cacheTimeKey = `${cacheKey}_time`;
-    
-    // 1. Check in-memory cache
-    if (!forceRefresh && leadsCache[centerFilter] && (now - leadsCache[centerFilter].lastFetch < CACHE_TTL)) {
-        console.log(`⚡ [CacheService] ${cacheKey} served from in-memory`);
-        return leadsCache[centerFilter].data;
-    }
-    
-    // 2. Fetch fresh from Firestore
-    console.log(`🔥 [CacheService] Fetching leads (${centerFilter}) fresh from Firestore...`);
-    const leadsRef = collection(db, "leads");
-    let q;
-    
-    if (centerFilter !== 'ALL') {
-        q = query(leadsRef, where("centerId", "in", centreIds(centerFilter)));
-    } else {
-        q = query(leadsRef);
-    }
-    
-    const snapshot = await getDocs(q);
-    const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    
-    // Update caches
-    leadsCache[centerFilter] = { data, lastFetch: now };
-    
-    // Keep window-level cache updated
-    window[cacheKey] = data;
-    window[cacheTimeKey] = now;
-    
-    return data;
+    return fromServer(`leads:${centerFilter}`,
+        (cb) => subscribeLeads(centerFilter, cb),
+        () => leadsListeners[centerFilter]);
 };
 
 /**
- * Clears the leads cache.
- * @param {string} centerFilter - Center filter to clear, or 'ALL' to clear all leads cache.
+ * Kept for old callers (see clearAdmissionsCache).
  */
-export const clearLeadsCache = (centerFilter = 'ALL') => {
-    console.log(`🗑️ [CacheService] Clearing leads cache for: ${centerFilter}`);
-    if (centerFilter === 'ALL') {
-        leadsCache = {};
-        // Clear all sessionStorage keys starting with leads_cache_
-        try {
-            const keysToRemove = [];
-            for (let i = 0; i < sessionStorage.length; i++) {
-                const key = sessionStorage.key(i);
-                if (key && key.startsWith('leads_cache_')) {
-                    keysToRemove.push(key);
-                }
-            }
-            keysToRemove.forEach(key => sessionStorage.removeItem(key));
-        } catch (e) {}
-        
-        // Clear window variables
-        Object.keys(window).forEach(key => {
-            if (key.startsWith('leads_cache_')) {
-                window[key] = null;
-            }
-        });
-    } else {
-        delete leadsCache[centerFilter];
-        try {
-            sessionStorage.removeItem(`leads_cache_${centerFilter}`);
-            sessionStorage.removeItem(`leads_cache_${centerFilter}_time`);
-        } catch (e) {}
-        window[`leads_cache_${centerFilter}`] = null;
-        window[`leads_cache_${centerFilter}_time`] = null;
-    }
-};
+export const clearLeadsCache = () => {};

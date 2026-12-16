@@ -181,18 +181,6 @@ export const fetchLeads = async (userProfile) => {
             // Staff sees ONLY leads assigned to them
             const queries = [];
 
-            // Normalize Center ID for Safe Search (Match Data Standard)
-            // CRITICAL FIX: "Brute Force" Center IDs to handle dirty data
-            // If the DB has "un_college" but we ask for "UN_COLLEGE", Rules block it.
-            // We ask for ALL variants to be safe.
-            const userCenter = (userProfile.centerId || "UN_COLLEGE").trim();
-            const safeCenterIds = [
-                userCenter.toUpperCase(), // "UN_COLLEGE"
-                userCenter.toLowerCase(), // "un_college"
-                userCenter.charAt(0).toUpperCase() + userCenter.slice(1).toLowerCase() // "Un_college"
-            ];
-            // Remove duplicates
-            const uniqueCenters = [...new Set(safeCenterIds)];
 
             // Helper to safely execute queries without breaking Promise.all
             const safeGetDocs = (q, label) => {
@@ -208,28 +196,30 @@ export const fetchLeads = async (userProfile) => {
             }
 
             // 2. Name Match (Handle Case Sensitivity)
+            // Firebase bill (16 Dec 2026): every query below pays for every lead
+            // it returns, even when another query already returned it. Two
+            // kinds were pure repeats and are gone:
+            // - the "centre variant" copies (name + centerId): rules let any
+            //   non-Manager list leads without a centre, so the plain query
+            //   already returns all of them;
+            // - exact / title-case name, when the first-name prefix search
+            //   (step 4) runs: it returns those leads too.
             if (userProfile.name && typeof userProfile.name === 'string' && userProfile.name.trim() !== '') {
                 const originalName = userProfile.name.trim(); // e.g. "Harun shaikh"
+                const first = originalName.split(' ')[0] || '';
+                const prefixRuns = first.length >= 3;
+                // The prefix search asks for "Harun…" and "harun…", so it holds the
+                // exact name only when the name starts that way (not "HARUN …").
+                const exactCovered = prefixRuns && (first === first.toLowerCase() || first === first.charAt(0).toUpperCase() + first.slice(1).toLowerCase());
 
                 // Query 2a: Exact Name Match
-                queries.push(safeGetDocs(query(leadsRef, where("assignedByName", "==", originalName)), "Exact Name"));
-
-                // Query 2b: SAFE Name Match (Name + Multiple Center Variants)
-                uniqueCenters.forEach(cid => {
-                    queries.push(safeGetDocs(query(leadsRef, where("assignedByName", "==", originalName), where("centerId", "==", cid)), `Safe Name (${cid})`));
-                });
+                if (!exactCovered) queries.push(safeGetDocs(query(leadsRef, where("assignedByName", "==", originalName)), "Exact Name"));
 
                 // Query 2c: Title Case Match
                 const titleCaseName = originalName.toLowerCase().split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 
-                if (titleCaseName !== originalName) {
-                    console.log(`🔎 Also searching for Title Case: "${titleCaseName}"`);
-                    // Standard Name Match
+                if (titleCaseName !== originalName && !prefixRuns) {
                     queries.push(safeGetDocs(query(leadsRef, where("assignedByName", "==", titleCaseName)), "Title Case Name"));
-                    // SAFE Name Match (Title Case + Multiple Center Variants)
-                    uniqueCenters.forEach(cid => {
-                        queries.push(safeGetDocs(query(leadsRef, where("assignedByName", "==", titleCaseName), where("centerId", "==", cid)), `Safe Title Case (${cid})`));
-                    });
                 }
 
                 // --- 3. DUPLICATE ACCOUNT LINKING (Self-Healing) ---
@@ -256,10 +246,6 @@ export const fetchLeads = async (userProfile) => {
                                 // 1. Naked Query (If rules allow)
                                 queries.push(safeGetDocs(query(leadsRef, where("assignedTo", "==", uDoc.id)), `Linked Account (${uDoc.id})`));
 
-                                // 2. Center-Scoped Queries (To bypass old rules)
-                                uniqueCenters.forEach(cid => {
-                                    queries.push(safeGetDocs(query(leadsRef, where("assignedTo", "==", uDoc.id), where("centerId", "==", cid)), `Safe Linked (${cid})`));
-                                });
                             }
                         });
                     });
@@ -276,18 +262,10 @@ export const fetchLeads = async (userProfile) => {
 
                     // Search "Harun..." (Standard)
                     queries.push(safeGetDocs(query(leadsRef, where("assignedByName", ">=", titlePrefix), where("assignedByName", "<=", titlePrefix + '\uf8ff')), "Prefix Title"));
-                    // Safe Search "Harun..." + Centers
-                    uniqueCenters.forEach(cid => {
-                        queries.push(safeGetDocs(query(leadsRef, where("assignedByName", ">=", titlePrefix), where("assignedByName", "<=", titlePrefix + '\uf8ff'), where("centerId", "==", cid)), `Safe Prefix Title (${cid})`));
-                    });
 
                     // Search "harun..." (if different)
                     if (lowerPrefix !== titlePrefix) {
                         queries.push(safeGetDocs(query(leadsRef, where("assignedByName", ">=", lowerPrefix), where("assignedByName", "<=", lowerPrefix + '\uf8ff')), "Prefix Lower"));
-                        // Safe Search "harun..." + Centers
-                        uniqueCenters.forEach(cid => {
-                            queries.push(safeGetDocs(query(leadsRef, where("assignedByName", ">=", lowerPrefix), where("assignedByName", "<=", lowerPrefix + '\uf8ff'), where("centerId", "==", cid)), `Safe Prefix Lower (${cid})`));
-                        });
                     }
                 }
 
@@ -351,6 +329,20 @@ export const fetchLeads = async (userProfile) => {
         return [];
     }
 };
+
+// Small live lists for home-screen numbers (Firebase bill, 16 Dec 2026):
+// a whole-collection listener costs one read per lead each time it opens.
+// One person's leads (rules let anyone read leads assigned to them).
+export const subscribeMyLeads = (uid, cb) => onSnapshot(
+    query(collection(db, LEADS_COLLECTION), where('assignedTo', '==', uid)),
+    (s) => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))),
+    (e) => { console.error('my leads', e); cb([]); });
+// Leads created since `ms` (new leads carry a server timestamp). Not for a
+// Manager: their queries must name their centre.
+export const subscribeLeadsSince = (ms, cb) => onSnapshot(
+    query(collection(db, LEADS_COLLECTION), where('createdAt', '>=', Timestamp.fromMillis(ms))),
+    (s) => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))),
+    (e) => { console.error('new leads', e); cb([]); });
 
 // 2.5 SUBSCRIBE TO LEADS (Real-time for Directors/Managers/BDEs)
 import { onSnapshot } from 'firebase/firestore';
@@ -724,27 +716,35 @@ export const fetchTodaysTasks = async (userProfile) => {
 
         const leadsRef = collection(db, LEADS_COLLECTION);
         let docs = [];
+        // Ask only for leads whose follow-up date is due (Firebase bill, 16 Dec
+        // 2026): the old queries downloaded every lead and dropped most of them
+        // below. Follow-up dates are 'YYYY-MM-DD' strings, so this range gives
+        // exactly the leads the filter below keeps. Until the new indexes are
+        // built, Firestore refuses the narrow query: use the old one then.
+        const due = where("nextFollowUp", "<=", todayStr);
+        const narrow = (...parts) => getDocs(query(leadsRef, ...parts, due)).catch(err => {
+            if (err?.code !== 'failed-precondition') throw err;
+            return getDocs(query(leadsRef, ...parts));
+        });
 
         // 1. DIRECTOR: See ALL Pending Tasks
         if (userProfile.role?.toUpperCase() === 'DIRECTOR') {
-            const q = query(leadsRef); // Fetch all, will filter in memory for complex date/status
-            const snapshot = await getDocs(q);
+            const snapshot = await narrow();
             docs = snapshot.docs;
         }
         // 2. MANAGER: See Pending Tasks for their CENTER
         else if (userProfile.role?.toUpperCase() === 'MANAGER') {
             const managerCenterId = (userProfile.centerId || "").trim().toUpperCase();
             if (managerCenterId) {
-                const q = query(leadsRef, where("centerId", "in", centreIds(String(managerCenterId).toUpperCase())));
-                const snapshot = await getDocs(q);
+                const snapshot = await narrow(where("centerId", "in", centreIds(String(managerCenterId).toUpperCase())));
                 docs = snapshot.docs;
             }
         }
         // 3. STAFF: See Only ASSIGNED Tasks (With Robust Logic)
         else {
             // Helper to safely execute queries without breaking Promise.all
-            const safeGetDocs = (q, label) => {
-                return getDocs(q).catch(err => {
+            const safeGetDocs = (parts, label) => {
+                return narrow(...parts).catch(err => {
                     console.warn(`⚠️ Query failed [${label}]:`, err.message);
                     return { empty: true, docs: [] }; // Return empty result on failure
                 });
@@ -754,18 +754,18 @@ export const fetchTodaysTasks = async (userProfile) => {
 
             // 1. Standard UID Match
             if (userProfile.uid) {
-                queries.push(safeGetDocs(query(leadsRef, where("assignedTo", "==", userProfile.uid)), "UID Match"));
+                queries.push(safeGetDocs([where("assignedTo", "==", userProfile.uid)], "UID Match"));
             }
 
             // 2. Name Match (Robust)
             if (userProfile.name && typeof userProfile.name === 'string' && userProfile.name.trim() !== '') {
                 const originalName = userProfile.name.trim();
-                queries.push(safeGetDocs(query(leadsRef, where("assignedByName", "==", originalName)), "Exact Name"));
+                queries.push(safeGetDocs([where("assignedByName", "==", originalName)], "Exact Name"));
 
                 // Query 2b: Title Case Match
                 const titleCaseName = originalName.toLowerCase().split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
                 if (titleCaseName !== originalName) {
-                    queries.push(safeGetDocs(query(leadsRef, where("assignedByName", "==", titleCaseName)), "Title Case Name"));
+                    queries.push(safeGetDocs([where("assignedByName", "==", titleCaseName)], "Title Case Name"));
                 }
 
                 // 3. DUPLICATE ACCOUNT LINKING (Self-Healing)
@@ -788,7 +788,7 @@ export const fetchTodaysTasks = async (userProfile) => {
                     // Fetch leads for these linked UIDs
                     linkedUIDs.forEach(uid => {
                         if (uid !== userProfile.uid) {
-                            queries.push(safeGetDocs(query(leadsRef, where("assignedTo", "==", uid)), `Linked Account (${uid})`));
+                            queries.push(safeGetDocs([where("assignedTo", "==", uid)], `Linked Account (${uid})`));
                         }
                     });
                 } catch (err) {

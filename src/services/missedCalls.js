@@ -3,19 +3,27 @@
 import { collection, onSnapshot, query, Timestamp, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { centreIds } from './scope';
+import { share } from './perfService';
 
 const ten = (p) => String(p || '').replace(/\D/g, '').slice(-10);
 const msOf = (t) => (t?.toMillis ? t.toMillis() : t?.seconds ? t.seconds * 1000 : Number(t) || 0);
 
 // Calls this person may see since `since`: their own, their centre (Manager) or all (Director).
-export const subscribeVisibleCalls = (profile, since, cb) => {
+// The phone header and the desk header each show an alerts bell, so the same
+// list is asked for twice at once: share one listener (each listener pays for
+// every call in it). `since` is rounded down to the hour so both asks match.
+export const subscribeVisibleCalls = (profile, sinceIn, cb) => {
     const role = String(profile?.role || '').toUpperCase();
+    const since = Math.floor(Number(sinceIn) / 3600000) * 3600000;
+    const centre = String(profile?.centerId || 'UN_COLLEGE').toUpperCase();
+    const uid = profile?.uid || '-';
     const parts = [where('startedAt', '>=', Timestamp.fromMillis(since))];
-    if (role === 'MANAGER') parts.push(where('centerId', 'in', centreIds(String(profile?.centerId || 'UN_COLLEGE').toUpperCase())));
-    else if (role !== 'DIRECTOR') parts.push(where('byUid', '==', profile?.uid || '-'));
-    return onSnapshot(query(collection(db, 'calls'), ...parts),
-        (s) => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))),
-        (e) => { console.error('calls', e); cb([]); });
+    if (role === 'MANAGER') parts.push(where('centerId', 'in', centreIds(centre)));
+    else if (role !== 'DIRECTOR') parts.push(where('byUid', '==', uid));
+    const key = `visibleCalls:${role === 'DIRECTOR' ? 'ALL' : role === 'MANAGER' ? centre : uid}:${since}`;
+    return share(key, (emit) => onSnapshot(query(collection(db, 'calls'), ...parts),
+        (s) => emit(s.docs.map(d => ({ id: d.id, ...d.data() }))),
+        (e) => { console.error('calls', e); emit([]); }), cb);
 };
 
 // Each missed incoming call with the first later call to that number (or null).

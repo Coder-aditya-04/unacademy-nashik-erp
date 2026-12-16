@@ -43,12 +43,26 @@ export const dmRoom = (a, b) => `dm__${[a, b].sort().join('__')}`;
 export const isDm = (room) => String(room).startsWith('dm__');
 export const dmOther = (room, me) => String(room).split('__').slice(1).find(u => u !== me) || '';
 
-// Everyone I can message: verified staff, newest names first.
-export const fetchPeople = async (meUid) => {
-    const s = await getDocs(query(collection(db, 'users'), where('verified', '==', true)));
-    return s.docs.filter(d => d.data().isActive !== false).map(d => ({ uid: d.data().uid || d.id, name: d.data().name || d.data().email || 'Staff', role: String(d.data().role || '').toUpperCase(), centerId: d.data().centerId || '' }))
-        .filter(p => p.uid !== meUid && p.uid && !p.uid.startsWith('metadata') && p.role && !['STUDENT', 'PARENT'].includes(p.role))
-        .sort((a, b) => a.name.localeCompare(b.name));
+// Everyone I can message (Aditya, 16 Dec 2026): the Director and Accounts,
+// anyone who works for every centre, and my own centre's staff. Director,
+// Accounts and all-centre staff see everyone. Profiles made before the
+// verified flag existed have no such field, so only verified == false or
+// isActive == false hides someone (same test as the rules' isVerified).
+const HQ = ['DIRECTOR', 'ACCOUNTANT'];
+const centreOf = (p) => { const c = String(p?.centerId || '').toUpperCase(); return c === 'ALL' ? '' : c; };
+export const fetchPeople = async (me) => {
+    const myRole = String(me?.role || '').toUpperCase();
+    const mine = centreOf(me);
+    const wide = HQ.includes(myRole) || !mine;
+    const s = await getDocs(collection(db, 'users'));
+    const rank = (p) => (p.role === 'DIRECTOR' ? 0 : p.role === 'ACCOUNTANT' ? 1 : 2);
+    return s.docs.map(d => ({ ...d.data(), uid: d.data().uid || d.id }))
+        .filter(u => u.verified !== false && u.isActive !== false)
+        .map(u => ({ uid: u.uid, name: u.name || u.email || 'Staff', role: String(u.role || '').toUpperCase(), centerId: centreOf(u) }))
+        .filter(p => p.uid !== me?.uid && p.uid && !p.uid.startsWith('metadata') && p.role && !['STUDENT', 'PARENT'].includes(p.role))
+        .filter(p => wide || HQ.includes(p.role) || !p.centerId || p.centerId === mine)
+        .map(p => ({ ...p, centreLabel: SHORT[p.centerId] || '' }))
+        .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 };
 
 // My one-to-one chats, newest first (chat_threads/{room}).

@@ -18,6 +18,9 @@ import { inApp, dial as phoneDial, onCallEnded } from '../../services/phone';
 import { ratingText } from '../../utils/timeline';
 import { toMs } from '../../components/j/util';
 import { subscribeLeads } from '../../services/cacheService';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { db } from '../../firebase';
+import { centreIds, managerCentre } from '../../services/scope';
 import {
     subscribeCampaigns, campaignPool, createCampaign, setCampaignStatus, fetchCampaignLeads,
     fetchTeleLeads, restoreTeleLead, handOver, markVisited, campaignStats, addToCampaign, updateCampaign, fetchLeadCalls, updateTeleCounsellor,
@@ -41,9 +44,29 @@ const Chip = ({ stage }) => {
 };
 
 // Which campaign leads became admissions, from the Admissions board copies.
+// Only the board leads that came from telecalling (teleLeadId set), not the
+// whole leads list (Firebase bill, 16 Dec 2026). A Manager's query must name
+// their centre (rules), which needs the (centerId, teleLeadId) index; until
+// that index exists it falls back to the centre's full list.
+const subscribeTeleCopies = (centre, cb) => {
+    const ref = collection(db, 'leads');
+    const mine = managerCentre();
+    let stop = null;
+    if (mine) {
+        stop = onSnapshot(query(ref, where('centerId', 'in', centreIds(mine)), where('teleLeadId', '!=', null)),
+            (s) => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))),
+            (e) => { console.error('tele copies', e); stop = subscribeLeads(mine, cb); });
+        return () => stop?.();
+    }
+    const ids = centre && centre !== 'ALL' ? centreIds(centre) : null;
+    stop = onSnapshot(query(ref, where('teleLeadId', '!=', null)),
+        (s) => cb(s.docs.map(d => ({ id: d.id, ...d.data() })).filter(l => !ids || ids.includes(l.centerId || ''))),
+        (e) => { console.error('tele copies', e); stop = subscribeLeads(centre, cb); });
+    return () => stop?.();
+};
 const useAdmitted = (centre) => {
     const [board, setBoard] = useState(null);
-    useEffect(() => subscribeLeads(centre, (d) => setBoard(d || [])), [centre]);
+    useEffect(() => subscribeTeleCopies(centre, (d) => setBoard(d || [])), [centre]);
     return useMemo(() => {
         const m = new Map();
         (board || []).forEach(l => { if (l.teleLeadId) m.set(l.teleLeadId, !!(l.admissionId || JOINED.includes(l.status))); });

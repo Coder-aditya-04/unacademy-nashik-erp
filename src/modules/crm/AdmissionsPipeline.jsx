@@ -9,24 +9,15 @@ import { subscribeAdmissions } from '../../services/cacheService';
 import { Seg, Tile, Card, Empty, Contact, Avatar, Count, Layer } from '../../components/j';
 import { useToast } from '../../components/j/context';
 import { lakh, toMs, DAY } from '../../components/j/util';
-import { CENTRES, CENTRE_NAME, inCentre, createdMs, rangeFor, inRange, sparkBuckets, phoneOf, programLabel, ago } from '../j/data';
+import { CENTRES, CENTRE_NAME, inCentre, createdMs, rangeFor, yearRange, inRange, sparkBuckets, phoneOf, programLabel, ago } from '../j/data';
 import { normaliseRole } from '../../utils/navItems';
 import AddLead from './pages/AddLead';
 import { HostelFeesSheet } from '../../components/j/HostelFees';
 import { Ico, ic } from '../../components/Ico';
 import { isClosedStatus, useLeadOptions, closeLabel } from '../../utils/leadOptions';
 import { useAcademicYear } from '../../components/AcademicYear';
-import { sessionFor, currentSessionKey } from '../../utils/academicYear';
-
-// Academic year picked in the header: enquiries made in that session. The
-// current session also keeps older enquiries that are still open, so a
-// follow-up from November does not disappear on 1 December.
-const inYear = (l, year) => {
-    if (!year || year === 'ALL') return true;
-    const ms = createdMs(l);
-    if (ms && sessionFor(new Date(ms)).key === year) return true;
-    return year === currentSessionKey() && !isClosedStatus(l.status) && !l.admissionId;
-};
+import { currentSessionKey } from '../../utils/academicYear';
+import { inLeadYear, isOlderOpen, callBackInYear, useOlderOpen } from './leadYear';
 
 const COLS = [
     { id: 'ENQ', l: 'Enquiry', c: '#7E9BC0' },
@@ -126,6 +117,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
     const [city, setCity] = useState('ALL');
 
     const { session: year } = useAcademicYear();
+    const [older, setOlder] = useOlderOpen();
     useEffect(() => subscribeToLeads(userProfile, (d) => setLeads(Array.isArray(d) ? d : [])), [userProfile]);
     useEffect(() => {
         if (!['DIRECTOR', 'MANAGER', 'ACCOUNTANT'].includes(role)) return undefined;
@@ -135,7 +127,11 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
     const v = useMemo(() => {
         const admBy = {};
         admissions.forEach(a => { if (a.leadId) admBy[a.leadId] = a; });
-        const all = (leads || []).filter(l => inYear(l, year) && inCentre(l, centre) && (mine === 'ALL' || l.assignedTo === userProfile?.uid) && (person === 'ALL' || namesOf(l).includes(person)) && (city === 'ALL' || cityOf(l) === city));
+        // Same filters as the board, without the year: used for call-backs and
+        // to count the older open enquiries behind the "Older open leads" switch.
+        const scoped = (leads || []).filter(l => inCentre(l, centre) && (mine === 'ALL' || l.assignedTo === userProfile?.uid) && (person === 'ALL' || namesOf(l).includes(person)) && (city === 'ALL' || cityOf(l) === city));
+        const all = scoped.filter(l => inLeadYear(l, year, older));
+        const olderN = scoped.filter(l => isOlderOpen(l, year)).length;
         const open = all.filter(l => !isClosedStatus(l.status));
         const month = rangeFor('MONTH');
         const stageFull = (l) => stageOf(l, admBy[l.id] || (l.admissionId ? { status: l.status === 'CONVERTED' ? 'ACTIVE' : 'TOKEN_PAID' } : null));
@@ -144,12 +140,12 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
             .sort((x, y) => latestMs(y.l) - latestMs(x.l))
             .filter(c => c.stage !== 'ADM' || inRange(createdMs(c.adm || c.l), month) || inRange(toMs(c.l.lastUpdated), month));
         const t = todayStr();
-        const callBack = open.filter(l => l.nextFollowUp && l.nextFollowUp <= t && !['CONVERTED', 'TOKEN_PAID'].includes(l.status))
+        const callBack = scoped.filter(l => !isClosedStatus(l.status) && callBackInYear(l, year, older) && l.nextFollowUp && l.nextFollowUp <= t && !['CONVERTED', 'TOKEN_PAID'].includes(l.status))
             .sort((x, y) => Number(isHot(y)) - Number(isHot(x)));
         const buckets = sparkBuckets('MONTH');
         const monthLeads = all.filter(l => inRange(createdMs(l), month));
         const joined = (l) => !!(l.admissionId || ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'].includes(l.status));
-        const session = rangeFor('SESSION');
+        const session = yearRange(year); // the header's year; all time for 'All sessions'
         const sess = all.filter(l => inRange(createdMs(l), session));
         const reached = (l, i) => ['ENQ', 'VIS', 'QUO', 'TOK', 'ADM'].indexOf(stageFull(l)) >= i || (i <= 3 && joined(l));
         const funnel = COLS.map((c, i) => ({ ...c, n: sess.filter(l => reached(l, i)).length }));
@@ -166,7 +162,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
         // Families the front desk says are waiting for me right now.
         const atDesk = (leads || []).filter(l => l.walkInDay === todayStr() && (l.walkIn?.counsellorUid || l.assignedTo) === userProfile?.uid && ['WAITING', 'WITH'].includes(l.walkIn?.status));
         return {
-            atDesk, cards, callBack, fromTele, funnel, srcs, sessN: sess.length,
+            atDesk, cards, callBack, fromTele, funnel, srcs, sessN: sess.length, olderN,
             newN: monthLeads.length, joinedN: monthLeads.filter(joined).length,
             hotN: callBack.filter(isHot).length,
             visitsN: open.filter(l => stageOf(l, admBy[l.id]) === 'VIS').length,
@@ -175,7 +171,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
             spark: buckets.map(b => all.filter(l => inRange(createdMs(l), b)).length),
             sparkJ: buckets.map(b => all.filter(l => joined(l) && inRange(toMs(l.lastUpdated) || createdMs(l), b)).length),
         };
-    }, [leads, admissions, centre, mine, person, city, moved, userProfile?.uid, year]);
+    }, [leads, admissions, centre, mine, person, city, moved, userProfile?.uid, year, older]);
 
     const move = async (lead, to) => {
         setDrag(null); setOver(null);
@@ -308,6 +304,19 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                     </section>
                 )}
 
+                {year === currentSessionKey() && v.olderN > 0 && (
+                    <div className="jb-rise flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5" style={{ background: older ? 'var(--t-butter)' : 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>
+                        <span className="text-[13px]" style={{ color: 'var(--sub)' }}>
+                            {ic(older
+                                ? `Showing ${year} enquiries plus ${v.olderN} older ${v.olderN === 1 ? 'enquiry' : 'enquiries'} from last session that ${v.olderN === 1 ? 'is' : 'are'} still open. The tiles count ${year} only.`
+                                : `Showing enquiries made in ${year} (from 1 December). ${v.olderN} older ${v.olderN === 1 ? 'enquiry is' : 'enquiries are'} still open from last session.`)}
+                        </span>
+                        <button type="button" className="jb-act jb-act-line" style={{ padding: '6px 12px', fontSize: 12.5 }} aria-pressed={older} onClick={() => setOlder(!older)}>
+                            {ic(older ? 'Hide older open leads' : `Show older open leads (${v.olderN})`)}
+                        </button>
+                    </div>
+                )}
+
                 <div className="jb-grid4">
                     <Tile tone="blue" title="Enquiries" emoji="📞" spark={v.spark} value={<Count value={v.sessN} />} sub={`▲ ${v.newN} this month`} />
                     <Tile tone="lilac" title="Visits" emoji="🏫" delay={60} spark={v.sparkV} value={<Count value={v.funnel[1]?.n || 0} />}
@@ -423,7 +432,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                 </Card>
 
                 <div className="jb-grid21">
-                    <Card title="This session's funnel" right={<span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>how many move to the next step</span>} delay={200}>
+                    <Card title={year === 'ALL' ? 'Funnel, all sessions' : year === currentSessionKey() ? "This session's funnel" : `${year} funnel`} right={<span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>how many move to the next step</span>} delay={200}>
                         <div className="flex flex-col gap-3">
                             {v.funnel.map((f, i) => {
                                 const step = i && v.funnel[i - 1].n ? Math.round((f.n / v.funnel[i - 1].n) * 100) : null;

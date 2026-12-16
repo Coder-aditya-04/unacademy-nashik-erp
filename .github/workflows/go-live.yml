@@ -134,6 +134,11 @@ jobs:
         env:
           FIREBASE_PROJECT: unacademy-nashik-erp
         run: node scripts/lead-owners.mjs
+      - name: Leads by academic session (read only)
+        if: inputs.step == 'check'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+        run: node scripts/lead-sessions.mjs
       - name: Staff profiles, logins and what each owns (read only)
         if: inputs.step == 'check'
         env:

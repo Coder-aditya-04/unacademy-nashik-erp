@@ -11,11 +11,16 @@ import { programLabel } from '../../j/data';
 import { Ico, ic } from '../../../components/Ico';
 import AddLead from './AddLead'; // Import logic-rich form
 import { isClosedStatus } from '../../../utils/leadOptions';
+import { useAcademicYear } from '../../../components/AcademicYear';
+import { currentSessionKey } from '../../../utils/academicYear';
+import { inLeadYear, isOlderOpen, useOlderOpen } from '../leadYear';
 
 const LeadDashboard = ({ userProfile }) => {
     const navigate = useNavigate();
     const location = useLocation();
     const [leads, setLeads] = useState([]);
+    const { session: year } = useAcademicYear();
+    const [older, setOlder] = useOlderOpen();
     const [staffList, setStaffList] = useState([]);
     const [loading, setLoading] = useState(true);
     // Initialize state from sessionStorage or defaults
@@ -296,6 +301,11 @@ const LeadDashboard = ({ userProfile }) => {
     // 3. Filter Leads
     // Defensive check: Ensure leads is an array before filtering
     const safeLeads = Array.isArray(leads) ? leads : [];
+    // Header year: enquiries made in that session (plus older open ones when
+    // switched on), the same rule as the pipeline board. A search by name or
+    // phone looks in every year, so an old enquiry can always be found.
+    const searching = searchTerm.trim().length >= 2;
+    const olderN = safeLeads.filter(l => l && isOlderOpen(l, year)).length;
 
     const filteredLeads = safeLeads.filter(l => {
         if (!l) return false; // Skip null leads
@@ -303,6 +313,7 @@ const LeadDashboard = ({ userProfile }) => {
         const phone = l.phone ? String(l.phone) : "";
 
         const matchesSearch = name.includes(searchTerm.toLowerCase()) || phone.includes(searchTerm);
+        if (!searching && !inLeadYear(l, year, older)) return false;
 
         let matchesStatus = true;
         if (filterStatus === "PENDING_ALL") { // NEW: Special Filter for "Pending Follow Ups" Card
@@ -515,6 +526,17 @@ const LeadDashboard = ({ userProfile }) => {
             {isDirector && (
                 <div className="max-w-full overflow-x-auto jb-scroll self-start"><Seg label="Centre" value={viewCenter} onChange={setViewCenter} size="sm"
                     options={[{ value: 'ALL', label: 'All centres' }, { value: 'UN_COLLEGE', label: 'College Road' }, { value: 'UN_NASHIK_RD', label: 'Nashik Road' }]} /></div>
+            )}
+
+            {!searching && year === currentSessionKey() && olderN > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5" style={{ background: older ? 'var(--t-butter)' : 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>
+                    <span className="text-[13px]" style={{ color: 'var(--sub)' }}>
+                        {ic(older ? `Showing ${year} enquiries plus ${olderN} older open ${olderN === 1 ? 'one' : 'ones'} from last session.` : `Showing enquiries made in ${year}. ${olderN} older ${olderN === 1 ? 'enquiry is' : 'enquiries are'} still open from last session.`)}
+                    </span>
+                    <button type="button" className="jb-act jb-act-line" style={{ padding: '6px 12px', fontSize: 12.5 }} aria-pressed={older} onClick={() => setOlder(!older)}>
+                        {ic(older ? 'Hide older open leads' : `Show older open leads (${olderN})`)}
+                    </button>
+                </div>
             )}
 
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">

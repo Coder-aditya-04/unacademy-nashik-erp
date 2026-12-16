@@ -6,10 +6,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { subscribeAdmissions } from '../../services/cacheService';
 import { hasProof, proofUrlFor } from '../../services/proofService';
 import { Seg, Tile, Card, Empty, Contact, Avatar, Count, Spark, Layer } from '../../components/j';
-import { inr, lakh, DAY, dayStart, toMs } from '../../components/j/util';
+import { inr, lakh, DAY, dayStart } from '../../components/j/util';
 import {
     CENTRES, CENTRE_NAME, centreOf, inCentre, isLive, paymentsOf, createdMs, rangeFor, inRange,
-    collectedIn, sparkBuckets, periodRange, yearWord, phoneOf, balanceOf, programLabel, ago, dateLabel,
+    moneyIn, paysIn, sparkBuckets, periodRange, yearWord, phoneOf, balanceOf, programLabel, ago, dateLabel,
 } from '../j/data';
 import { parseDay, planDueDay } from '../../utils/recovery';
 import { subscribePendingIntakes, verifyIntake, rejectIntake, intakeMs } from '../../services/paymentIntake';
@@ -18,12 +18,6 @@ import { hostelBalance, hostelLabel, hostelPaidOf } from '../../services/hostelP
 import { Ico, ic } from '../../components/Ico';
 import { useAcademicYear } from '../../components/AcademicYear';
 
-// Statuses whose payments are verified money in (same as the Full ledger).
-const PAID_IN = ['ACTIVE', 'COMPLETED', 'REFUNDED'];
-// Money paid back in a window: refunds are saved as minus payments.
-const paidBackIn = (admissions, range) => admissions.reduce((sum, a) => sum + (Array.isArray(a.payments) ? a.payments : [])
-    .filter(p => Number(p.amount) < 0 && inRange(toMs(p.date), range))
-    .reduce((x, p) => x - Number(p.amount), 0), 0);
 
 // One payment the front desk took: open proof, Verify (adds it to the
 // student's fees in one go) or Send back with a reason.
@@ -274,11 +268,10 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
         // Money in = every verified payment, the same set the Full ledger adds
         // up (Aditya, 16 Dec 2026: money from students who later left or were
         // refunded did come in). Refunds paid back are shown beside it.
-        const inflow = (everyAdm || admissions || []).filter(a => inCentre(a, centre) && PAID_IN.includes(a.status));
+        const inflow = (everyAdm || admissions || []).filter(a => inCentre(a, centre) && paysIn(a));
         // Refunds are saved as minus payments; the ledger nets them off, so
         // Collected is money received minus money paid back (money in hand).
-        const refundedOut = paidBackIn(inflow, range);
-        const collected = collectedIn(inflow, range) - refundedOut;
+        const collected = moneyIn(inflow, range);
         const outstanding = live.reduce((x, a) => x + balanceOf(a), 0);
         // Due in the window: the next payment date, else the instalment plan.
         // Most older admissions have neither, and their balance is owed all the
@@ -309,14 +302,14 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
         const months = Array.from({ length: 6 }, (_, i) => {
             const r = [new Date(d.getFullYear(), d.getMonth() - 5 + i, 1).getTime(), new Date(d.getFullYear(), d.getMonth() - 4 + i, 1).getTime()];
             const booked = live.filter(a => inRange(createdMs(a), r)).reduce((x, a) => x + (Number(a.amount) || 0), 0);
-            const got = collectedIn(inflow, r) - paidBackIn(inflow, r);
+            const got = moneyIn(inflow, r);
             return { l: new Date(r[0]).toLocaleDateString('en-IN', { month: 'short' }), booked, got, n: live.filter(a => inRange(createdMs(a), r)).length };
         });
 
         return {
-            pays, live, liveEvery, inflow, range, queue, cheques, refunds, collected, refundedOut, outstanding, dueInRange, promised, coun, accts, months, payCount: pays.length,
-            spark: buckets.map(b => collectedIn(inflow, b) - paidBackIn(inflow, b)),
-            todayIn: collectedIn(inflow, rangeFor('TODAY', now)) - paidBackIn(inflow, rangeFor('TODAY', now)),
+            pays, live, liveEvery, inflow, range, queue, cheques, refunds, collected, outstanding, dueInRange, promised, coun, accts, months, payCount: pays.length,
+            spark: buckets.map(b => moneyIn(inflow, b)),
+            todayIn: moneyIn(inflow, rangeFor('TODAY', now)),
         };
     }, [admissions, everyAdm, centre, period, now, yearKey]);
 

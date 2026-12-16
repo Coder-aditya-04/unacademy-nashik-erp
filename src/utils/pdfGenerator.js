@@ -17,8 +17,8 @@ const loadImage = (url) => {
 // One parent signature, right after the refund policy (Aditya, 5 Dec 2026).
 // Returns the y below it.
 const parentSignature = (doc, y, pageHeight) => {
-    let yy = y + 18;
-    if (yy + 12 > pageHeight - 22) { doc.addPage(); yy = 34; }
+    let yy = y + 14;
+    if (yy + 10 > pageHeight - 18) { doc.addPage(); yy = 34; }
     doc.setDrawColor(90);
     doc.setLineWidth(0.3);
     doc.line(14, yy, 84, yy);
@@ -31,6 +31,30 @@ const parentSignature = (doc, y, pageHeight) => {
     doc.setTextColor(100);
     doc.text("I have read and agree to the refund policy above.", 14, yy + 9);
     return yy + 10;
+};
+// Refund terms for the Rs. 5,000 security deposit inside the course fee
+// (Aditya, 16 Dec 2026). Printed under the deposit line on the quote and receipt.
+export const DEPOSIT_TERMS = [
+    "The student has completed the full course / academic year.",
+    "All fees are fully paid and nothing is pending.",
+    "The ID card, books and other items given by the institute are returned in good condition (any loss or damage is deducted).",
+    "The refund is claimed at the office with the original fee receipt.",
+];
+const depositTerms = (doc, y, amount, lead) => {
+    const pageWidth = doc.internal.pageSize.width;
+    const pageHeight = doc.internal.pageSize.height;
+    let yy = y + 5;
+    if (yy + 22 > pageHeight - 22) { doc.addPage(); yy = 20; }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(22, 120, 74);
+    doc.text(`Security deposit of Rs. ${Number(amount).toLocaleString()} ${lead}. It is refunded only when all of these are done:`, 14, yy);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(60);
+    DEPOSIT_TERMS.forEach((t, i) => {
+        const lines = doc.splitTextToSize(`${i + 1}. ${t}`, pageWidth - 32);
+        yy += 3.4;
+        doc.text(lines, 18, yy);
+        yy += (lines.length - 1) * 3.1;
+    });
+    return yy + 1;
 };
 // opts.blob: return a blob URL to show on screen instead of downloading.
 const finish = (doc, name, opts) => (opts && opts.blob ? doc.output('bloburl') : doc.save(name));
@@ -209,9 +233,7 @@ export const generateAdmissionPDF = async (studentDetails, feeResult, schedule, 
         finalY = doc.lastAutoTable.finalY;
     }
     if (Number(feeResult.deposit) > 0) {
-        doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(22, 120, 74);
-        doc.text(`Security deposit of Rs. ${Number(feeResult.deposit).toLocaleString()} is included in the fee and is refundable.`, 14, finalY + 5);
-        finalY += 6;
+        finalY = depositTerms(doc, finalY, feeResult.deposit, "is included in the fee and is refundable");
     }
     parentSignature(doc, finalY, pageHeight);
 
@@ -584,16 +606,14 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
 
     let afterTable = doc.lastAutoTable.finalY;
     if (dep > 0 && !H) {
-        doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(22, 120, 74);
-        doc.text(`Security deposit of Rs. ${dep.toLocaleString()} is refundable and is not part of the deductions above.`, 14, afterTable + 5);
-        afterTable += 6;
+        afterTable = depositTerms(doc, afterTable, dep, "is refundable and is not part of the deductions above");
     }
     const signedY = parentSignature(doc, afterTable, pageHeight);
 
     // --- 7. FOOTER ---
     let finalFooterY = pageHeight - 15;
     // Overlap check - only if the table or the signature bleeds into the footer area
-    if (signedY > finalFooterY - 10) {
+    if (signedY > finalFooterY - 3) {
         doc.addPage();
         finalFooterY = pageHeight - 20;
     }

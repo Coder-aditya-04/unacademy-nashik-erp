@@ -17,6 +17,7 @@ await env.withSecurityRulesDisabled(async (c) => {
   await setDoc(doc(db, 'users', 'staff2'), { role: 'COUNSELOR', centerId: 'UN_NASHIK_RD', verified: true });
   await setDoc(doc(db, 'users', 'acc1'), { role: 'ACCOUNTANT', centerId: 'UN_COLLEGE', verified: true });
   await setDoc(doc(db, 'users', 'rec1'), { role: 'RECOVERY', centerId: 'UN_COLLEGE', verified: true });
+  await setDoc(doc(db, 'users', 'left1'), { role: 'COUNSELOR', centerId: 'UN_COLLEGE', verified: true, isActive: false });
   await setDoc(doc(db, 'leads', 'l1'), { phone: '9876500000', centerId: 'UN_COLLEGE', status: 'NEW', assignedTo: 'staff1' });
   await setDoc(doc(db, 'admissions', 'a1'), { status: 'TOKEN_PAID', centerId: 'UN_COLLEGE', bookedById: 'staff1', amount: 100000, totalPaid: 5000 });
   await setDoc(doc(db, 'admissions', 'r1'), { status: 'PENDING_APPROVAL', centerId: 'UN_COLLEGE', bookedById: 'staff1' });
@@ -37,6 +38,7 @@ const staff2 = env.authenticatedContext('staff2').firestore();
 const acc = env.authenticatedContext('acc1').firestore();
 const newbie = env.authenticatedContext('newbie').firestore();
 const rec = env.authenticatedContext('rec1').firestore();
+const left = env.authenticatedContext('left1').firestore();
 const r = [];
 const t = async (name, p, ok) => { try { await (ok ? assertSucceeds(p) : assertFails(p)); r.push('PASS ' + name); } catch (e) { r.push('FAIL ' + name + ' ' + e.message); } };
 await t('anon cannot read staff profile', getDoc(doc(anon, 'users', 'staff1')), false);
@@ -45,6 +47,12 @@ await t('anon can read BDE list', getDoc(doc(anon, 'users', 'metadata_bde_list')
 await t('pending user reads own profile', getDoc(doc(pending, 'users', 'pending1')), true);
 await t('pending user cannot read others', getDoc(doc(pending, 'users', 'staff1')), false);
 await t('staff list users', getDocs(collection(staff, 'users')), true);
+await t('switched-off staff cannot list users', getDocs(collection(left, 'users')), false);
+await t('switched-off staff cannot read a lead', getDoc(doc(left, 'leads', 'l1')), false);
+await t('switched-off staff still reads own profile', getDoc(doc(left, 'users', 'left1')), true);
+await t('staff cannot read staff_login_audit', getDocs(collection(staff, 'staff_login_audit')), false);
+await t('director reads staff_login_audit', getDocs(collection(dir, 'staff_login_audit')), true);
+await t('nobody writes staff_login_audit from the app', addDoc(collection(dir, 'staff_login_audit'), { x: 1 }), false);
 await t('anon cannot read front desk password', getDoc(doc(anon, 'settings', 'front_desk')), false);
 await t('staff read settings', getDoc(doc(staff, 'settings', 'front_desk')), true);
 await t('anon lists upcoming/active batches', getDocs(query(collection(anon, 'batches'), where('status', 'in', ['UPCOMING', 'ACTIVE']))), true);

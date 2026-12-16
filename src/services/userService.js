@@ -172,14 +172,12 @@ export const createCounselorAccount = async (email, password, name, role = 'COUN
     }
 };
 
+// Never deletes: a deleted profile leaves the person's login with no
+// profile (they land on "register details") and their records nameless.
+// Switching off keeps everything; see services/staffLoginService.js.
 export const deleteCounselorProfile = async (uid) => {
-    try {
-        await deleteDoc(doc(db, "users", uid));
-        return true;
-    } catch (error) {
-        console.error("Error deleting counselor:", error);
-        throw error;
-    }
+    await updateDoc(doc(db, "users", uid), { isActive: false, deactivatedAt: new Date() });
+    return true;
 };
 
 // --- NEW: User Approval Workflow ---

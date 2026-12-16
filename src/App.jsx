@@ -93,6 +93,18 @@ const StaffLayout = ({ children, user, userProfile, handleLogout, currentCenter,
     return <Navigate to="/pending-approval" replace />;
   }
 
+  // Switched off in Team & logins (left the institute): no staff pages.
+  if (userProfile.isActive === false) {
+    return (
+      <div className="max-w-md mx-auto mt-16 jb-card jb-rise text-center" style={{ padding: 28 }}>
+        <span className="w-16 h-16 rounded-full inline-flex items-center justify-center text-[30px]" style={{ background: 'var(--t-coral)' }} aria-hidden="true"><Ico e="🔒" /></span>
+        <h2 className="jb-h text-[22px] mt-4">This login is switched off</h2>
+        <p className="text-[14px] mt-1" style={{ color: 'var(--muted)' }}>Ask your Manager or the Director if you still work here.</p>
+        <button type="button" onClick={handleLogout} className="jb-act jb-act-ink inline-flex mt-5" style={{ padding: '11px 18px', fontSize: 14 }}>Sign out</button>
+      </div>
+    );
+  }
+
   const role = userProfile?.role?.toUpperCase();
   const isDirector = role === 'DIRECTOR';
 

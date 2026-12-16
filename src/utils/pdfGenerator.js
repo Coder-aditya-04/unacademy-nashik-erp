@@ -39,6 +39,7 @@ export const DEPOSIT_TERMS = [
     "All fees are fully paid and nothing is pending.",
     "The ID card, books and other items given by the institute are returned in good condition (any loss or damage is deducted).",
     "The refund is claimed at the office with the original fee receipt.",
+    "If the student leaves before completing the course (dropout or refund), the deposit is not refunded.",
 ];
 const depositTerms = (doc, y, amount, lead) => {
     const pageWidth = doc.internal.pageSize.width;
@@ -606,7 +607,7 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
 
     let afterTable = doc.lastAutoTable.finalY;
     if (dep > 0 && !H) {
-        afterTable = depositTerms(doc, afterTable, dep, "is refundable and is not part of the deductions above");
+        afterTable = depositTerms(doc, afterTable, dep, "is included in the course fee");
     }
     const signedY = parentSignature(doc, afterTable, pageHeight);
 

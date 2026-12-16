@@ -60,7 +60,7 @@ const RecordPayment = ({ student, userProfile, balance = 0, nextDue = 0, amountR
                         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Why the student is leaving">
                             {LEFT_REASONS.map(r => <button key={r} type="button" role="radio" aria-checked={why === r} onClick={() => setWhy(r)} className={`jb-act ${why === r ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(r)}</button>)}
                         </div>
-                        {deposit > 0 && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}>{ic(`The ${inr(deposit)} security deposit is refundable. Add it to the refund amount.`)}</p>}
+                        {deposit > 0 && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--nextbg)' }}>{ic(`The ${inr(deposit)} security deposit is not refunded when a student leaves early. Do not add it to the refund amount.`)}</p>}
                     </div>
                 )}
                 <label className="block">

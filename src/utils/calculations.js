@@ -106,28 +106,28 @@ export const calculateRefunds = (landingFee, projectedFee, programKey, programsD
 
     // RULE 1: 0-7 Days
     // Logic: Fixed Deduction (Reg Fee) + 0 Variable
-    const deduction7 = regFee;
+    // The security deposit is lost by anyone who leaves before the course
+    // ends (Aditya, 16 Dec 2026), so it is part of every deduction.
+    const deduction7 = regFee + dep;
     const refund7 = landingFee - deduction7;
 
     // RULE 2: 7-15 Days
     // Logic: Fixed Deduction (Reg Fee) + 15% of Tuition Portion
     const variableDed15 = Math.round(tuitionPortion * 0.15);
-    const totalDed15 = regFee + variableDed15;
+    const totalDed15 = regFee + dep + variableDed15;
     const refund15 = landingFee - totalDed15;
 
     // RULE 3: 15-30 Days
     // Logic: Fixed Deduction (Reg Fee) + 30% of Tuition Portion
     const variableDed30 = Math.round(tuitionPortion * 0.30);
-    const totalDed30 = regFee + variableDed30;
+    const totalDed30 = regFee + dep + variableDed30;
     const refund30 = landingFee - totalDed30;
 
     return [
         { period: "0 - 7 Days", deduction: `Rs. ${deduction7.toLocaleString()}`, refund: `Rs. ${refund7.toLocaleString()}` },
         { period: "7 - 15 Days", deduction: `Rs. ${totalDed15.toLocaleString()}`, refund: `Rs. ${refund15.toLocaleString()}` },
         { period: "15 - 30 Days", deduction: `Rs. ${totalDed30.toLocaleString()}`, refund: `Rs. ${refund30.toLocaleString()}` },
-        dep > 0
-            ? { period: "After 30 Days", deduction: `All except the Rs. ${dep.toLocaleString()} security deposit`, refund: `Rs. ${dep.toLocaleString()} (deposit)` }
-            : { period: "After 30 Days", deduction: "No Refund (100% Deduction)", refund: "No Refund" }
+        { period: "After 30 Days", deduction: "No Refund (100% Deduction)", refund: "No Refund" }
     ];
 };
 

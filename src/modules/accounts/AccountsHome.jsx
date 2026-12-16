@@ -12,11 +12,15 @@ import {
     collectedIn, sparkBuckets, periodRange, yearWord, phoneOf, balanceOf, programLabel, ago, dateLabel,
 } from '../j/data';
 import { parseDay, planDueDay } from '../../utils/recovery';
+import { isDropout, refundOf } from '../../utils/dropout';
 import { subscribePendingIntakes, verifyIntake, rejectIntake, intakeMs } from '../../services/paymentIntake';
 import { useToast } from '../../components/j/context';
 import { hostelBalance, hostelLabel, hostelPaidOf } from '../../services/hostelPay';
 import { Ico, ic } from '../../components/Ico';
 import { useAcademicYear } from '../../components/AcademicYear';
+
+// Statuses whose payments are verified money in (same as the Full ledger).
+const PAID_IN = ['ACTIVE', 'COMPLETED', 'REFUNDED'];
 
 // One payment the front desk took: open proof, Verify (adds it to the
 // student's fees in one go) or Send back with a reason.
@@ -264,7 +268,12 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
             .sort((x, y) => y.p.ms - x.p.ms);
         const refunds = all.filter(a => a.status === 'REFUNDED' || Number(a.refundAmount) > 0);
 
-        const collected = collectedIn(liveEvery, range);
+        // Money in = every verified payment, the same set the Full ledger adds
+        // up (Aditya, 16 Dec 2026: money from students who later left or were
+        // refunded did come in). Refunds paid back are shown beside it.
+        const inflow = (everyAdm || admissions || []).filter(a => inCentre(a, centre) && PAID_IN.includes(a.status));
+        const collected = collectedIn(inflow, range);
+        const refundedOut = inflow.filter(isDropout).map(refundOf).filter(r => r.amount > 0 && inRange(r.ms, range)).reduce((x, r) => x + r.amount, 0);
         const outstanding = live.reduce((x, a) => x + balanceOf(a), 0);
         // Due in the window: the next payment date, else the instalment plan.
         // Most older admissions have neither, and their balance is owed all the
@@ -275,7 +284,7 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
             return d != null ? d < range[1] : range[1] > now;
         }).reduce((x, a) => x + balanceOf(a), 0);
         const promised = live.filter(a => { const d = parseDay(a.promisedDate); return d != null && d >= dayStart(now); }).reduce((x, a) => x + balanceOf(a), 0);
-        const pays = liveEvery.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, range)).map(p => ({ ...p, a })));
+        const pays = inflow.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, range)).map(p => ({ ...p, a })));
         const buckets = sparkBuckets(period, now);
 
         const by = {};
@@ -288,21 +297,21 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
         const landed = {};
         pays.forEach(p => { const m = modeOf(p.mode); landed[m.key] = landed[m.key] || { ...m, v: 0, cnt: 0 }; landed[m.key].v += p.amount; landed[m.key].cnt += 1; });
         const accts = Object.values(landed).sort((x, y) => y.v - x.v).map(m => ({
-            ...m, spark: buckets.map(b => liveEvery.reduce((x, a) => x + paymentsOf(a).filter(p => modeOf(p.mode).key === m.key && inRange(p.ms, b)).reduce((y, p) => y + p.amount, 0), 0)),
+            ...m, spark: buckets.map(b => inflow.reduce((x, a) => x + paymentsOf(a).filter(p => modeOf(p.mode).key === m.key && inRange(p.ms, b)).reduce((y, p) => y + p.amount, 0), 0)),
         }));
 
         const d = new Date(now);
         const months = Array.from({ length: 6 }, (_, i) => {
             const r = [new Date(d.getFullYear(), d.getMonth() - 5 + i, 1).getTime(), new Date(d.getFullYear(), d.getMonth() - 4 + i, 1).getTime()];
             const booked = live.filter(a => inRange(createdMs(a), r)).reduce((x, a) => x + (Number(a.amount) || 0), 0);
-            const got = collectedIn(liveEvery, r);
+            const got = collectedIn(inflow, r);
             return { l: new Date(r[0]).toLocaleDateString('en-IN', { month: 'short' }), booked, got, n: live.filter(a => inRange(createdMs(a), r)).length };
         });
 
         return {
-            pays, live, liveEvery, range, queue, cheques, refunds, collected, outstanding, dueInRange, promised, coun, accts, months, payCount: pays.length,
-            spark: buckets.map(b => collectedIn(liveEvery, b)),
-            todayIn: collectedIn(liveEvery, rangeFor('TODAY', now)),
+            pays, live, liveEvery, inflow, range, queue, cheques, refunds, collected, refundedOut, outstanding, dueInRange, promised, coun, accts, months, payCount: pays.length,
+            spark: buckets.map(b => collectedIn(inflow, b)),
+            todayIn: collectedIn(inflow, rangeFor('TODAY', now)),
         };
     }, [admissions, everyAdm, centre, period, now, yearKey]);
 
@@ -315,11 +324,11 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
     const TICKS = 40;
     const byMs = (x, y) => (y.p?.ms || 0) - (x.p?.ms || 0);
     const openPays = (title, keep) => setList({ title, rows: v.pays.filter(keep).map(p => ({ a: p.a, p })).sort(byMs) });
-    const openToday = () => { const r = rangeFor('TODAY', now); setList({ title: 'Money in today', rows: v.liveEvery.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, r)).map(p => ({ a, p }))).sort(byMs) }); };
+    const openToday = () => { const r = rangeFor('TODAY', now); setList({ title: 'Money in today', rows: v.inflow.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, r)).map(p => ({ a, p }))).sort(byMs) }); };
     const openDue = (title, keep) => setList({ title, rows: v.live.filter(a => balanceOf(a) > 0 && keep(a)).sort((x, y) => balanceOf(y) - balanceOf(x)).map(a => ({ a })) });
     const openMonth = (i) => {
         const d = new Date(now); const r = [new Date(d.getFullYear(), d.getMonth() - 5 + i, 1).getTime(), new Date(d.getFullYear(), d.getMonth() - 4 + i, 1).getTime()];
-        setList({ title: `Money in ${v.months[i].l}`, rows: v.liveEvery.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, r)).map(p => ({ a, p }))).sort(byMs) });
+        setList({ title: `Money in ${v.months[i].l}`, rows: v.inflow.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, r)).map(p => ({ a, p }))).sort(byMs) });
     };
 
     return (
@@ -340,7 +349,7 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                 <div className="flex flex-col gap-4" aria-busy="true"><div className="jb-grid4"><div className="jb-sk h-36" /><div className="jb-sk h-36" /><div className="jb-sk h-36" /><div className="jb-sk h-36" /></div><div className="jb-sk h-96" /></div>
             ) : (<>
                 <div className="jb-grid4">
-                    <Tile tone="sage" title="Collected" emoji="💰" onClick={() => openPays(`Collected ${periodWord}`, () => true)} spark={v.spark} value={<Count value={v.collected} format={inr} />} sub={`${v.payCount} payments ${periodWord}`} />
+                    <Tile tone="sage" title="Collected" emoji="💰" onClick={() => openPays(`Collected ${periodWord}`, () => true)} spark={v.spark} value={<Count value={v.collected} format={inr} />} sub={`${v.payCount} payments ${periodWord}${v.refundedOut > 0 ? ` · ${lakh(v.refundedOut)} refunded` : ''}`} />
                     <Tile tone="blue" title="Money in today" emoji="📥" delay={60} onClick={() => openToday()} value={<Count value={v.todayIn} format={inr} />} sub="All modes, all desks" />
                     <Tile tone="coral" title="Still to collect" emoji="⏰" delay={120} onClick={() => openDue('Still to collect', () => true)} value={<Count value={v.outstanding} format={lakh} />} sub={yearKey === 'ALL' ? 'Balance across live admissions' : `Balance of ${yearKey} students`} />
                     <div className="jb-rise flex flex-col rounded-[24px] p-5" style={{ background: 'var(--pine)', color: '#FFFFFF', animationDelay: '180ms', minHeight: 150 }}>

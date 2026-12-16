@@ -2,7 +2,8 @@
 // DRY RUN unless APPLY=yes. Run only through Go live step fix-staff, after a
 // backup. Each id is given by its first letters and checked against the
 // email it must have, so a wrong match stops the run before any write.
-//   1. Akansha Rawat: bring back her staff profile on her counsellor login.
+//   1. Akansha Rawat: bring back her counsellor profile; switch off the
+//      extra Manager login (she is a counsellor only).
 //   2. Vinod Valmik Nagare: move the old login's records to his current one,
 //      switch the old one off.
 //   3. Harshal Loharkar: move the personal login's leads to his Manager
@@ -33,6 +34,9 @@ const find = (prefix, emailStart) => {
 };
 
 const akansha = find('05UdvL', 'con-rawat');
+// Extra Manager login made for her on 8 Oct; Aditya 16 Dec: she is a
+// counsellor only, so this one is switched off.
+const akanshaMgr = find('rD9iPB', 'abhis');
 const vinodOld = find('fQF2QR', 'con-nagare');
 const vinodNow = find('BuQuxh', 'vinod');
 const harshalOld = find('8vmWaL', 'loharkar');
@@ -94,6 +98,10 @@ console.log('\n1. Akansha Rawat');
     }));
   }
   if (akansha.disabled) await write('enable her login', () => auth.updateUser(akansha.uid, { disabled: false }));
+  const extra = await db.collection('admissions').where('bookedById', '==', akanshaMgr.uid).get();
+  console.log(`  extra Manager login: ${extra.size} admissions booked under it`);
+  await move(akanshaMgr.uid, akansha.uid, 'Akansha Rawat');
+  await switchOff(akanshaMgr, 'joined into her counsellor login (counsellor only)', akansha.uid);
 }
 
 // 2. Vinod

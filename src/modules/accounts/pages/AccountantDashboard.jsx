@@ -64,6 +64,10 @@ const AccountantDashboard = ({ userProfile }) => {
     const [selectedStudent, setSelectedStudent] = useState(null);
     const [viewProfile, setViewProfile] = useState(null); // For Academic Profile View
     const [lastSynced, setLastSynced] = useState(null);
+    // 'server' once Firestore's server answered; 'cache' while only the
+    // browser's own copy is shown (can be one centre only); 'error' if the
+    // server refused, so the totals must not be trusted.
+    const [syncState, setSyncState] = useState('cache');
 
     // Filters
     const [timeFilter, setTimeFilter] = useState('MONTH'); // TODAY, MONTH, YEAR, CUSTOM_MONTH
@@ -394,9 +398,11 @@ const AccountantDashboard = ({ userProfile }) => {
         // Subscribe to Admissions franchise-wide
         // Every session: money counts by payment date. Only "Still to collect"
         // follows the year picked at the top (see calculateStats).
-        const unsubAdmissions = subscribeAdmissions('ALL', (data) => {
+        const unsubAdmissions = subscribeAdmissions('ALL', (data, meta) => {
             setAllData(data);
-            setLastSynced(new Date());
+            const state = meta?.error ? 'error' : meta?.fromCache ? 'cache' : 'server';
+            setSyncState(state);
+            if (state === 'server') setLastSynced(meta?.at || new Date());
             calculateStats(data, timeFilter, centerFilter, modeFilter);
             setLoading(false);
         }, { allSessions: true });
@@ -696,6 +702,9 @@ const AccountantDashboard = ({ userProfile }) => {
     // Board L2: the new Accounts overview first; the older ledger tools stay one click away.
     if (!fullTools) return <AccountsHome userProfile={userProfile} onFullTools={(c) => { if (c) setCenterFilter(c); setFullTools(true); }} />;
     const accSel = 'jb-input jb-pick';
+    // Students behind the totals, so the line under the title shows what was counted.
+    const ledgerCount = centerFilter === 'ALL' ? allData.length
+        : allData.filter(a => { const c = String(a.centerId || '').trim().toUpperCase(); return c === centerFilter || (centerFilter === 'UN_COLLEGE' && c === ''); }).length;
     const mismatches = allData.filter(student => (centerFilter === 'ALL' || student.centerId === centerFilter)).map(s => {
         const sumPayments = (Array.isArray(s.payments) ? s.payments : []).reduce((sum, p) => sum + Number(p.amount || 0), 0);
         const aggPaid = Number(s.totalPaid || 0);
@@ -713,7 +722,8 @@ const AccountantDashboard = ({ userProfile }) => {
                 <div>
                     <p className="text-[13px] font-semibold" style={{ color: 'var(--muted)' }}>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
                     <h1 className="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-tight">Full ledger</h1>
-                    <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{ic(centerFilter === 'ALL' ? 'All centres' : CENTERS[centerFilter]?.name)}{ic(lastSynced ? ` · synced ${lastSynced.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : '')}</p>
+                    <p className="text-[13.5px]" style={{ color: 'var(--muted)' }}>{ic(centerFilter === 'ALL' ? 'All centres' : CENTERS[centerFilter]?.name)}{ic(` · ${ledgerCount} students`)}{ic(syncState === 'server' && lastSynced ? ` · synced ${lastSynced.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : '')}</p>
+                    {syncState !== 'server' && <p role="status" className="text-[13px] font-semibold" style={{ color: 'var(--coral, #C2410C)' }}>{ic(syncState === 'error' ? 'Could not load every student from the server. These totals may be missing some students: refresh the page.' : 'Loading every student from the server… totals may still change.')}</p>}
                     <p className="text-[12.5px] mt-1" style={{ color: 'var(--sub)' }}>{ic(`Money received ${periodText(timeFilter, selectedDate, yearSession)}, from every student`)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

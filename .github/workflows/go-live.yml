@@ -118,6 +118,11 @@ jobs:
         env:
           FIREBASE_PROJECT: unacademy-nashik-erp
         run: node scripts/money-check.mjs
+      - name: Full ledger totals by centre (read only)
+        if: inputs.step == 'check'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+        run: node scripts/ledger-check.mjs
       - name: Leads per staff member (read only)
         if: inputs.step == 'check'
         env:

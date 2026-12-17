@@ -8,7 +8,8 @@ import { DEFAULT_TARGETS, buildBoard, periodDays, ymdLocal } from '../../utils/t
 
 let peopleCache = null; // { at, list }
 const people = async () => {
-    if (peopleCache && Date.now() - peopleCache.at < 10 * 60000) return peopleCache.list;
+    // Short, so a counsellor a Manager just added shows up within a couple of minutes.
+    if (peopleCache && Date.now() - peopleCache.at < 2 * 60000) return peopleCache.list;
     const list = await fetchCallers().catch((e) => { console.error('callers', e); return []; });
     peopleCache = { at: Date.now(), list };
     return list;
@@ -46,7 +47,8 @@ export const useBoard = ({ period = 'TODAY', centre = 'ALL', money = true } = {}
 
     const rows = useMemo(() => {
         if (!list || !perf) return null;
-        const inCentre = (c) => !centre || centre === 'ALL' || c === centre;
+        const want = String(centre || '').trim().toUpperCase();
+        const inCentre = (c) => !want || want === 'ALL' || String(c || '').trim().toUpperCase() === want;
         const report = money ? buildCounsellorReport(admissions, { from: dayStartMs(from), to: dayStartMs(to) + 864e5 - 1 }) : [];
         const m = Object.fromEntries(report.map(r => [r.id, { collected: r.collected, admissions: r.admissions }]));
         return buildBoard({

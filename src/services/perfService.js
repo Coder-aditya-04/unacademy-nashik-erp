@@ -90,7 +90,7 @@ export const subscribeWalkIns = (from, to, cb) => share(`walk:${from}:${to}`, (e
 export const fetchCallers = async () => {
     const s = await getDocs(query(collection(db, 'users'), where('role', 'in', ['TELECALLER', 'Telecaller', 'telecaller', 'COUNSELLOR', 'Counsellor', 'COUNSELOR', 'Counselor', 'STAFF', 'Staff'])));
     return rows(s).filter(u => u.verified !== false && u.isActive !== false)
-        .map(u => ({ uid: u.uid || u.id, name: u.name || u.email || 'Staff', role: String(u.role || '').toUpperCase().replace('COUNSELOR', 'COUNSELLOR').replace('STAFF', 'COUNSELLOR'), centerId: u.centerId || '' }));
+        .map(u => ({ uid: u.uid || u.id, name: u.name || u.email || 'Staff', role: String(u.role || '').toUpperCase().replace('COUNSELOR', 'COUNSELLOR').replace('STAFF', 'COUNSELLOR'), centerId: String(u.centerId || '').trim().toUpperCase() }));
 };
 
 // New enquiries given to me today that nobody has followed up yet.

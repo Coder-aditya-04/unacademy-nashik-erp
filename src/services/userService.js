@@ -88,7 +88,8 @@ export const fetchStaffList = async (centerId = null) => {
 
         if (centerId && centerId !== 'ALL') {
             // Client-side filter: Match standardized centerId
-            return allStaff.filter(user => user.centerId === centerId);
+            const want = String(centerId).trim().toUpperCase();
+            return allStaff.filter(user => user.centerId.toUpperCase() === want);
         } else {
             return allStaff;
         }

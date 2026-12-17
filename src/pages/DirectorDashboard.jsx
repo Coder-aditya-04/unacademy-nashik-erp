@@ -20,6 +20,11 @@ import { Card as JCard, Avatar as JAvatar, Empty as JEmpty, Layer } from '../com
 import { Ico, ic } from '../components/Ico';
 
 // Hardened DirectorDashboard.jsx
+// Everyone who belongs in "My team".
+const TEAM_ROLES = ['COUNSELLOR', 'COUNSELOR', 'MANAGER', 'ACCOUNTANT', 'DIRECTOR', 'STAFF', 'BDE', 'FRONT_DESK', 'RECOVERY', 'TELECALLER', 'INVENTORY'];
+// Centre ids compared the same way the security rules do (case and spaces ignored).
+const sameCentre = (a, b) => String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase();
+
 const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERVIEW' }) => {
     const [admissions, setAdmissions] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -290,7 +295,7 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
         const unsubUsers = onSnapshot(qUsers, (snapshot) => {
             let pendingUsers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             if (currentViewCenter !== 'ALL') {
-                pendingUsers = pendingUsers.filter(u => u.centerId === currentViewCenter);
+                pendingUsers = pendingUsers.filter(u => sameCentre(u.centerId || u.CenterId || u.CentreId, currentViewCenter));
             }
             setPendingUsers(pendingUsers);
         }, (err) => {
@@ -309,27 +314,30 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                         return {
                             uid: doc.id,
                             ...data,
-                            centerId: rawCenterId.trim()
+                            centerId: String(rawCenterId).trim().toUpperCase()
                         };
                     })
-                    .filter(user => user.verified !== false);
+                    // People waiting for approval stay in the list, marked,
+                    // so a Manager always sees everyone they added (Aditya,
+                    // 17 Dec 2026). The profile store's own doc is not staff.
+                    .filter(user => !String(user.uid).startsWith('metadata'));
 
                 const filtered = staff.filter(u => {
-                    const isTeamMember = ['COUNSELLOR', 'COUNSELOR', 'MANAGER', 'ACCOUNTANT', 'DIRECTOR', 'STAFF', 'BDE', 'FRONT_DESK', 'RECOVERY', 'TELECALLER', 'INVENTORY'].includes(u.role?.toUpperCase());
-                    const uCenter = (u.centerId || "").trim();
-                    const vCenter = (currentViewCenter || "").trim();
-                    const centerName = center?.name || "";
+                    const isTeamMember = TEAM_ROLES.includes(String(u.role || '').trim().toUpperCase());
+                    const vCenter = (currentViewCenter || "").trim().toUpperCase();
+                    const centerName = String(center?.name || "").trim().toUpperCase();
 
                     const isVisibleCenter =
                         vCenter === 'ALL' ||
-                        uCenter === vCenter ||
-                        (centerName && uCenter === centerName) ||
-                        (u.role?.toUpperCase() === 'ACCOUNTANT' && uCenter === "");
+                        sameCentre(u.centerId, vCenter) ||
+                        (centerName && u.centerId === centerName) ||
+                        (String(u.role || '').toUpperCase() === 'ACCOUNTANT' && u.centerId === "");
 
                     return isTeamMember && isVisibleCenter;
                 });
-                // Switched-off staff go to the end of the list.
-                setTeamMembers(filtered.sort((a, b) => (a.isActive === false) - (b.isActive === false)));
+                // Waiting for approval first, switched-off staff at the end.
+                const rank = (m) => (m.verified === false ? 0 : m.isActive === false ? 2 : 1);
+                setTeamMembers(filtered.sort((a, b) => rank(a) - rank(b)));
                 setStaffCounts({ total: staff.length, filtered: filtered.length });
             }, (err) => {
                 console.error("Team subscription error:", err);
@@ -419,7 +427,7 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
         if (me === 'DIRECTOR') return true;
         if (me !== 'MANAGER') return false;
         const r = String(m.role || '').toUpperCase();
-        return !['DIRECTOR', 'MANAGER', 'ACCOUNTANT'].includes(r) && !!userProfile?.centerId && m.centerId === userProfile.centerId;
+        return !['DIRECTOR', 'MANAGER', 'ACCOUNTANT'].includes(r) && !!userProfile?.centerId && sameCentre(m.centerId, userProfile.centerId);
     };
 
     const handleUserApproval = async (uid, shouldApprove) => {
@@ -718,7 +726,7 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                                     {pendingUsers.map(u => (
                                         <li key={u.uid} className="flex flex-wrap items-center gap-3 p-3 rounded-2xl" style={{ background: 'var(--t-butter)' }}>
                                             <JAvatar name={u.name} size={38} />
-                                            <div className="flex-1 min-w-0"><b className="block text-[14px] truncate">{ic(u.name)}</b><span className="block text-[12px] truncate" style={{ color: 'var(--sub)' }}>{ic(u.email)} · wants {String(u.role || '').replace(/_/g, ' ').toLowerCase()} · {ic(u.centerId || 'no centre')}</span>{(() => { const same = teamMembers.find(m => sameName(m.name, u.name)); return same ? <span className="block text-[12px] font-bold mt-0.5" style={{ color: 'var(--late)' }}>Already in the team as {ic(same.name)} ({ic(same.email)}). Approving makes a second login. Reject this and reset their password instead.</span> : null; })()}</div>
+                                            <div className="flex-1 min-w-0"><b className="block text-[14px] truncate">{ic(u.name)}</b><span className="block text-[12px] truncate" style={{ color: 'var(--sub)' }}>{ic(u.email)} · wants {String(u.role || '').replace(/_/g, ' ').toLowerCase()} · {ic(u.centerId || 'no centre')}</span>{(() => { const same = teamMembers.find(m => m.uid !== u.uid && m.verified !== false && sameName(m.name, u.name)); return same ? <span className="block text-[12px] font-bold mt-0.5" style={{ color: 'var(--late)' }}>Already in the team as {ic(same.name)} ({ic(same.email)}). Approving makes a second login. Reject this and reset their password instead.</span> : null; })()}</div>
                                             <button type="button" onClick={() => handleUserApproval(u.uid, true)} className="jb-act jb-act-ink !py-1.5">Approve</button>
                                             <button type="button" onClick={() => handleUserApproval(u.uid, false)} className="jb-act !py-1.5" style={{ background: 'var(--t-coral)' }}>Reject</button>
                                         </li>
@@ -733,9 +741,10 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                                     {teamMembers.map((member, k) => (
                                         <li key={member.uid} className="jb-rise flex items-center gap-3 px-4 py-3" style={{ borderTop: k ? '1px solid var(--track)' : 'none', animationDelay: `${Math.min(k, 8) * 30}ms` }}>
                                             <JAvatar name={member.name} size={38} />
-                                            <div className="flex-1 min-w-0" style={{ opacity: member.isActive === false ? .55 : 1 }}><b className="block text-[14px] truncate">{ic(member.name)}{member.isActive === false && <span className="ml-2 text-[11px] font-bold px-2 py-0.5 rounded-full align-middle" style={{ background: 'var(--t-coral)' }}>Switched off</span>}</b><span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{ic(member.email)}</span></div>
+                                            <div className="flex-1 min-w-0" style={{ opacity: member.isActive === false ? .55 : 1 }}><b className="block text-[14px] truncate">{ic(member.name)}{member.isActive === false && <span className="ml-2 text-[11px] font-bold px-2 py-0.5 rounded-full align-middle" style={{ background: 'var(--t-coral)' }}>Switched off</span>}{member.verified === false && member.isActive !== false && <span className="ml-2 text-[11px] font-bold px-2 py-0.5 rounded-full align-middle" style={{ background: 'var(--t-butter)' }}>Waiting for approval</span>}</b><span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{ic(member.email)}</span></div>
                                             <span className="hidden sm:inline text-[11.5px] font-bold px-2.5 py-1 rounded-full" style={{ background: { DIRECTOR: 'var(--t-lilac)', MANAGER: 'var(--t-blue)', ACCOUNTANT: 'var(--t-sage)', COUNSELLOR: 'var(--t-butter)' }[String(member.role || '').toUpperCase()] || 'var(--cream)' }}>{String(member.role || '').length <= 3 ? String(member.role).toUpperCase() : String(member.role || '').replace(/_/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase())}</span>
                                             <span className="hidden md:inline w-[120px] text-[12.5px] font-semibold" style={{ color: 'var(--muted)' }}>{ic(({ UN_COLLEGE: 'College Road', UN_NASHIK_RD: 'Nashik Road', PRAYAS: 'Prayaas' })[member.centerId] || member.centerId || '—')}</span>
+                                            {member.verified === false && member.isActive !== false && canManage(member) && <button type="button" onClick={() => handleUserApproval(member.uid, true)} className="jb-act jb-act-ink !py-1.5">Approve</button>}
                                             {canManage(member) && <button type="button" onClick={() => setLoginOf(member)} aria-label={`Login of ${member.name}: password, email, switch off`} title="Password, email, switch off" className="w-8 h-8 rounded-full grid place-items-center text-[13px]" style={{ background: 'var(--cream)' }}><Ico e="🔐" /></button>}
                                         </li>
                                     ))}

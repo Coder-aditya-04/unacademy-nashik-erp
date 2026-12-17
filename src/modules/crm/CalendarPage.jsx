@@ -14,6 +14,9 @@ import { CENTRES, inCentre, programLabel } from '../j/data';
 import { normaliseRole } from '../../utils/navItems';
 import { ic } from '../../components/Ico';
 import { isClosedStatus } from '../../utils/leadOptions';
+import { useAcademicYear } from '../../components/AcademicYear';
+import { callBackInYear } from './leadYear';
+import { fetchStaffList } from '../../services/userService';
 
 const CLOSED = { includes: (st) => isClosedStatus(st) || ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'].includes(st) }; // built-in and custom closed stages
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -48,12 +51,31 @@ const Block = ({ ev, on, onPick, style }) => (
     </button>
 );
 
-const CalendarPage = ({ userProfile }) => {
+const CalendarPage = ({ userProfile, center }) => {
     const toast = useToast();
     const role = normaliseRole(userProfile?.role);
     const lead = ['DIRECTOR', 'MANAGER'].includes(role);
+    const { session: year } = useAcademicYear();
     const [leads, setLeads] = useState(null);
-    const [centre, setCentre] = useState('ALL');
+    // Starts on the centre picked in the header (Aditya, 17 Dec 2026).
+    const [centre, setCentre] = useState(role === 'DIRECTOR' ? (center?.id || 'ALL') : 'ALL');
+    useEffect(() => { if (role === 'DIRECTOR' && center?.id) setCentre(center.id); }, [center?.id, role]);
+    // The people list comes from the staff list, not from who owns leads:
+    // every active member of the centre who works enquiries (counsellors,
+    // incl. role STAFF, the Manager, telecallers, BDE, front desk), each once,
+    // and nobody who has left or belongs to the other centre (Aditya, 17 Dec 2026).
+    const [staff, setStaff] = useState([]);
+    useEffect(() => {
+        if (!lead) return undefined;
+        let live = true;
+        const ROLES = ['COUNSELLOR', 'MANAGER', 'TELECALLER', 'BDE', 'FRONT_DESK'];
+        const pick = role === 'MANAGER' ? (userProfile?.centerId || null) : (centre === 'ALL' ? null : centre);
+        fetchStaffList(pick)
+            .then(r => live && setStaff(r.filter(u => u.isActive !== false && ROLES.includes(normaliseRole(u.role)))
+                .map(u => ({ uid: u.uid, name: `${u.name || u.email || 'Staff'}${normaliseRole(u.role) === 'MANAGER' ? ' (Manager)' : ''}` }))))
+            .catch(() => live && setStaff([]));
+        return () => { live = false; };
+    }, [centre, lead, role, userProfile?.centerId]);
     const [who, setWho] = useState('ALL');
     const [week, setWeek] = useState(() => mondayOf(Date.now()));
     const [sel, setSel] = useState(null);
@@ -67,9 +89,10 @@ const CalendarPage = ({ userProfile }) => {
 
     const v = useMemo(() => {
         const today = ymd(Date.now());
-        const people = {};
-        (leads || []).forEach(l => { if (l.assignedTo && !CLOSED.includes(l.status)) people[l.assignedTo] = l.assignedByName || l.assignedToName || 'Counsellor'; });
-        const open = (leads || []).filter(l => !CLOSED.includes(l.status) && inCentre(l, centre)
+        const people = Object.fromEntries(staff.map(p => [p.uid, p.name]));
+        // Only the picked session's enquiries (older open ones only when their
+        // call-back falls in this session), like the Admissions board.
+        const open = (leads || []).filter(l => !CLOSED.includes(l.status) && inCentre(l, centre) && callBackInYear(l, year, false)
             && (lead ? (who === 'ALL' || l.assignedTo === who) : l.assignedTo === userProfile?.uid));
         const toEv = (l) => { const key = String(l.nextFollowUp || '').slice(0, 10); return { id: l.id, l, key, kind: kindOf(l), time: timeOf(l), hot: isHot(l), late: key < today }; };
         const days = Array.from({ length: 7 }, (_, i) => {
@@ -82,7 +105,7 @@ const CalendarPage = ({ userProfile }) => {
         const missed = open.filter(l => l.nextFollowUp && String(l.nextFollowUp).slice(0, 10) < today).map(toEv);
         const kinds = Object.keys(KINDS).map(k => ({ k, n: all.filter(e => e.kind === k).length }));
         return { days, all, missed, kinds, none: open.filter(l => !l.nextFollowUp).length, people: Object.entries(people).sort((a, b) => a[1].localeCompare(b[1])) };
-    }, [leads, centre, who, week, lead, userProfile?.uid]);
+    }, [leads, centre, who, week, lead, userProfile?.uid, staff, year]);
 
     if (leads === null) return <div className="jb-sk h-[480px] rounded-3xl" />;
 
@@ -97,7 +120,9 @@ const CalendarPage = ({ userProfile }) => {
         toast(r.success ? '➡️' : '⚠️', r.success ? `${ev.l.studentName} moved to the next day` : 'Could not save. Try again.');
     };
 
-    const options = [{ value: 'ALL', label: 'Everyone' }, ...v.people.slice(0, 5).map(([id, n]) => ({ value: id, label: n.split(' ')[0] }))];
+    // First names, or the full name where two people share a first name.
+    const first = (n) => String(n || '').trim().split(/\s+/)[0];
+    const options = [{ value: 'ALL', label: 'Everyone' }, ...v.people.map(([id, n]) => ({ value: id, label: v.people.filter(p => first(p[1]).toLowerCase() === first(n).toLowerCase()).length > 1 ? n : first(n) }))];
 
     return (
         <div className="flex flex-col gap-5">
@@ -108,7 +133,11 @@ const CalendarPage = ({ userProfile }) => {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {role === 'DIRECTOR' && <Seg size="sm" label="Centre" options={CENTRES} value={centre} onChange={setCentre} />}
-                    {lead && v.people.length > 0 && <Seg label="Counsellor" options={options} value={who} onChange={setWho} pillBg="var(--ink)" onInk="var(--on-ink)" />}
+                    {lead && v.people.length > 0 && (options.length <= 6
+                        ? <Seg label="Counsellor" options={options} value={who} onChange={setWho} pillBg="var(--ink)" onInk="var(--on-ink)" />
+                        : <select aria-label="Person" value={who} onChange={e => setWho(e.target.value)} className="jb-input !w-auto !rounded-full !py-2 text-[14px] font-semibold">
+                            {options.map(o => <option key={o.value} value={o.value}>{ic(o.value === 'ALL' ? 'Everyone' : (v.people.find(p => p[0] === o.value)?.[1] || o.label))}</option>)}
+                        </select>)}
                 </div>
             </div>
 

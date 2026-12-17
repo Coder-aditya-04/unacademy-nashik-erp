@@ -225,3 +225,11 @@
   .kap:not([data-theme="dark"]) .kap-wash { animation: none !important; }
   .kap:not([data-theme="dark"]) [style*="background: var(--pine)"]::after { animation: none; display: none; }
 }
+
+/* Speed (17 Dec 2026, "website and app lag"): the colour light behind the
+   glass stays where it is. When it drifted, every frosted card on screen had
+   to be blurred again on every frame, all day, even with nobody touching the
+   page; slower laptops and phones felt it as lag. Same colours, same glass. */
+.kap .kap-wash { animation: none !important; }
+/* The page-change shimmer behind a page stops once the page is in. */
+.kap .j-sk-wrap .j-sk { animation-iteration-count: 1; }

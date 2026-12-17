@@ -1,3 +1,4 @@
+import ErrorBoundary from '../ErrorBoundary';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import { MapPin, LogOut, Menu, X, MessageSquare, Plus, Trash2, Check, UserCircle2, ArrowRight } from 'lucide-react';
@@ -316,7 +317,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                 <div className="j-page-in" style={{ animationDelay: '200ms' }}>
                     {/* A page's code loads on its first visit. Waiting here keeps the
                         sidebar on screen, so its pill slides instead of jumping. */}
-                    <Suspense fallback={<PageWait />}>{ic(children)}</Suspense>
+                    <ErrorBoundary page><Suspense fallback={<PageWait />}>{ic(children)}</Suspense></ErrorBoundary>
                 </div>
             </main>
 

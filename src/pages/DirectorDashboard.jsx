@@ -357,8 +357,8 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
     const safeStats = stats || { revenue: 0, students: 0, pending: 0 };
     const safeAdmissions = admissions || [];
     const filteredData = safeAdmissions.filter(student =>
-        (student.studentName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (student.phone || "").includes(searchTerm)
+        String(student.studentName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+        String(student.phone || "").includes(searchTerm)
     );
     const unassignedStudents = safeAdmissions.filter(s => s.status === 'ACTIVE' && !s.batchAssigned);
 

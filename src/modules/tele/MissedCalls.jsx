@@ -12,8 +12,10 @@ import { DAY, dayStart } from '../../components/j/util';
 import { Ico, ic } from '../../components/Ico';
 import { normaliseRole } from '../../utils/navItems';
 
-const RANGES = [{ value: '1', label: 'Today' }, { value: '3', label: '3 days' }, { value: '7', label: '7 days' }];
-const SHOW = [{ value: 'OPEN', label: 'Not called back' }, { value: 'ALL', label: 'All missed' }];
+const RANGES = [{ value: '1', label: 'Today' }, { value: '3', label: '3 days' }, { value: '7', label: '7 days' }, { value: '30', label: '30 days' }];
+// "Waiting 3+ days" (Aditya, 17 Dec 2026): missed calls nobody rang back for 3 days or more.
+const SHOW = [{ value: 'OPEN', label: 'Not called back' }, { value: 'OLD3', label: 'Waiting 3+ days' }, { value: 'ALL', label: 'All missed' }];
+const OLD = 3 * DAY;
 const when = (ms) => {
     const d = new Date(ms);
     const day = dayStart(ms) === dayStart() ? 'Today' : dayStart(ms) === dayStart() - DAY ? 'Yesterday' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
@@ -41,10 +43,12 @@ const MissedCalls = ({ userProfile }) => {
         const missed = missedWithCallBack(calls || []).sort((a, b) => Number(!!a.back) - Number(!!b.back) || b.ms - a.ms);
         const people = [...new Map(missed.map(c => [c.byUid, c.by || 'Staff'])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
         const open = missed.filter(c => !c.back);
-        const shown = missed.filter(c => (show === 'ALL' || !c.back) && (!who || c.byUid === who));
+        const now = Date.now();
+        const shown = missed.filter(c => (show === 'ALL' || (!c.back && (show !== 'OLD3' || now - c.ms >= OLD))) && (!who || c.byUid === who));
+        const old3 = open.filter(c => now - c.ms >= OLD).length;
         const backed = missed.filter(c => c.back);
         const avgBack = backed.length ? Math.round(backed.reduce((s, c) => s + (c.back.ms - c.ms), 0) / backed.length / 60000) : null;
-        return { missed, open, shown, people, backed, avgBack };
+        return { missed, open, shown, people, backed, avgBack, old3 };
     }, [calls, show, who]);
 
     return (
@@ -56,18 +60,18 @@ const MissedCalls = ({ userProfile }) => {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <Seg size="sm" label="Days" options={RANGES} value={days} onChange={setDays} />
-                    <Seg size="sm" label="Show" options={SHOW} value={show} onChange={setShow} pillBg="var(--ink)" onInk="var(--on-ink)" />
+                    <Seg size="sm" label="Show" options={SHOW} value={show} onChange={(x) => { setShow(x); if (x === 'OLD3' && Number(days) < 30) setDays('30'); }} pillBg="var(--ink)" onInk="var(--on-ink)" />
                 </div>
             </div>
 
             <div className="jb-grid4">
                 <Tile tone="coral" emoji="📵" title="Not called back" value={<Count value={v.open.length} />} sub={v.open.length ? `Oldest waiting ${ago(Math.min(...v.open.map(c => c.ms)))}` : 'All done'} onClick={v.open.length ? () => setShow('OPEN') : undefined} />
                 <Tile tone="sage" emoji="✅" title="Called back" value={<Count value={v.backed.length} />} sub={v.avgBack != null ? `On average after ${v.avgBack < 60 ? `${v.avgBack} min` : `${Math.round(v.avgBack / 60)} h`}` : 'None yet'} delay={60} />
-                <Tile tone="butter" emoji="☎️" title="Missed in all" value={<Count value={v.missed.length} />} sub={RANGES.find(r => r.value === days)?.label} delay={120} />
+                <Tile tone="butter" emoji="☎️" title="Waiting 3+ days" value={<Count value={v.old3} />} sub={`${v.missed.length} missed in ${RANGES.find(r => r.value === days)?.label}`} delay={120} onClick={() => { setShow('OLD3'); if (Number(days) < 30) setDays('30'); }} />
                 <Tile tone="blue" emoji="👥" title={boss ? 'Staff who missed' : 'Your phone'} value={<Count value={boss ? v.people.length : v.missed.length} />} sub={boss ? 'Pick one below to see theirs' : 'Missed calls on this phone'} delay={180} />
             </div>
 
-            <Card title={show === 'OPEN' ? 'Waiting for a call back' : 'Every missed call'} sub="Only numbers saved in the ERP. Updates when the app is opened on that phone."
+            <Card title={show === 'OPEN' ? 'Waiting for a call back' : show === 'OLD3' ? 'Not called back for 3+ days' : 'Every missed call'} sub="Only numbers saved in the ERP. Updates when the app is opened on that phone."
                 right={boss && v.people.length > 1 ? (
                     <select value={who} onChange={e => setWho(e.target.value)} className="jb-act jb-act-line" aria-label="Staff">
                         <option value="">Everyone</option>
@@ -75,7 +79,7 @@ const MissedCalls = ({ userProfile }) => {
                     </select>
                 ) : null}>
                 {calls === null ? <div className="jb-sk h-40 rounded-2xl" /> : v.shown.length === 0 ? (
-                    <Empty emoji="🎉">{show === 'OPEN' ? 'Every missed call has been called back.' : 'No missed calls in this time.'}</Empty>
+                    <Empty emoji="🎉">{show !== 'ALL' ? 'Every missed call has been called back.' : 'No missed calls in this time.'}</Empty>
                 ) : (
                     <ul className="flex flex-col gap-2">
                         {v.shown.map(c => {

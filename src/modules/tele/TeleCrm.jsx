@@ -31,6 +31,9 @@ import { useLeadOptions } from '../../utils/leadOptions';
 import { GroupTotals, BarList, CallingProgress, FollowUps } from './Reports';
 import { lostReasonRows, resultRows } from './reportData';
 import { groupOf } from './constants';
+import LeadFilterBar from './LeadFilterBar';
+import { applyFilters, EMPTY as NO_FILTERS, daysSinceCall } from './leadFilters';
+const stageOpen = (s) => STAGE[s || 'NEW']?.open !== false;
 
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round((s || 0) / 60)}m`);
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -280,6 +283,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
     const [tick, setTick] = useState(0);
     const [q, setQ] = useState('');
     const [grp, setGrp] = useState('');
+    const [fx, setFx] = useState(NO_FILTERS); // TeleCRM-style filters and order
     const [arch, setArch] = useState(false); // show only archived leads
     const [hist, setHist] = useState(null);
     const [picking, setPicking] = useState(null); // { id, kind: 'VISIT' | 'ASSIGN' }
@@ -297,8 +301,9 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
 
     const shown = useMemo(() => {
         const t = q.trim().toLowerCase();
-        return (rows || []).filter(l => !!l.archived === arch && (!grp || groupOf(l.stage) === grp) && (!t || String(l.studentName || '').toLowerCase().includes(t) || String(l.school || '').toLowerCase().includes(t)));
-    }, [rows, q, grp, arch]);
+        const base = (rows || []).filter(l => !!l.archived === arch && (!grp || groupOf(l.stage) === grp) && (!t || String(l.studentName || '').toLowerCase().includes(t) || String(l.school || '').toLowerCase().includes(t)));
+        return applyFilters(base, fx, Date.now(), stageOpen);
+    }, [rows, q, grp, arch, fx]);
     const activeRows = useMemo(() => (rows || []).filter(l => !l.archived), [rows]);
     const nArch = (rows || []).length - activeRows.length;
     const restore = async (l) => {
@@ -362,6 +367,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                     <input value={q} onChange={e => setQ(e.target.value)} placeholder="Name or school" className="jb-input !w-[170px]" aria-label="Name or school" />
                     {(nArch > 0 || arch) && <button type="button" aria-pressed={arch} onClick={() => { setArch(a => !a); setSel([]); }} className={`jb-act ${arch ? 'jb-act-ink' : 'jb-act-line'}`} title="Leads 3 different people closed. Hidden from every list, still caught by the duplicate check.">{ic(arch ? '← Back to leads' : `Archived · ${nArch}`)}</button>}
                 </div>
+                {rows !== null && rows.length > 0 && <div className="mt-3"><LeadFilterBar value={fx} onChange={(v) => { setFx(v); setSel([]); }} leads={rows} /></div>}
                 {arch && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--t-butter)' }}><Ico e="🗂️" /> Archived: 3 different people marked these Lost, Not interested or another ending stage, so they are hidden from every list and queue. They are not deleted, and a new upload with the same number is still caught as a duplicate.</p>}
                 {rows !== null && (
                     <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>
@@ -415,7 +421,8 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                                             {(l.prevCallers || []).length > 0 && <span className="block text-[11.5px]" style={{ color: 'var(--muted)' }}>before: {l.prevCallers.map(p => p.name).join(', ')}</span>}</td>
                                         <td className="px-2 py-2 text-right tabular-nums font-bold">{ic(l.score || '—')}</td>
                                         <td className="px-2 py-2 text-right tabular-nums">{ic(l.callCount || 0)}</td>
-                                        <td className="px-2 py-2" style={{ color: 'var(--muted)' }}>{ic(toMs(l.lastCallAt) ? ago(toMs(l.lastCallAt)) : 'Not called')}</td>
+                                        <td className="px-2 py-2" style={{ color: stageOpen(l.stage) && (daysSinceCall(l) ?? 0) >= 3 ? 'var(--late, #B4442A)' : 'var(--muted)' }}>{ic(toMs(l.lastCallAt) ? ago(toMs(l.lastCallAt)) : 'Not called')}
+                                            {l.nextFollowUp && stageOpen(l.stage) && <span className="block text-[11.5px]" style={{ color: 'var(--muted)' }}><Ico e="⏰" /> {ic(String(l.nextFollowUp))}</span>}</td>
                                         <td className="px-2 py-2" style={{ color: 'var(--muted)' }}>{ic(l.campaignName || l.uploadName || '')}</td>
                                         <td className="px-2 py-2 text-right whitespace-nowrap">
                                             {l.archived

@@ -134,9 +134,12 @@ export const restoreTeleLead = (id, user) => updateDoc(doc(db, TELE, id), {
 // Callers for campaigns and allocation: telecallers, and counsellors too
 // (Aditya, 6 Dec 2026: counsellors also call UNSAT leads). Telecallers first.
 export const fetchTelecallers = async (centerId) => {
-    const all = rows(await getDocs(query(collection(db, 'users'), where('role', 'in', ['TELECALLER', 'Telecaller', 'telecaller', 'COUNSELLOR', 'Counsellor', 'counsellor', 'COUNSELOR']))));
-    const isC = (u) => String(u.role || '').toUpperCase().startsWith('COUNSEL');
-    return all.filter(u => u.verified !== false && u.isActive !== false && (!centerId || centerId === 'ALL' || u.centerId === centerId))
+    // Older counsellor logins were saved with role STAFF (College Road), so
+    // they count as counsellors here, as on the leaderboard.
+    const all = rows(await getDocs(query(collection(db, 'users'), where('role', 'in', ['TELECALLER', 'Telecaller', 'telecaller', 'COUNSELLOR', 'Counsellor', 'counsellor', 'COUNSELOR', 'Counselor', 'STAFF', 'Staff']))));
+    const isC = (u) => !String(u.role || '').toUpperCase().startsWith('TELE');
+    const c = String(centerId || '').trim().toUpperCase();
+    return all.filter(u => u.verified !== false && u.isActive !== false && (!c || c === 'ALL' || String(u.centerId || '').trim().toUpperCase() === c))
         .map(u => ({ uid: u.uid || u.id, name: u.name || u.email || 'Telecaller', centerId: u.centerId, role: isC(u) ? 'COUNSELLOR' : 'TELECALLER' }))
         .sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === 'TELECALLER' ? -1 : 1));
 };

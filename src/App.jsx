@@ -463,7 +463,7 @@ function App() {
 
         <Route path="/staff/calendar" element={
           <StaffLayout user={user} userProfile={userProfile} handleLogout={handleLogout} currentCenter={currentCenter} setCurrentCenter={setCurrentCenter}>
-            {['DIRECTOR', 'MANAGER', 'COUNSELLOR'].includes(normaliseRole(userProfile?.role)) ? <CalendarPage userProfile={userProfile} /> : <NoAccess />}
+            {['DIRECTOR', 'MANAGER', 'COUNSELLOR'].includes(normaliseRole(userProfile?.role)) ? <CalendarPage userProfile={userProfile} center={currentCenter} /> : <NoAccess />}
           </StaffLayout>
         } />
 

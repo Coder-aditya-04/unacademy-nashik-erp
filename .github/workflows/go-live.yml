@@ -10,6 +10,8 @@
 #   fix-staff  - one-off clean-up of duplicate staff logins (16 Dec 2026).
 #                Dry run unless confirm = FIX STAFF; then needs a backup
 #                from the last 24 hours.
+#   usage      - read-only Firestore usage per day (reads by kind, API
+#                calls) and database settings that cost money. Changes nothing.
 #   3. deploy  - needs confirm = GO LIVE and a backup from the last 24 hours.
 #                Deploys Firestore rules, indexes and Storage rules to live,
 #                then publishes the new web app to GitHub Pages
@@ -22,9 +24,9 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: 'backup, check, deploy, functions or fix-staff'
+        description: 'backup, check, usage, deploy, functions or fix-staff'
         type: choice
-        options: [backup, check, deploy, functions, fix-staff]
+        options: [backup, check, usage, deploy, functions, fix-staff]
         default: backup
       confirm:
         description: 'deploy / functions: type GO LIVE. fix-staff: type FIX STAFF (empty = dry run)'
@@ -144,6 +146,11 @@ jobs:
         env:
           FIREBASE_PROJECT: unacademy-nashik-erp
         run: node scripts/staff-logins.mjs
+
+      # ---------- usage (read only) ----------
+      - name: Firestore usage and billing settings (read only)
+        if: inputs.step == 'usage'
+        run: bash scripts/firestore-usage.sh
 
       # ---------- 3. deploy ----------
       - name: Need a backup from the last 24 hours

@@ -84,12 +84,14 @@ export const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => 
     const [team, setTeam] = useState([]);
     // A counsellor calling their own campaign leads meets the parents themselves:
     // the lead goes to their own Admissions, no pick needed (Aditya, 6 Dec 2026).
-    const meCounsellor = String(user?.role || '').toUpperCase().startsWith('COUNSEL');
+    // Older College Road counsellor logins carry role STAFF (Aditya, 17 Dec 2026).
+    const isCounsellorRole = (r) => { const x = String(r || '').toUpperCase(); return x.startsWith('COUNSEL') || x === 'STAFF'; };
+    const meCounsellor = isCounsellorRole(user?.role);
     const [cn, setCn] = useState(lead.counsellorUid || (meCounsellor ? user?.uid : '') || '');
     useEffect(() => {
         let live = true;
         getCounsellorsByCenter(lead.centerId || user?.centerId || '').then(list => {
-            if (live) setTeam(list.filter(u => ['COUNSELLOR', 'COUNSELOR', 'MANAGER'].includes(String(u.role || '').toUpperCase())).sort((a, b) => String(a.name).localeCompare(String(b.name))));
+            if (live) setTeam(list.filter(u => isCounsellorRole(u.role) || String(u.role || '').toUpperCase() === 'MANAGER').sort((a, b) => String(a.name).localeCompare(String(b.name))));
         });
         return () => { live = false; };
     }, [lead.centerId, user?.centerId]);
@@ -152,11 +154,12 @@ export const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => 
                     )}
                     {STAGE[stage]?.promote && !lead.promotedLeadId && !(meCounsellor && cn === user?.uid) && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}><Ico e="🏫" /> Pick the counsellor who will meet the parents. Saving puts the lead on the Admissions board with them.</p>}
                     {toBoard && !lead.promotedLeadId && meCounsellor && cn === user?.uid && <p className="text-[12.5px] mt-3 rounded-xl px-3 py-2" style={{ background: 'var(--okbg)' }}><Ico e="🎓" /> {ic(VISITED.includes(stage) ? 'Visited: saving puts this lead on your own Admissions board.' : 'It stays in your calling list. When the parents visit, mark a "Visit done" stage and it moves to your own Admissions board.')}</p>}
-                    {toBoard && !(meCounsellor && cn === user?.uid) && (
+                    {toBoard && (
                         <label className="block mt-4 text-[12px] font-bold" style={{ color: 'var(--muted)' }}>COUNSELLOR FOR THE VISIT
                             <select value={cn} onChange={e => setCn(e.target.value)} className="mt-1 w-full rounded-xl px-3 py-2.5 text-[14px] font-semibold" style={{ background: 'var(--panel)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
-                                <option value="">Pick a counsellor</option>
-                                {team.map(u => <option key={u.uid} value={u.uid}>{ic(u.name)}{ic(String(u.role).toUpperCase() === 'MANAGER' ? ' (Manager)' : '')}</option>)}
+                                {!cn && <option value="">Pick a counsellor</option>}
+                                {meCounsellor && <option value={user?.uid}>{ic(`${user?.name || 'Me'} (me)`)}</option>}
+                                {team.filter(u => !(meCounsellor && u.uid === user?.uid)).map(u => <option key={u.uid} value={u.uid}>{ic(u.name)}{ic(String(u.role).toUpperCase() === 'MANAGER' ? ' (Manager)' : '')}</option>)}
                             </select>
                             <span className="block font-normal text-[12px] mt-1">They will see your notes when the parents walk in.</span>
                         </label>

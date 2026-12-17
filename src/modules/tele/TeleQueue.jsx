@@ -19,6 +19,12 @@ import { workTime } from './workTime.js';
 import TargetCard from '../perf/TargetCard';
 import { Ico, ic } from '../../components/Ico';
 import { useLeadOptions, lostReasons } from '../../utils/leadOptions';
+import LeadFilterBar from './LeadFilterBar';
+import { applyFilters, EMPTY as NO_FILTERS, scoreOf, daysSinceCall } from './leadFilters';
+const stageOpen = (s) => STAGE[s || 'NEW']?.open !== false;
+// Which part of the queue to call now (Aditya, 17 Dec 2026): everything in
+// order, only new leads, only call-backs due, or leads left 3+ days.
+const PARTS = [{ value: 'ALL', label: 'Everything' }, { value: 'NEW', label: 'New leads' }, { value: 'DUE', label: 'Call-backs due' }, { value: 'STALE', label: 'Waiting 3+ days' }];
 
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
@@ -186,6 +192,10 @@ const TeleQueue = ({ userProfile }) => {
     const [view, setView] = useState('QUEUE');
     const [find, setFind] = useState('');
     const [stageF, setStageF] = useState('');
+    const [fx, setFx] = useState(NO_FILTERS); // My leads filters
+    const [part, setPart] = useState('ALL'); // queue: which leads
+    const [qStage, setQStage] = useState(''); // queue: one stage only
+    const [byScore, setByScore] = useState(false); // queue: best UNSAT score first
     const [auto, setAuto] = useState(() => { try { return localStorage.getItem('kap_autodial') === '1'; } catch { return false; } });
     const [countdown, setCountdown] = useState(null); // { lead, n }
     useEffect(() => { try { localStorage.setItem('kap_autodial', auto ? '1' : '0'); } catch { /* private mode */ } }, [auto]);
@@ -194,7 +204,20 @@ const TeleQueue = ({ userProfile }) => {
     useEffect(() => (uid ? subscribeCalls(null, dayStart(Date.now()), setCalls, uid) : undefined), [uid]);
     useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t); }, []);
 
-    const v = useMemo(() => orderQueue(leads || [], now), [leads, now]);
+    const v0 = useMemo(() => orderQueue(leads || [], now), [leads, now]);
+    // The queue narrowed by the chips above it. Call-backs due keep their
+    // order; "Best UNSAT first" re-sorts what is left.
+    const v = useMemo(() => {
+        const dueIds = new Set(v0.queue.slice(0, v0.due).map(l => l.id));
+        let list = v0.queue.filter(l => (part === 'ALL'
+            || (part === 'NEW' && !Number(l.callCount || 0))
+            || (part === 'DUE' && dueIds.has(l.id))
+            || (part === 'STALE' && applyFilters([l], { ...NO_FILTERS, lastCall: 'NOT3' }, now, stageOpen).length > 0))
+            && (!qStage || (l.stage || 'NEW') === qStage));
+        if (byScore) list = list.slice().sort((a, b) => (scoreOf(b) ?? -1) - (scoreOf(a) ?? -1));
+        return { ...v0, queue: list };
+    }, [v0, part, qStage, byScore, now]);
+    const queueStages = useMemo(() => STAGES.filter(st => v0.queue.some(l => (l.stage || 'NEW') === st.id)), [v0]);
     const cur = (selId && (leads || []).find(l => l.id === selId)) || v.queue[0];
 
     // When the dialer hands control back, open the after-call sheet.
@@ -259,8 +282,8 @@ const TeleQueue = ({ userProfile }) => {
         if (next) setCountdown({ lead: next, n: 5 });
     };
     const q = find.trim().toLowerCase();
-    const allMine = (leads || []).filter(l => (!stageF || (l.stage || 'NEW') === stageF)
-        && (!q || String(l.studentName || '').toLowerCase().includes(q) || String(l.phone || '').includes(q.replace(/\D/g, '') || '~')));
+    const allMine = applyFilters((leads || []).filter(l => (!stageF || (l.stage || 'NEW') === stageF)
+        && (!q || String(l.studentName || '').toLowerCase().includes(q) || String(l.phone || '').includes(q.replace(/\D/g, '') || '~'))), fx, now, stageOpen);
     const stageCounts = (leads || []).reduce((m, l) => { const k = l.stage || 'NEW'; m[k] = (m[k] || 0) + 1; return m; }, {});
     const groups = followGroups(leads || [], now);
 
@@ -271,7 +294,7 @@ const TeleQueue = ({ userProfile }) => {
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="jb-h text-[26px]">Calling queue</h1>
-                    <p className="jb-sub text-[14px]">{ic(v.queue.length ? `${v.due} call-backs due · ${v.fresh} new leads` : 'Nothing left to call right now')}</p>
+                    <p className="jb-sub text-[14px]">{ic(v0.queue.length ? `${v0.due} call-backs due · ${v0.fresh} new leads` : 'Nothing left to call right now')}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <Seg size="sm" label="View" value={view} onChange={setView} pillBg="var(--ink)" onInk="var(--on-ink)"
@@ -298,7 +321,7 @@ const TeleQueue = ({ userProfile }) => {
             <TargetCard userProfile={userProfile} compact hideBehind={(leads || []).length === 0} />
 
             <div className="jb-grid4">
-                <Tile tone="blue" emoji="📋" title="Left to call" value={<Count value={v.queue.length} />} sub={`${(leads || []).length} leads with you`} />
+                <Tile tone="blue" emoji="📋" title="Left to call" value={<Count value={v0.queue.length} />} sub={`${(leads || []).length} leads with you`} />
                 <Tile tone="sage" emoji="📞" title="Calls today" value={<Count value={stats.n} />} sub={`${stats.conn} connected`} delay={60} />
                 <Tile tone="butter" emoji="⏱️" title="Talk time" value={mins(stats.talk)} sub={calls.some(c => c.talkSource === 'calllog') ? "From the phone's call log" : inApp() ? 'From the call log after each call' : 'Estimated in the browser'} delay={120} />
                 <Tile tone="coral" emoji="🕘" title="Work time" value={mins(stats.work.active)} sub={stats.work.first ? `${timeLabel(stats.work.first)} – ${timeLabel(stats.work.last)} · ${stats.warm} interested` : 'Starts with your first call'} delay={180} />
@@ -338,12 +361,13 @@ const TeleQueue = ({ userProfile }) => {
                             </button>
                         ))}
                     </div>
+                    <div className="mb-3"><LeadFilterBar compact value={fx} onChange={setFx} leads={leads || []} /></div>
                     <div className="space-y-1.5">
                         {allMine.slice(0, 60).map(l => (
                             <button key={l.id} type="button" onClick={() => { setSelId(l.id); setView('QUEUE'); }} className="jb-row w-full text-left flex items-center gap-2" style={{ padding: '8px 10px', borderRadius: 14, background: 'var(--cream)' }}>
                                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: STAGE[l.stage || 'NEW'].tone }} />
                                 <span className="flex-1 min-w-0"><b className="block text-[13px] truncate">{ic(l.studentName)}</b>
-                                    <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{ic(l.phone)} · {ic(STAGE[l.stage || 'NEW'].label)}{ic(l.callCount ? ` · called ${l.callCount}×` : '')}</span></span>
+                                    <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{ic(l.phone)} · {ic(STAGE[l.stage || 'NEW'].label)}{ic(l.callCount ? ` · called ${l.callCount}×` : '')}{ic(scoreOf(l) != null ? ` · UNSAT ${l.score || l.unsatScore}` : '')}{ic(stageOpen(l.stage) && (daysSinceCall(l, now) ?? 0) >= 3 ? ` · ${daysSinceCall(l, now)} days since last call` : '')}{ic(l.nextFollowUp ? ` · ⏰ ${l.nextFollowUp}` : '')}</span></span>
                                 <span className="text-[12px] font-bold">Open ›</span>
                             </button>
                         ))}
@@ -353,12 +377,26 @@ const TeleQueue = ({ userProfile }) => {
                 </Card>
             )}
 
+            {view === 'QUEUE' && v0.queue.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                    <Seg size="sm" label="Call" value={part} onChange={(x) => { setPart(x); setSelId(null); }} options={PARTS} />
+                    {queueStages.length > 1 && (
+                        <select value={qStage} onChange={e => { setQStage(e.target.value); setSelId(null); }} className="jb-input !w-auto !py-1.5" aria-label="Stage">
+                            <option value="">Every stage</option>
+                            {queueStages.map(st => <option key={st.id} value={st.id}>{ic(st.label)}</option>)}
+                        </select>
+                    )}
+                    <button type="button" aria-pressed={byScore} onClick={() => { setByScore(b => !b); setSelId(null); }} className={`jb-act ${byScore ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 12px', fontSize: 12.5 }}><Ico e="🏅" /> Best UNSAT first</button>
+                    {(part !== 'ALL' || qStage || byScore) && <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{ic(`${v.queue.length} of ${v0.queue.length}`)}</span>}
+                </div>
+            )}
+
             {view !== 'QUEUE' ? null : !cur ? (
                 <Card>
                     <div className="flex flex-col items-center text-center py-6 gap-2">
                         <span aria-hidden="true" className="jb-pop w-14 h-14 rounded-full grid place-items-center text-[22px]" style={{ background: 'var(--t-sage)' }}><Ico e="✅" /></span>
-                        <b className="text-[18px] font-extrabold">{ic((leads || []).length ? 'All caught up' : 'No leads with you yet')}</b>
-                        <p className="text-[13.5px] max-w-[420px]" style={{ color: 'var(--muted)' }}>{ic((leads || []).length ? 'Nobody is due for a call right now. Call-backs come back here on their day.' : 'New leads show here as soon as your Manager shares a campaign with you.')}</p>
+                        <b className="text-[18px] font-extrabold">{ic(v0.queue.length ? 'Nothing for this choice' : (leads || []).length ? 'All caught up' : 'No leads with you yet')}</b>
+                        <p className="text-[13.5px] max-w-[420px]" style={{ color: 'var(--muted)' }}>{ic(v0.queue.length ? `${v0.queue.length} leads are still in your queue. Tap Everything above to see them.` : (leads || []).length ? 'Nobody is due for a call right now. Call-backs come back here on their day.' : 'New leads show here as soon as your Manager shares a campaign with you.')}</p>
                         {(leads || []).length > 0 && (
                             <div className="flex flex-wrap justify-center gap-2 mt-1">
                                 <button type="button" className="jb-act jb-act-line" onClick={() => setView('FOLLOW')}><Ico e="⏰" /> See follow-ups</button>
@@ -422,7 +460,7 @@ const TeleQueue = ({ userProfile }) => {
                                     style={{ padding: '8px 10px', borderRadius: 14, background: l.id === cur.id ? 'var(--sage2)' : 'var(--cream)' }}>
                                     <span className="w-2 h-2 rounded-full shrink-0" style={{ background: STAGE[l.stage || 'NEW'].tone }} />
                                     <span className="flex-1 min-w-0"><b className="block text-[13px] truncate">{ic(l.studentName)}</b>
-                                        <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{ic(l.nextFollowUp ? `⏰ ${l.nextFollowUp}` : l.callCount ? `Last call ${ago(toMs(l.lastCallAt))}` : 'New')} · {ic(STAGE[l.stage || 'NEW'].label)}</span></span>
+                                        <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{ic(l.nextFollowUp ? `⏰ ${l.nextFollowUp}` : l.callCount ? `Last call ${ago(toMs(l.lastCallAt))}` : 'New')} · {ic(STAGE[l.stage || 'NEW'].label)}{ic(scoreOf(l) != null ? ` · UNSAT ${l.score || l.unsatScore}` : '')}</span></span>
                                 </button>
                             ))}
                             {v.queue.length > 12 && <p className="text-[12px] px-1" style={{ color: 'var(--muted)' }}>and {v.queue.length - 12} more</p>}

@@ -20,6 +20,7 @@ import { subscribeCampaigns, createCampaign, AUTO_RULES, deleteUpload } from '..
 import { Ico, ic } from '../../components/Ico';
 import LeadOptionsEditor from './LeadOptionsEditor';
 import HistoryImport from './HistoryImport';
+import CallerCheck from './CallerCheck';
 
 const SAMPLE = 'data:text/csv;charset=utf-8,' + encodeURIComponent('Student name,Phone,Parent phone,Class,Course,School,Board,UNSAT score,Rank,Area,Lead source,Collected by\nRiya Patil,9876543210,9876500000,11,NEET 2 year,KN Kela School,State,142,15,College Road,School camp,Vivek Patil\n');
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
@@ -291,25 +292,28 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
 };
 
 /* ---------------- Calls today ---------------- */
-const DAYS = [{ value: 'TODAY', label: 'Today' }, { value: 'YESTERDAY', label: 'Yesterday' }, { value: 'WEEK', label: 'Last 7 days' }];
+const DAYS = [{ value: 'TODAY', label: 'Today' }, { value: 'YESTERDAY', label: 'Yesterday' }, { value: 'WEEK', label: 'Last 7 days' }, { value: 'MONTH', label: '30 days' }];
 const TEAMS = [{ value: 'TELE', label: '🎧 Telecallers' }, { value: 'COUNSELLOR', label: '🧑‍🏫 Counsellors' }, { value: 'STAFF', label: '⏰ Recovery & others' }, { value: 'ALL', label: 'Everyone' }];
 const TEAM_SUB = { TELE: 'All telecallers', COUNSELLOR: 'All counsellors', STAFF: 'Recovery, front desk, BDE, managers', ALL: 'Everyone' };
 const teamOf = (c) => (c.kind === 'COUNSELLOR' ? 'COUNSELLOR' : c.kind === 'STAFF' ? 'STAFF' : 'TELE');
-const CallsToday = ({ centre, people }) => {
+const CallsToday = ({ centre, people, user }) => {
     const [calls, setCalls] = useState(null);
     const [range, setRange] = useState('TODAY');
     const [who, setWho] = useState('');
     const [recOnly, setRecOnly] = useState(false);
     const [missedOnly, setMissedOnly] = useState(false);
     const [team, setTeam] = useState('TELE');
-    const since = useMemo(() => dayStart(Date.now()) - ({ TODAY: 0, YESTERDAY: 1, WEEK: 6 }[range]) * 864e5, [range]);
+    const [check, setCheck] = useState(''); // caller being checked one by one
+    const since = useMemo(() => dayStart(Date.now()) - ({ TODAY: 0, YESTERDAY: 1, WEEK: 6, MONTH: 29 }[range]) * 864e5, [range]);
     const until = range === 'YESTERDAY' ? dayStart(Date.now()) : Infinity;
     useEffect(() => { setCalls(null); return subscribeCalls(centre, since, setCalls); }, [centre, since]);
     const v = useMemo(() => {
         const inTeam = (c) => team === 'ALL' || teamOf(c) === team;
         const list = (calls || []).filter(c => inTeam(c) && (toMs(c.startedAt) || 0) < until).slice().sort((a, b) => (toMs(b.startedAt) || 0) - (toMs(a.startedAt) || 0));
         const by = {};
-        if (team !== 'COUNSELLOR') people.forEach(p => { by[p.uid] = { name: p.name, n: 0, conn: 0, talk: 0, warm: 0, first: null, last: null }; });
+        // Everyone in the team shows, even with no calls yet, so a caller who
+        // has not started stands out (counsellors too, Aditya 17 Dec 2026).
+        if (team !== 'STAFF') people.filter(p => team === 'ALL' || (team === 'COUNSELLOR') === (p.role === 'COUNSELLOR')).forEach(p => { by[p.uid] = { name: p.name, n: 0, conn: 0, talk: 0, warm: 0, first: null, last: null }; });
         list.forEach(c => {
             const r = by[c.byUid] || (by[c.byUid] = { name: c.by, n: 0, conn: 0, talk: 0, warm: 0, first: null, last: null });
             const ms = toMs(c.startedAt);
@@ -324,22 +328,25 @@ const CallsToday = ({ centre, people }) => {
     const peak = Math.max(1, ...v.hours.map(h => h.n));
     return (
         <div className="space-y-5">
-            <Seg label="Team" value={team} onChange={(t) => { setTeam(t); setWho(''); }} options={TEAMS} />
+            <div className="flex flex-wrap items-center gap-2">
+                <Seg label="Team" value={team} onChange={(t) => { setTeam(t); setWho(''); setCheck(''); }} options={TEAMS} />
+                <Seg size="sm" label="Days" value={range} onChange={setRange} options={DAYS} />
+            </div>
             <div className="jb-grid4">
-                <Tile tone="blue" emoji="📞" title="Calls today" value={<Count value={v.n} />} sub={TEAM_SUB[team]} />
+                <Tile tone="blue" emoji="📞" title={range === 'TODAY' ? 'Calls today' : `Calls · ${DAYS.find(d => d.value === range)?.label}`} value={<Count value={v.n} />} sub={TEAM_SUB[team]} />
                 <Tile tone="sage" emoji="✅" title="Connected" value={<Count value={v.conn} />} sub={v.n ? `${Math.round((v.conn / v.n) * 100)}% of calls` : 'No calls yet'} delay={60} />
                 <Tile tone="butter" emoji="⏱️" title="Talk time" value={mins(v.talk)} sub={`🎙️ ${v.recs} call${v.recs === 1 ? '' : 's'} recorded`} delay={120} />
                 <Tile tone="coral" emoji="🔥" title="Interested" value={<Count value={v.warm} />} sub="Interested or visit booked or done" delay={180} />
             </div>
             <div className="jb-grid21">
-                <Card title="Leaderboard" sub="Working time = calls with gaps under 15 min">
+                <Card title="Leaderboard" sub="Tap a name to check that person one by one. Working time = calls with gaps under 15 min">
                     {v.rows.length === 0 ? <Empty emoji="🎧">No calls yet.</Empty> : (
                         <div className="overflow-x-auto -mx-1 px-1">
                         <table className="w-full text-[13px]" style={{ minWidth: 680 }}>
                             <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['#', team === 'TELE' ? 'Telecaller' : 'Caller', 'Calls', 'Connected', 'Talk', 'Working', 'Breaks', 'Interested', 'First – last call'].map(h => <th key={h} className="font-semibold py-1.5">{ic(h)}</th>)}</tr></thead>
                             <tbody>{v.rows.map(([uid, r], i) => (
                                 <tr key={uid} style={{ borderTop: '1px solid var(--line)' }}>
-                                    <td className="py-2">{ic(i === 0 && r.n ? '🏆' : i + 1)}</td><td className="font-bold">{ic(r.name)}</td>
+                                    <td className="py-2">{ic(i === 0 && r.n ? '🏆' : i + 1)}</td><td className="font-bold"><button type="button" className="hover:underline text-left font-bold" onClick={() => setCheck(uid)} aria-pressed={check === uid}>{ic(r.name)} ›</button></td>
                                     <td className="tabular-nums font-bold">{ic(r.n)}</td><td className="tabular-nums">{ic(r.conn)}</td><td className="tabular-nums">{mins(r.talk)}</td>{(() => { const w = workTime(v.list.filter(c => c.byUid === uid)); return <><td className="tabular-nums">{mins(w.active)}</td><td className="tabular-nums" style={{ color: w.breaks > 3600 ? 'var(--late)' : 'inherit' }}>{mins(w.breaks)}</td></>; })()}<td className="tabular-nums">{ic(r.warm)}</td>
                                     <td style={{ color: 'var(--muted)' }}>{ic(r.first ? `${timeLabel(r.first)} – ${timeLabel(r.last)}` : 'Not started')}</td>
                                 </tr>))}</tbody>
@@ -359,9 +366,16 @@ const CallsToday = ({ centre, people }) => {
                     </div>
                 </Card>
             </div>
+            {check && (() => {
+                const ids = v.rows.map(([uid]) => uid);
+                const i = Math.max(0, ids.indexOf(check));
+                const p = people.find(x => x.uid === check) || { uid: check, name: v.rows[i]?.[1]?.name || 'Caller', role: team === 'COUNSELLOR' ? 'COUNSELLOR' : 'TELECALLER' };
+                const go = (d) => setCheck(ids[(i + d + ids.length) % ids.length]);
+                return <CallerCheck key={check} person={p} calls={v.list} multiDay={range !== 'TODAY'} user={user} pos={`${i + 1} of ${ids.length}`}
+                    onPrev={() => go(-1)} onNext={() => go(1)} onClose={() => setCheck('')} />;
+            })()}
             <Card title="Calls and recordings" sub="Tap play to listen"
                 right={<div className="flex flex-wrap items-center gap-2">
-                    <Seg size="sm" label="Days" value={range} onChange={setRange} options={DAYS} />
                     <select value={who} onChange={e => setWho(e.target.value)} className="jb-act jb-act-line" aria-label="Caller">
                         <option value="">{ic(TEAM_SUB[team])}</option>
                         {v.rows.map(([uid, r]) => <option key={uid} value={uid}>{ic(r.name)}</option>)}
@@ -480,7 +494,7 @@ const TeleHome = ({ userProfile }) => {
                 </>
             )}
             {tab === 'ALLOCATE' && <Allocate centre={centre} user={userProfile} uploads={uploads} uploadId={uploadId} setUploadId={setUploadId} people={people} />}
-            {tab === 'CALLS' && <CallsToday centre={centre} people={people} />}
+            {tab === 'CALLS' && <CallsToday centre={centre} people={people} user={userProfile} />}
         </div>
     );
 };

@@ -143,7 +143,9 @@ export const fetchTelecallers = async (centerId) => {
 
 export const countAssigned = async (uid) => (await getCountFromServer(query(collection(db, TELE), where('assignedTo', '==', uid)))).data().count;
 
-export const fetchAssignedTo = async (uid) => rows(await getDocs(query(collection(db, TELE), where('assignedTo', '==', uid))));
+// A Manager's read must name their centre (rules), so pass it when known.
+export const fetchAssignedTo = async (uid, centres = null) => rows(await getDocs(query(collection(db, TELE), where('assignedTo', '==', uid),
+    ...(centres && centres.length ? [where('centerId', 'in', centres)] : []))));
 
 // plan = { uid: [leadIds] }, names = { uid: name }; uid null = take back.
 export const allocate = async (plan, names, user) => {

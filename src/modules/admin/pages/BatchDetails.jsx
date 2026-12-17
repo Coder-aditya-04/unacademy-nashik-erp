@@ -139,9 +139,9 @@ const BatchDetails = () => {
     const filteredStudents = students.filter(s => {
         const search = searchTerm.toLowerCase();
         return (
-            (s.studentName || "").toLowerCase().includes(search) ||
-            (s.phone || "").includes(search) ||
-            (s.rollNumber || "").toLowerCase().includes(search)
+            String(s.studentName || "").toLowerCase().includes(search) ||
+            String(s.phone || "").includes(search) ||
+            String(s.rollNumber || "").toLowerCase().includes(search)
         );
     });
 

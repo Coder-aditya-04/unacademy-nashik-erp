@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useDeferredValue } from 'react';
 import { Download } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Card, Tile, Count, Empty, Avatar, Contact } from '../components/j';
@@ -8,6 +8,9 @@ import { exportToCSV, formatAdmissionsForExport } from '../utils/exportUtils';
 import { fetchBatches } from '../services/batchService';
 import { subscribeAdmissions } from '../services/cacheService';
 import { Ico, ic } from '../components/Ico';
+
+const PAGE = 60;
+const cityOf = (s) => String(s.city || '').trim().replace(/\b\w/g, c => c.toUpperCase());
 
 const StudentRecords = ({ center, isManager, userProfile }) => {
     const navigate = useNavigate();
@@ -19,6 +22,8 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
     const [filterBatch, setFilterBatch] = useState("ALL");
     const [city, setCity] = useState("ALL");
     const [lastSynced, setLastSynced] = useState(null);
+    // Draw the list in steps: 800+ rows at once made the page slow.
+    const [shown, setShown] = useState(PAGE);
 
     // Filters
     const [startDate, setStartDate] = useState("");
@@ -77,12 +82,15 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
     }, [viewCenter, center, isManager]);
 
     // Client-side Filtering
-    const cityOf = (s) => String(s.city || '').trim().replace(/\b\w/g, c => c.toUpperCase());
-    const cities = [...new Set(admissions.map(cityOf).filter(Boolean))].sort();
-    const filteredData = admissions.filter(student => {
+    const cities = useMemo(() => [...new Set(admissions.map(cityOf).filter(Boolean))].sort(), [admissions]);
+    // Typing stays smooth: the list catches up a moment after the keys.
+    const search = useDeferredValue(searchTerm);
+    const filteredData = useMemo(() => admissions.filter(student => {
         if (city !== 'ALL' && cityOf(student) !== city) return false;
-        const matchesSearch = (student.studentName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (student.phone || "").includes(searchTerm);
+        // String(): some old records keep the phone as a number, which broke
+        // the search with a white screen (17 Dec 2026).
+        const matchesSearch = String(student.studentName || "").toLowerCase().includes(search.toLowerCase()) ||
+            String(student.phone || "").includes(search);
 
         // Date Filter
         let matchesDate = true;
@@ -115,7 +123,7 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
         }
 
         return matchesSearch && matchesDate && matchesBatch;
-    });
+    }), [admissions, city, search, startDate, endDate, filterBatch, batches]);
 
     const renderDate = (dateVal) => {
         if (!dateVal) return "-";
@@ -204,7 +212,7 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
                         <span>Student</span><span>Course</span><span>Batch</span><span className="text-right">Paid</span><span className="text-right">To pay</span><span />
                     </div>
                     <ul className="flex flex-col">
-                        {filteredData.map((s, i) => {
+                        {filteredData.slice(0, shown).map((s, i) => {
                             const c = chip(s);
                             return (
                                 <li key={s.id} className="jb-rise" style={{ animationDelay: `${Math.min(i, 12) * 30}ms`, borderTop: i ? '1px solid var(--track)' : 'none' }}>
@@ -232,6 +240,13 @@ const StudentRecords = ({ center, isManager, userProfile }) => {
                             );
                         })}
                     </ul>
+                    {filteredData.length > shown && (
+                        <div className="flex justify-center py-3">
+                            <button type="button" onClick={() => setShown(n => n + PAGE * 2)} className="jb-act jb-act-line" style={{ padding: '10px 18px', fontSize: 13.5 }}>
+                                {ic(`Show more (${filteredData.length - shown} left)`)}
+                            </button>
+                        </div>
+                    )}
                 </Card>
             )}
         </div>

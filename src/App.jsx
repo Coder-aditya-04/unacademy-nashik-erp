@@ -1,4 +1,5 @@
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
+import { lazyPage } from './utils/freshBuild';
 import { setScopeUser } from './services/scope';
 import { resetForUser } from './services/cacheService';
 import { HashRouter, Routes, Route, Link, Navigate } from 'react-router-dom';
@@ -9,46 +10,46 @@ import { monitorSession } from './services/sessionService'; // Import Session Mo
 
 // Pages
 import PublicHome from './pages/PublicHome';
-const CounsellorDashboard = lazy(() => import('./pages/CounsellorDashboard'));
-const Leaderboard = lazy(() => import('./modules/perf/Leaderboard'));
-const TeamChat = lazy(() => import('./modules/chat/TeamChat'));
-const FrontDeskDashboard = lazy(() => import('./pages/FrontDeskDashboard'));
-const MainCalculator = lazy(() => import('./pages/MainCalculator'));
-const MissedCalls = lazy(() => import('./modules/tele/MissedCalls'));
-const DirectorDashboard = lazy(() => import('./pages/DirectorDashboard'));
+const CounsellorDashboard = lazyPage(() => import('./pages/CounsellorDashboard'));
+const Leaderboard = lazyPage(() => import('./modules/perf/Leaderboard'));
+const TeamChat = lazyPage(() => import('./modules/chat/TeamChat'));
+const FrontDeskDashboard = lazyPage(() => import('./pages/FrontDeskDashboard'));
+const MainCalculator = lazyPage(() => import('./pages/MainCalculator'));
+const MissedCalls = lazyPage(() => import('./modules/tele/MissedCalls'));
+const DirectorDashboard = lazyPage(() => import('./pages/DirectorDashboard'));
 // Import
-const CollegeTieUps = lazy(() => import('./modules/accounts/pages/CollegeTieUps'));
-const FeeStructureManager = lazy(() => import('./modules/accounts/pages/FeeStructureManager'));
-const AccountantDashboard = lazy(() => import('./modules/accounts/pages/AccountantDashboard'));
-const ReceiptPage = lazy(() => import('./modules/students/ReceiptPage'));
-const TeleHome = lazy(() => import('./modules/tele/TeleHome'));
-const TeleQueue = lazy(() => import('./modules/tele/TeleQueue'));
-const CalendarPage = lazy(() => import('./modules/crm/CalendarPage'));
-const CampaignsPage = lazy(() => import('./modules/crm/CampaignsPage'));
-const RefundsPage = lazy(() => import('./modules/accounts/RefundsPage'));
-const LeadsHome = lazy(() => import('./modules/crm/LeadsHome'));
-const BdeHome = lazy(() => import('./modules/crm/BdeHome'));
-const LeadDetails = lazy(() => import('./modules/crm/pages/LeadDetails'));
+const CollegeTieUps = lazyPage(() => import('./modules/accounts/pages/CollegeTieUps'));
+const FeeStructureManager = lazyPage(() => import('./modules/accounts/pages/FeeStructureManager'));
+const AccountantDashboard = lazyPage(() => import('./modules/accounts/pages/AccountantDashboard'));
+const ReceiptPage = lazyPage(() => import('./modules/students/ReceiptPage'));
+const TeleHome = lazyPage(() => import('./modules/tele/TeleHome'));
+const TeleQueue = lazyPage(() => import('./modules/tele/TeleQueue'));
+const CalendarPage = lazyPage(() => import('./modules/crm/CalendarPage'));
+const CampaignsPage = lazyPage(() => import('./modules/crm/CampaignsPage'));
+const RefundsPage = lazyPage(() => import('./modules/accounts/RefundsPage'));
+const LeadsHome = lazyPage(() => import('./modules/crm/LeadsHome'));
+const BdeHome = lazyPage(() => import('./modules/crm/BdeHome'));
+const LeadDetails = lazyPage(() => import('./modules/crm/pages/LeadDetails'));
 import Login from './pages/Login';
 import { Capacitor } from '@capacitor/core';
-const AppStart = lazy(() => import('./pages/AppStart'));
-const RegisterDetails = lazy(() => import('./pages/RegisterDetails'));
-const PendingApproval = lazy(() => import('./pages/PendingApproval'));
-const BatchesPage = lazy(() => import('./modules/batches/BatchesPage'));
-const BatchDetails = lazy(() => import('./modules/admin/pages/BatchDetails'));
-const StudentRecords = lazy(() => import('./pages/StudentRecords'));
-const UserProfile = lazy(() => import('./pages/UserProfile'));
-const MyDayPage = lazy(() => import('./modules/myday/MyDayPage'));
-const StudentProfile = lazy(() => import('./modules/students/StudentProfile'));
+const AppStart = lazyPage(() => import('./pages/AppStart'));
+const RegisterDetails = lazyPage(() => import('./pages/RegisterDetails'));
+const PendingApproval = lazyPage(() => import('./pages/PendingApproval'));
+const BatchesPage = lazyPage(() => import('./modules/batches/BatchesPage'));
+const BatchDetails = lazyPage(() => import('./modules/admin/pages/BatchDetails'));
+const StudentRecords = lazyPage(() => import('./pages/StudentRecords'));
+const UserProfile = lazyPage(() => import('./pages/UserProfile'));
+const MyDayPage = lazyPage(() => import('./modules/myday/MyDayPage'));
+const StudentProfile = lazyPage(() => import('./modules/students/StudentProfile'));
 
 
-const FinalizeAdmission = lazy(() => import('./modules/accounts/pages/FinalizeAdmission'));
-const TakeAdmission = lazy(() => import('./modules/crm/components/AdmissionForm'));
-const MyAdmissions = lazy(() => import('./modules/crm/components/MyAdmissions'));
-const FeeRecovery = lazy(() => import('./modules/accounts/pages/FeeRecovery'));
-const RecoveryDashboard = lazy(() => import('./modules/recovery/pages/RecoveryDashboard'));
-const InventoryHome = lazy(() => import('./modules/inventory/InventoryHome'));
-const IdCard = lazy(() => import('./modules/inventory/IdCard'));
+const FinalizeAdmission = lazyPage(() => import('./modules/accounts/pages/FinalizeAdmission'));
+const TakeAdmission = lazyPage(() => import('./modules/crm/components/AdmissionForm'));
+const MyAdmissions = lazyPage(() => import('./modules/crm/components/MyAdmissions'));
+const FeeRecovery = lazyPage(() => import('./modules/accounts/pages/FeeRecovery'));
+const RecoveryDashboard = lazyPage(() => import('./modules/recovery/pages/RecoveryDashboard'));
+const InventoryHome = lazyPage(() => import('./modules/inventory/InventoryHome'));
+const IdCard = lazyPage(() => import('./modules/inventory/IdCard'));
 
 // Config
 import { CENTERS } from './utils/centers';

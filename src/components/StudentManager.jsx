@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { db } from '../firebase';
 import { doc, updateDoc, arrayUnion, Timestamp, runTransaction, collection, query, getDocs, where, getDoc, limit, deleteDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { clearAdmissionsCache } from '../services/cacheService';
-import { uploadProof, proofUrlFor, hasProof, checkProofFile, newPaymentId, PROOF_ACCEPT } from '../services/proofService';
+import { uploadProof, proofUrlFor, hasProof, checkProofFile, newPaymentId, PROOF_ACCEPT, tokenProofUrl, hasTokenProof } from '../services/proofService';
 import { FileText, CheckCircle, Printer, CreditCard, X, Paperclip, Image as ImageIcon, Calendar, TrendingUp, Mail, Briefcase, School, Edit2, Trash2, GraduationCap, Tag, UserRound, Undo2, Settings2, Banknote, QrCode, Landmark } from 'lucide-react';
 import { CENTERS } from '../utils/centers';
 import { PROGRAMS } from '../utils/feeData';
@@ -20,7 +20,7 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
     const [transactionType, setTransactionType] = useState('PAYMENT'); // 'PAYMENT' or 'REFUND'
     const [refundRemarks, setRefundRemarks] = useState('');
     const [loading, setLoading] = useState(false);
-    const [showProof, setShowProof] = useState(false); // Proof Modal State
+    const [showProof, setShowProof] = useState(false); // Proof Modal State: false or the image URL
     const [proofView, setProofView] = useState(null); // { url, isPdf } for an instalment proof
     const [proofFile, setProofFile] = useState(null); // proof for the payment being recorded
     const [attachingIdx, setAttachingIdx] = useState(null);
@@ -690,8 +690,8 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
                             <span className="sm-chip kap-tone-lilac"><Tag style={{ width: 14, height: 14 }} /> {ic(student.category || 'General')}</span>
                             <span className="sm-chip kap-tone-butter"><UserRound style={{ width: 14, height: 14 }} /> {ic(counsellorName)}</span>
                             {recoveredCourse && <span className="sm-chip kap-tone-teal"><School className="w-3.5 h-3.5" /> Lead course: {ic(recoveredCourse)}</span>}
-                            {student.proofImage && (
-                                <button type="button" onClick={() => setShowProof(true)} className="sm-chip kap-tone-sage sm-chip-btn" title="View admission token proof">
+                            {hasTokenProof(student) && (
+                                <button type="button" onClick={() => tokenProofUrl(student).then(u => u && setShowProof(u)).catch(e => { console.error(e); alert('Could not open the proof.'); })} className="sm-chip kap-tone-sage sm-chip-btn" title="View admission token proof">
                                     <FileText className="w-3.5 h-3.5" /> Token proof
                                 </button>
                             )}
@@ -986,12 +986,12 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
             )}
 
             {/* TOKEN PROOF VIEWER */}
-            {showProof && student.proofImage && (
+            {showProof && (
                 <div className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-sm flex justify-center items-center p-4" onClick={() => setShowProof(false)}>
                     <button className="absolute top-6 right-6 text-white/50 hover:text-white transition p-2 bg-white/10 rounded-full" aria-label="Close proof">
                         <X className="w-8 h-8" />
                     </button>
-                    <img src={student.proofImage} alt="Payment proof" className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl border border-white/20" onClick={(e) => e.stopPropagation()} />
+                    <img src={showProof} alt="Payment proof" className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl border border-white/20" onClick={(e) => e.stopPropagation()} />
                 </div>
             )}
         </div>

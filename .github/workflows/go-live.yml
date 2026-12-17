@@ -12,6 +12,10 @@
 #                from the last 24 hours.
 #   usage      - read-only Firestore usage per day (reads by kind, API
 #                calls) and database settings that cost money. Changes nothing.
+#   move-proofs - moves payment-proof photos out of admission records into
+#                Cloud Storage (they made every admissions list ~190 MB).
+#                Dry run unless confirm = MOVE PROOFS; then needs a backup
+#                from the last 24 hours. Amounts are not touched.
 #   3. deploy  - needs confirm = GO LIVE and a backup from the last 24 hours.
 #                Deploys Firestore rules, indexes and Storage rules to live,
 #                then publishes the new web app to GitHub Pages
@@ -24,12 +28,12 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: 'backup, check, usage, deploy, functions or fix-staff'
+        description: 'backup, check, usage, move-proofs, deploy, functions or fix-staff'
         type: choice
-        options: [backup, check, usage, deploy, functions, fix-staff]
+        options: [backup, check, usage, move-proofs, deploy, functions, fix-staff]
         default: backup
       confirm:
-        description: 'deploy / functions: type GO LIVE. fix-staff: type FIX STAFF (empty = dry run)'
+        description: 'deploy / functions: type GO LIVE. fix-staff: type FIX STAFF. move-proofs: type MOVE PROOFS (empty = dry run)'
         type: string
         default: ''
 
@@ -152,14 +156,14 @@ jobs:
         if: inputs.step == 'usage'
         run: bash scripts/firestore-usage.sh
       - name: Record sizes (read only)
-        if: inputs.step == 'usage'
+        if: inputs.step == 'usage' || inputs.step == 'move-proofs'
         env:
           FIREBASE_PROJECT: unacademy-nashik-erp
         run: node scripts/doc-sizes.mjs
 
       # ---------- 3. deploy ----------
       - name: Need a backup from the last 24 hours
-        if: inputs.step == 'deploy' || (inputs.step == 'fix-staff' && inputs.confirm == 'FIX STAFF')
+        if: inputs.step == 'deploy' || (inputs.step == 'fix-staff' && inputs.confirm == 'FIX STAFF') || (inputs.step == 'move-proofs' && inputs.confirm == 'MOVE PROOFS')
         run: |
           LAST=$(gcloud storage ls "gs://$BACKUP_BUCKET/firestore/" | sed 's#.*/firestore/##; s#/$##' | sort | tail -1)
           echo "Latest backup: $LAST"
@@ -167,6 +171,17 @@ jobs:
           LAST_S=$(TZ=Asia/Kolkata date -d "$(echo "$LAST" | sed 's/_\(..\)\(..\)$/ \1:\2/')" +%s)
           NOW_S=$(date +%s)
           [ $((NOW_S - LAST_S)) -lt 86400 ] || { echo "Latest backup is older than 24 hours. Run step backup again."; exit 1; }
+      - name: Move payment-proof photos out of admission records
+        if: inputs.step == 'move-proofs'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+          CONFIRM: ${{ inputs.confirm }}
+        run: node scripts/move-proofs.mjs
+      - name: Record sizes after the move (read only)
+        if: inputs.step == 'move-proofs' && inputs.confirm == 'MOVE PROOFS'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+        run: node scripts/doc-sizes.mjs
       - name: Build for live
         if: inputs.step == 'deploy'
         run: |

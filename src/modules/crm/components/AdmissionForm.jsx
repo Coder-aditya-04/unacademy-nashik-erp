@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { db } from '../../../firebase';
 import { doc, getDoc, setDoc, updateDoc, Timestamp, arrayUnion, collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { clearAdmissionsCache } from '../../../services/cacheService';
+import { uploadProofDataUrl, newPaymentId } from '../../../services/proofService';
 import { fetchBatches } from '../../../services/batchService';
 import { Card, Avatar, Layer } from '../../../components/j';
 import { useAsk } from '../../../components/j/Ask';
@@ -368,6 +369,15 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
                 }
             }
 
+            // Token proof as a file, not inside the record (Firebase bill, 17 Dec
+            // 2026). If the upload fails (bad network) keep the old inline copy so
+            // the admission is never lost; the clean-up script moves it later.
+            const tokenPaymentId = newPaymentId();
+            let tokenProof = {};
+            if (formData.proofImage) {
+                try { tokenProof = { proofPath: await uploadProofDataUrl(admissionRef.id, tokenPaymentId, formData.proofImage) }; }
+                catch (err) { console.error('Proof upload failed, saving inline', err); tokenProof = { proofImage: formData.proofImage }; }
+            }
             const admissionData = {
                 ...formData,
                 id: admissionId,
@@ -411,12 +421,15 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
 
                 // Payment History
                 payments: [{
+                    id: tokenPaymentId,
                     amount: Number(formData.tokenAmount),
                     date: Timestamp.now(),
                     mode: formData.paymentMode,
                     type: "Token / Booking",
-                    proofImage: formData.proofImage || null
+                    ...tokenProof,
                 }],
+                // Token proof at the top too (Accounts' finalise page reads it there).
+                ...tokenProof,
 
                 createdAt: Timestamp.now(),
                 updatedAt: Timestamp.now(),

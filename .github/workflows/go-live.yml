@@ -151,6 +151,11 @@ jobs:
       - name: Firestore usage and billing settings (read only)
         if: inputs.step == 'usage'
         run: bash scripts/firestore-usage.sh
+      - name: Record sizes (read only)
+        if: inputs.step == 'usage'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+        run: node scripts/doc-sizes.mjs
 
       # ---------- 3. deploy ----------
       - name: Need a backup from the last 24 hours

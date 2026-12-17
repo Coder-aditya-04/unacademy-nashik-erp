@@ -171,6 +171,18 @@ jobs:
           LAST_S=$(TZ=Asia/Kolkata date -d "$(echo "$LAST" | sed 's/_\(..\)\(..\)$/ \1:\2/')" +%s)
           NOW_S=$(date +%s)
           [ $((NOW_S - LAST_S)) -lt 86400 ] || { echo "Latest backup is older than 24 hours. Run step backup again."; exit 1; }
+      - name: Storage rules can read Firestore (needed to open proof files)
+        if: inputs.step == 'move-proofs' || inputs.step == 'usage'
+        run: |
+          # Storage rules check users/{uid} in Firestore before showing a proof.
+          # On live that needs the Storage service agent to hold the "Firebase
+          # Rules Firestore Service Agent" role (17 Dec 2026); without it every
+          # proof file is refused, so never move photos out before it is there.
+          NUM=$(gcloud projects describe "$LIVE_PROJECT" --format='value(projectNumber)')
+          SA="service-$NUM@gcp-sa-firebasestorage.iam.gserviceaccount.com"
+          ROLES=$(gcloud projects get-iam-policy "$LIVE_PROJECT" --flatten='bindings[].members' --filter="bindings.members:serviceAccount:$SA" --format='value(bindings.role)')
+          echo "Roles of $SA:"; echo "$ROLES"
+          echo "$ROLES" | grep -q 'roles/firebaserules.firestoreServiceAgent' || { echo "MISSING: roles/firebaserules.firestoreServiceAgent. Proof files would be unreadable. Not moving anything."; exit 1; }
       - name: Move payment-proof photos out of admission records
         if: inputs.step == 'move-proofs'
         env:

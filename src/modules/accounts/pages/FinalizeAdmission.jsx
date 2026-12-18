@@ -110,6 +110,10 @@ const FinalizeAdmission = ({ userProfile }) => {
             alert("STOP: Enrolment Date is COMPULSORY. Please select a date.");
             return;
         }
+        if (!formData.caste) {
+            alert("STOP: Caste category is COMPULSORY. Please pick one.");
+            return;
+        }
 
         // Empty = assign the next number on save. Typed = validate and reserve it.
         const cleanRoll = String(formData.rollNumber || "").trim();
@@ -298,9 +302,9 @@ const FinalizeAdmission = ({ userProfile }) => {
                             <input type="date" name="dob" value={formData.dob} onChange={handleChange} className="jb-input" /></label>
                         <label className="block"><span className="fa-lab">Gender</span>
                             <select name="gender" value={formData.gender} onChange={handleChange} className="jb-input"><option>Male</option><option>Female</option><option>Other</option></select></label>
-                        <label className="block"><span className="fa-lab">Caste category</span>
-                            <select name="caste" value={formData.caste || ''} onChange={handleChange} className="jb-input">
-                                <option value="">Not given</option>
+                        <label className="block"><span className="fa-lab">Caste category <span style={{ color: 'var(--late)' }}>*</span></span>
+                            <select name="caste" value={formData.caste || ''} onChange={handleChange} required aria-invalid={!formData.caste} className="jb-input">
+                                <option value="">Pick one</option>
                                 {[...new Set([...CASTES, ...(formData.caste ? [formData.caste] : [])])].map(c => <option key={c} value={c}>{c}</option>)}
                             </select></label>
                         <label className="block"><span className="fa-lab">Aadhaar number</span>

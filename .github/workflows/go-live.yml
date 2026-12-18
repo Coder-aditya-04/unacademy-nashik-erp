@@ -10,6 +10,12 @@
 #   fix-staff  - one-off clean-up of duplicate staff logins (16 Dec 2026).
 #                Dry run unless confirm = FIX STAFF; then needs a backup
 #                from the last 24 hours.
+#   usage      - read-only Firestore usage per day (reads by kind, API
+#                calls) and database settings that cost money. Changes nothing.
+#   move-proofs - moves payment-proof photos out of admission records into
+#                Cloud Storage (they made every admissions list ~190 MB).
+#                Dry run unless confirm = MOVE PROOFS; then needs a backup
+#                from the last 24 hours. Amounts are not touched.
 #   3. deploy  - needs confirm = GO LIVE and a backup from the last 24 hours.
 #                Deploys Firestore rules, indexes and Storage rules to live,
 #                then publishes the new web app to GitHub Pages
@@ -22,12 +28,12 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: 'backup, check, deploy, functions or fix-staff'
+        description: 'backup, check, usage, move-proofs, deploy, functions or fix-staff'
         type: choice
-        options: [backup, check, deploy, functions, fix-staff]
+        options: [backup, check, usage, move-proofs, deploy, functions, fix-staff]
         default: backup
       confirm:
-        description: 'deploy / functions: type GO LIVE. fix-staff: type FIX STAFF (empty = dry run)'
+        description: 'deploy / functions: type GO LIVE. fix-staff: type FIX STAFF. move-proofs: type MOVE PROOFS (empty = dry run)'
         type: string
         default: ''
 
@@ -145,9 +151,19 @@ jobs:
           FIREBASE_PROJECT: unacademy-nashik-erp
         run: node scripts/staff-logins.mjs
 
+      # ---------- usage (read only) ----------
+      - name: Firestore usage and billing settings (read only)
+        if: inputs.step == 'usage'
+        run: bash scripts/firestore-usage.sh
+      - name: Record sizes (read only)
+        if: inputs.step == 'usage' || inputs.step == 'move-proofs'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+        run: node scripts/doc-sizes.mjs
+
       # ---------- 3. deploy ----------
       - name: Need a backup from the last 24 hours
-        if: inputs.step == 'deploy' || (inputs.step == 'fix-staff' && inputs.confirm == 'FIX STAFF')
+        if: inputs.step == 'deploy' || (inputs.step == 'fix-staff' && inputs.confirm == 'FIX STAFF') || (inputs.step == 'move-proofs' && inputs.confirm == 'MOVE PROOFS')
         run: |
           LAST=$(gcloud storage ls "gs://$BACKUP_BUCKET/firestore/" | sed 's#.*/firestore/##; s#/$##' | sort | tail -1)
           echo "Latest backup: $LAST"
@@ -155,6 +171,29 @@ jobs:
           LAST_S=$(TZ=Asia/Kolkata date -d "$(echo "$LAST" | sed 's/_\(..\)\(..\)$/ \1:\2/')" +%s)
           NOW_S=$(date +%s)
           [ $((NOW_S - LAST_S)) -lt 86400 ] || { echo "Latest backup is older than 24 hours. Run step backup again."; exit 1; }
+      - name: Storage rules can read Firestore (needed to open proof files)
+        if: inputs.step == 'move-proofs' || inputs.step == 'usage'
+        run: |
+          # Storage rules check users/{uid} in Firestore before showing a proof.
+          # On live that needs the Storage service agent to hold the "Firebase
+          # Rules Firestore Service Agent" role (17 Dec 2026); without it every
+          # proof file is refused, so never move photos out before it is there.
+          NUM=$(gcloud projects describe "$LIVE_PROJECT" --format='value(projectNumber)')
+          SA="service-$NUM@gcp-sa-firebasestorage.iam.gserviceaccount.com"
+          ROLES=$(gcloud projects get-iam-policy "$LIVE_PROJECT" --flatten='bindings[].members' --filter="bindings.members:serviceAccount:$SA" --format='value(bindings.role)')
+          echo "Roles of $SA:"; echo "$ROLES"
+          echo "$ROLES" | grep -q 'roles/firebaserules.firestoreServiceAgent' || { echo "MISSING: roles/firebaserules.firestoreServiceAgent. Proof files would be unreadable. Not moving anything."; exit 1; }
+      - name: Move payment-proof photos out of admission records
+        if: inputs.step == 'move-proofs'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+          CONFIRM: ${{ inputs.confirm }}
+        run: node scripts/move-proofs.mjs
+      - name: Record sizes after the move (read only)
+        if: inputs.step == 'move-proofs' && inputs.confirm == 'MOVE PROOFS'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+        run: node scripts/doc-sizes.mjs
       - name: Build for live
         if: inputs.step == 'deploy'
         run: |

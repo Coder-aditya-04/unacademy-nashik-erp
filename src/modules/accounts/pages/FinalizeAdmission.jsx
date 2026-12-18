@@ -12,6 +12,7 @@ import { Money } from '../../../components/Money';
 import { Ico, ic } from '../../../components/Ico';
 import { CENTERS } from '../../../utils/centers'; // Import centers
 import { shrinkImage } from '../../../utils/shrinkImage';
+import { uploadProofDataUrl, newPaymentId, tokenProofUrl, hasTokenProof } from '../../../services/proofService';
 
 // Same list as the admission form (Aditya, 5 Dec 2026), so the picked caste shows here.
 const CASTES = ['General (Open)', 'OBC', 'SC', 'ST', 'VJ / DT (NT-A)', 'NT-B', 'NT-C', 'NT-D', 'SBC', 'SEBC', 'EWS', 'Other'];
@@ -78,6 +79,8 @@ const FinalizeAdmission = ({ userProfile }) => {
                     })(),
                     proofImage: data.proofImage || ''
                 }));
+                // Token proof saved as a file: fetch a link to show it.
+                if (!data.proofImage && data.proofPath) tokenProofUrl(data).then(u => u && setFormData(prev => ({ ...prev, proofImage: u }))).catch(e => console.error('proof', e));
 
                 // Existing roll is kept. Otherwise the field stays empty and the
                 // next number is assigned on save (see saveAdmissionWithRoll).
@@ -99,7 +102,7 @@ const FinalizeAdmission = ({ userProfile }) => {
         e.preventDefault();
 
         // 2a. MANDATORY CHECKS (User Request)
-        if (!formData.proofImage && !fullData?.proofImage) {
+        if (!formData.proofImage && !hasTokenProof(fullData)) {
             alert("STOP: Proof of Token (Screenshot) is MISSING. Please upload it.");
             return;
         }
@@ -147,7 +150,9 @@ const FinalizeAdmission = ({ userProfile }) => {
                 manualRoll: cleanRoll || null,
                 by: userProfile?.name || "Accounts",
                 buildUpdate: (roll) => ({
-                    ...formData, // Save bio-data updates (includes paymentMode)
+                    // Save bio-data updates (includes paymentMode). Not the proof
+                    // photo: it is saved as a file when picked (proofPath).
+                    ...Object.fromEntries(Object.entries(formData).filter(([k]) => k !== 'proofImage')),
                     // Note: Batch is NOT assigned here.
                     status: "ACTIVE", // Confirmed Admission
                     verifiedBy: userProfile?.name || "Accounts",
@@ -226,9 +231,12 @@ const FinalizeAdmission = ({ userProfile }) => {
         if (!file) return;
         shrinkImage(file).then(async (base64Img) => {
             setFormData({ ...formData, proofImage: base64Img });
-            // Save straight away so it isn't lost on refresh
+            // Save straight away so it isn't lost on refresh. As a file, not
+            // inside the record (Firebase bill, 17 Dec 2026).
             try {
-                await updateDoc(doc(db, "admissions", id), { proofImage: base64Img });
+                const proofPath = await uploadProofDataUrl(id, newPaymentId(), base64Img);
+                await updateDoc(doc(db, "admissions", id), { proofPath });
+                setFullData(prev => (prev ? { ...prev, proofPath } : prev));
                 clearAdmissionsCache();
             } catch (err) {
                 console.error("Auto-save failed:", err);

@@ -491,10 +491,15 @@ export const markVisited = (lead, user, counsellor) => {
 };
 
 // Numbers for one campaign, overall and per caller, from its leads.
-export const campaignStats = (leads) => {
+// team: the campaign's callers, so someone with no leads or calls yet still
+// gets a row (Aditya, 18 Dec 2026). Calls made in TeleCRM before the move go
+// on their own "Before ERP (TeleCRM)" row instead of nobody's.
+export const OLD_ROW = 'Before ERP (TeleCRM)';
+export const campaignStats = (leads, team = []) => {
     const tot = { leads: leads.length, called: 0, calls: 0, connected: 0, talk: 0, hot: 0, visited: 0, admitted: 0, closed: 0 };
     const by = {};
     const person = (name) => (by[name] = by[name] || { name, leads: 0, calls: 0, connected: 0, talk: 0, hot: 0, visited: 0 });
+    team.forEach(t => t?.name && person(t.name));
     leads.forEach(l => {
         const st = STAGE[l.stage || 'NEW'] || {};
         if (l.callCount > 0) tot.called += 1;
@@ -512,12 +517,19 @@ export const campaignStats = (leads) => {
         // Calls made in TeleCRM before the move (imported counts, no call records).
         const here = (l.activity || []).filter(a => a.type === 'CALL' && a.direction !== 'IN').length;
         const old = Math.max(0, (Number(l.callCount) || 0) - here);
-        if (old) { tot.calls += old; tot.connected += Math.min(old, Number(l.connectedCalls) || 0); tot.talk += Number(l.oldTalkSeconds) || 0; }
-        const last = [...(l.activity || [])].reverse().find(a => a.type === 'CALL');
-        if (last && st.hot) person(last.by || 'Team').hot += 1;
-        if (last && VISITED.includes(l.stage)) person(last.by || 'Team').visited += 1;
+        if (old) {
+            const o = person(OLD_ROW), conn = Math.min(old, Number(l.connectedCalls) || 0), talk = Number(l.oldTalkSeconds) || 0;
+            tot.calls += old; tot.connected += conn; tot.talk += talk;
+            o.calls += old; o.connected += conn; o.talk += talk;
+        }
+        // Interested / visited go to whoever called last in the ERP, else to
+        // the lead's caller now.
+        const last = [...(l.activity || [])].reverse().find(a => a.type === 'CALL' && !a.old);
+        const who = last?.by || l.assignedToName;
+        if (who && st.hot) person(who).hot += 1;
+        if (who && VISITED.includes(l.stage)) person(who).visited += 1;
     });
-    return { tot, people: Object.values(by).sort((a, b) => b.calls - a.calls) };
+    return { tot, people: Object.values(by).sort((a, b) => Number(a.name === OLD_ROW) - Number(b.name === OLD_ROW) || b.calls - a.calls || b.leads - a.leads) };
 };
 
 // Old TeleCRM call history (6 Dec 2026): add each lead's past calls, stage

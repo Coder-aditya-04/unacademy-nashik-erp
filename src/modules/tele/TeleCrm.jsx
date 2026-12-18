@@ -608,10 +608,15 @@ const CampaignReport = ({ c, user, admitted, onBack, people, uploads }) => {
     useEffect(() => { let live = true; setLeads(null); fetchCampaignLeads(c.id).then(r => live && setLeads(r)).catch(() => live && setLeads([])); return () => { live = false; }; }, [c.id, tick]);
     const v = useMemo(() => {
         const list = (leads || []).map(l => ({ ...l, admitted: l.stage === 'ENROLLED' || admitted.get(l.id) === true }));
-        return campaignStats(list);
-    }, [leads, admitted]);
-    // Called by their caller since the last hand-over, and still not interested.
-    const recall = (leads || []).filter(l => (l.callCount || 0) > 0 && RECALL.includes(l.stage || 'NEW') && (l.activity || []).slice(-1)[0]?.type === 'CALL');
+        return campaignStats(list, c.team || []);
+    }, [leads, admitted, c.team]);
+    // Called by their caller since the last hand-over, and still not
+    // interested. Leads called only in TeleCRM count too (Aditya, 18 Dec 2026).
+    const recall = (leads || []).filter(l => {
+        if (!((l.callCount || 0) > 0 && RECALL.includes(l.stage || 'NEW'))) return false;
+        const lastMove = [...(l.activity || [])].reverse().find(a => a.type === 'CALL' || a.type === 'HANDOVER');
+        return !lastMove || lastMove.type === 'CALL';
+    });
     const t = v.tot;
 
     const rotate = async () => {

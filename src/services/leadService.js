@@ -394,14 +394,15 @@ export const subscribeToLeads = (userProfile, onUpdate) => {
 
         // Only the leads that can be this BDE's (Firebase bill, 18 Dec 2026):
         // the old listener kept every lead open (up to 5000) to show a few.
-        // Three small live lists - by BDE id, by BDE name, and leads with
-        // source BDE (for older leads that name the BDE only in sourceDetails) -
-        // then the same filter as before.
+        // Small live lists - by BDE id, by BDE name, and by the name in
+        // sourceDetails (older leads) - then the same filter as before. On live
+        // (18 Dec) these cover every lead the old filter showed.
         const ref = collection(db, LEADS_COLLECTION);
         const parts = [
             query(ref, where("bdeId", "==", userProfile.uid)),
             query(ref, where("bdeName", "==", bdeName)),
-            query(ref, where("source", "==", "BDE")),
+            query(ref, where("sourceDetails", "==", bdeName)),
+            query(ref, where("sourceDetails.enteredBy", "==", bdeName)),
         ];
         const lists = parts.map(() => new Map());
         const isMine = (l) => {

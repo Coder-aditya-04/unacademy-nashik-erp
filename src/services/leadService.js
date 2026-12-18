@@ -392,46 +392,50 @@ export const subscribeToLeads = (userProfile, onUpdate) => {
     if (role === 'BDE') {
         const bdeName = userProfile.name.trim();
 
-        // Fix: Fetch latest leads overall and filter client-side to guarantee newest leads show up
-        // This matches the DIRECTOR query and avoids any missing index errors, while preventing
-        // the silent truncation caused by limit(1000) without orderBy.
-        const q = query(
-            collection(db, LEADS_COLLECTION),
-            limit(5000)
-        );
-
-        return onSnapshot(q, (snapshot) => {
-            const rawLeads = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data(),
-                studentName: doc.data().studentName || doc.data().name || "Unknown"
-            }));
-
-            // Client-Side Filter for THIS BDE
-            const myLeads = rawLeads.filter(l => {
-                // Check 1: ID Match
-                if (l.bdeId === userProfile.uid) return true;
-
-                // Check 2: Name Match (Exact or Includes)
-                if (l.bdeName === bdeName) return true;
-
-                // Check 3: Source Details (Legacy) -> "Mukunda" or { enteredBy: "Mukunda" }
-                const sd = l.sourceDetails;
-                if (typeof sd === 'string' && sd.includes(bdeName)) return true;
-                if (typeof sd === 'object' && sd?.enteredBy?.includes(bdeName)) return true;
-
-                return false;
-            });
-
-            // Sort
+        // Only the leads that can be this BDE's (Firebase bill, 18 Dec 2026):
+        // the old listener kept every lead open (up to 5000) to show a few.
+        // Small live lists - by BDE id, by BDE name, and by the name in
+        // sourceDetails (older leads) - then the same filter as before. On live
+        // (18 Dec) these cover every lead the old filter showed.
+        const ref = collection(db, LEADS_COLLECTION);
+        const parts = [
+            query(ref, where("bdeId", "==", userProfile.uid)),
+            query(ref, where("bdeName", "==", bdeName)),
+            query(ref, where("sourceDetails", "==", bdeName)),
+            query(ref, where("sourceDetails.enteredBy", "==", bdeName)),
+        ];
+        const lists = parts.map(() => new Map());
+        const isMine = (l) => {
+            // Check 1: ID Match
+            if (l.bdeId === userProfile.uid) return true;
+            // Check 2: Name Match (Exact or Includes)
+            if (l.bdeName === bdeName) return true;
+            // Check 3: Source Details (Legacy) -> "Mukunda" or { enteredBy: "Mukunda" }
+            const sd = l.sourceDetails;
+            if (typeof sd === 'string' && sd.includes(bdeName)) return true;
+            if (typeof sd === 'object' && sd?.enteredBy?.includes(bdeName)) return true;
+            return false;
+        };
+        const emit = () => {
+            const all = new Map();
+            lists.forEach(m => m.forEach((v, k) => all.set(k, v)));
+            const myLeads = [...all.values()].filter(isMine);
             myLeads.sort((a, b) => {
                 const dateA = a.createdAt?.seconds || (a.createdAt ? new Date(a.createdAt).getTime() / 1000 : 0);
                 const dateB = b.createdAt?.seconds || (b.createdAt ? new Date(b.createdAt).getTime() / 1000 : 0);
                 return dateB - dateA;
             });
             onUpdate(myLeads);
-
-        }, (error) => console.error("BDE Real-time Error:", error));
+        };
+        const stops = parts.map((q, i) => onSnapshot(q, (snapshot) => {
+            lists[i] = new Map(snapshot.docs.map(doc => [doc.id, {
+                id: doc.id,
+                ...doc.data(),
+                studentName: doc.data().studentName || doc.data().name || "Unknown"
+            }]));
+            emit();
+        }, (error) => console.error("BDE Real-time Error:", error)));
+        return () => stops.forEach(stop => stop());
     }
 
     // Fallback for others (One-time fetch)

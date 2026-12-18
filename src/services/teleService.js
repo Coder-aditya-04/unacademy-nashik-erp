@@ -428,7 +428,21 @@ export const fetchLeadCalls = async (teleLeadId, centerId = '') => rows(await ge
 export const fetchCampaignLeads = async (campaignId) => rows(await getDocs(query(collection(db, TELE), where('campaignId', '==', campaignId))));
 
 // The telecalling CRM list: one centre, narrowed by caller / stage / campaign.
-export const fetchTeleLeads = async ({ centerId, assignedTo, stage, campaignId, phone }) => {
+// The same list asked for again within 2 minutes (switching filters back and
+// forth, leaving and coming back) is served from memory: each fetch pays for
+// up to 1,500 leads (Firebase bill, 18 Dec 2026). fresh: true after a change.
+const TELE_LIST_TTL = 2 * 60 * 1000;
+const teleListCache = new Map();
+export const fetchTeleLeads = async (opts, { fresh = false } = {}) => {
+    const key = JSON.stringify([opts.centerId, opts.assignedTo || '', opts.stage || '', opts.campaignId || '', opts.phone || '']);
+    const hit = teleListCache.get(key);
+    if (!fresh && hit && Date.now() - hit.at < TELE_LIST_TTL) return hit.rows.map(r => ({ ...r }));
+    if (fresh) teleListCache.clear();
+    const list = await fetchTeleLeadsNow(opts);
+    teleListCache.set(key, { at: Date.now(), rows: list });
+    return list.map(r => ({ ...r }));
+};
+const fetchTeleLeadsNow = async ({ centerId, assignedTo, stage, campaignId, phone }) => {
     const parts = [where('centerId', '==', centerId)];
     if (phone) parts.push(where('phone', '==', phone));
     if (assignedTo === 'NONE') parts.push(where('assignedTo', '==', null));

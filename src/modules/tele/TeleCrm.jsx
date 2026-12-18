@@ -281,6 +281,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
     const [to, setTo] = useState('');
     const [busy, setBusy] = useState('');
     const [tick, setTick] = useState(0);
+    const tickSeen = useRef(0);
     const [q, setQ] = useState('');
     const [grp, setGrp] = useState('');
     const [fx, setFx] = useState(NO_FILTERS); // TeleCRM-style filters and order
@@ -293,7 +294,10 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
         let live = true;
         setRows(null); setSel([]);
         const phone = f.phone.replace(/\D/g, '').slice(-10);
-        fetchTeleLeads({ centerId: centre, ...f, phone: phone.length === 10 ? phone : '' })
+        // tick moves after an action on the list: then ask the server again.
+        const fresh = tickSeen.current !== tick;
+        tickSeen.current = tick;
+        fetchTeleLeads({ centerId: centre, ...f, phone: phone.length === 10 ? phone : '' }, { fresh })
             .then(r => live && setRows(r.sort((a, b) => (toMs(b.lastCallAt) || toMs(b.createdAt) || 0) - (toMs(a.lastCallAt) || toMs(a.createdAt) || 0))))
             .catch(e => { console.error(e); if (live) setRows([]); });
         return () => { live = false; };

@@ -6,11 +6,12 @@ import { db } from '../firebase';
 import { bumpPerf } from './perfService';
 import {
     collection, doc, getDoc, getDocs, query, where, writeBatch, addDoc, updateDoc, onSnapshot,
-    serverTimestamp, Timestamp, increment, arrayUnion, arrayRemove, limit, getCountFromServer, deleteDoc,
+    serverTimestamp, Timestamp, increment, arrayUnion, arrayRemove, limit, getCountFromServer, deleteDoc, startAfter,
 } from 'firebase/firestore';
 import { STAGE, VISITED } from '../modules/tele/constants';
 import { fromTeleActivity } from '../utils/timeline';
 import { centreIds, managerCentre } from './scope';
+import { nameMatcher } from '../modules/tele/names';
 
 // A Manager may read only their own centre's leads (rules), so every
 // telecalling query that is not already by centre names it for them; without
@@ -460,8 +461,20 @@ const fetchTeleLeadsNow = async ({ centerId, assignedTo, stage, campaignId, phon
     else if (assignedTo) parts.push(where('assignedTo', '==', assignedTo));
     if (stage) parts.push(where('stage', '==', stage));
     if (campaignId) parts.push(where('campaignId', '==', campaignId));
-    return rows(await getDocs(query(collection(db, TELE), ...parts, limit(1500))));
+    // Every lead, read in pages of 1,000 (Aditya, 19 Dec 2026: College Road's
+    // UNSAT campaign has 2,300+ leads and the old 1,500 cap hid the rest).
+    const out = [];
+    let last = null;
+    for (;;) {
+        const snap = await getDocs(query(collection(db, TELE), ...parts, ...(last ? [startAfter(last)] : []), limit(TELE_PAGE)));
+        snap.docs.forEach(d => out.push({ id: d.id, ...d.data() }));
+        if (snap.docs.length < TELE_PAGE || out.length >= TELE_MAX) break;
+        last = snap.docs[snap.docs.length - 1];
+    }
+    return out;
 };
+const TELE_PAGE = 1000;
+export const TELE_MAX = 20000;
 
 // Give leads to another caller for a fresh call. to = {uid, name}, or
 // rotate = team: each lead goes to the next team member after its caller.
@@ -509,7 +522,14 @@ export const OLD_ROW = 'Before ERP (TeleCRM)';
 export const campaignStats = (leads, team = []) => {
     const tot = { leads: leads.length, called: 0, calls: 0, connected: 0, talk: 0, hot: 0, visited: 0, admitted: 0, closed: 0 };
     const by = {};
-    const person = (name) => (by[name] = by[name] || { name, leads: 0, calls: 0, connected: 0, talk: 0, hot: 0, visited: 0 });
+    // One row per person (Aditya, 19 Dec 2026): TeleCRM history carries the
+    // TeleCRM spelling ("Namierah Shah", "Harun Shaikh", "Chetan Mista"), the
+    // ERP has the login name ("Namierah  Shah", "Harun shaikh", "Chetan
+    // Mishra(UN)"). Match on the cleaned name, then on a first name only one
+    // ERP person in this campaign has. Anyone with no ERP match keeps a row.
+    const erp = [...new Set([...team.map(t => t?.name), ...leads.map(l => l.assignedToName)].filter(Boolean))];
+    const resolve = nameMatcher(erp);
+    const person = (raw) => { const name = raw === OLD_ROW ? raw : resolve(raw); return (by[name] = by[name] || { name, leads: 0, calls: 0, connected: 0, talk: 0, hot: 0, visited: 0 }); };
     team.forEach(t => t?.name && person(t.name));
     leads.forEach(l => {
         const st = STAGE[l.stage || 'NEW'] || {};

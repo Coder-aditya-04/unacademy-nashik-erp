@@ -10,6 +10,12 @@ import {
 } from 'firebase/firestore';
 import { STAGE, VISITED } from '../modules/tele/constants';
 import { fromTeleActivity } from '../utils/timeline';
+import { centreIds, managerCentre } from './scope';
+
+// A Manager may read only their own centre's leads (rules), so every
+// telecalling query that is not already by centre names it for them; without
+// it Firestore refuses the whole query and the screen shows 0 (19 Dec 2026).
+const mineOnly = () => (managerCentre() ? [where('centerId', 'in', centreIds(managerCentre()))] : []);
 
 export const TELE = 'tele_leads';
 export const UPLOADS = 'lead_uploads';
@@ -144,7 +150,7 @@ export const fetchTelecallers = async (centerId) => {
         .sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === 'TELECALLER' ? -1 : 1));
 };
 
-export const countAssigned = async (uid) => (await getCountFromServer(query(collection(db, TELE), where('assignedTo', '==', uid)))).data().count;
+export const countAssigned = async (uid) => (await getCountFromServer(query(collection(db, TELE), where('assignedTo', '==', uid), ...mineOnly()))).data().count;
 
 // A Manager's read must name their centre (rules), so pass it when known.
 export const fetchAssignedTo = async (uid, centres = null) => rows(await getDocs(query(collection(db, TELE), where('assignedTo', '==', uid),
@@ -425,7 +431,7 @@ export const updateTeleCounsellor = (teleLeadId, cn) => updateDoc(doc(db, TELE, 
 export const fetchLeadCalls = async (teleLeadId, centerId = '') => rows(await getDocs(query(collection(db, CALLS), where('teleLeadId', '==', teleLeadId), where('centerId', '==', centerId || ''))))
     .sort((a, b) => (a.startedAt?.seconds || 0) - (b.startedAt?.seconds || 0));
 
-export const fetchCampaignLeads = async (campaignId) => rows(await getDocs(query(collection(db, TELE), where('campaignId', '==', campaignId))));
+export const fetchCampaignLeads = async (campaignId) => rows(await getDocs(query(collection(db, TELE), where('campaignId', '==', campaignId), ...mineOnly())));
 
 // The telecalling CRM list: one centre, narrowed by caller / stage / campaign.
 // The same list asked for again within 2 minutes (switching filters back and

@@ -28,12 +28,12 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: 'backup, check, usage, move-proofs, deploy, functions or fix-staff'
+        description: 'backup, check, usage, move-proofs, deploy, functions, fix-staff or tele-reset'
         type: choice
-        options: [backup, check, usage, move-proofs, deploy, functions, fix-staff]
+        options: [backup, check, usage, move-proofs, deploy, functions, fix-staff, tele-reset]
         default: backup
       confirm:
-        description: 'deploy / functions: type GO LIVE. fix-staff: type FIX STAFF. move-proofs: type MOVE PROOFS (empty = dry run)'
+        description: 'deploy / functions: type GO LIVE. fix-staff: type FIX STAFF. tele-reset: type RESET TELE (empty = report only). move-proofs: type MOVE PROOFS (empty = dry run)'
         type: string
         default: ''
 
@@ -166,9 +166,17 @@ jobs:
           FIREBASE_PROJECT: unacademy-nashik-erp
         run: node scripts/bde-leads-check.mjs
 
+      # ---------- telecalling reset (report only unless RESET TELE) ----------
+      - name: Telecalling leads report / reset
+        if: inputs.step == 'tele-reset'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+          CONFIRM: ${{ inputs.confirm }}
+        run: node scripts/tele-reset.mjs
+
       # ---------- 3. deploy ----------
       - name: Need a backup from the last 24 hours
-        if: inputs.step == 'deploy' || (inputs.step == 'fix-staff' && inputs.confirm == 'FIX STAFF') || (inputs.step == 'move-proofs' && inputs.confirm == 'MOVE PROOFS')
+        if: inputs.step == 'deploy' || (inputs.step == 'fix-staff' && inputs.confirm == 'FIX STAFF') || (inputs.step == 'move-proofs' && inputs.confirm == 'MOVE PROOFS') || (inputs.step == 'tele-reset' && inputs.confirm == 'RESET TELE')
         run: |
           LAST=$(gcloud storage ls "gs://$BACKUP_BUCKET/firestore/" | sed 's#.*/firestore/##; s#/$##' | sort | tail -1)
           echo "Latest backup: $LAST"

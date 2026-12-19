@@ -7,6 +7,7 @@ import { processApproval } from '../services/approvalService';
 import { subscribeAdmissions } from '../services/cacheService';
 import { createCounselorAccount, approveUser, rejectUser } from '../services/userService';
 import LoginSheet from '../modules/team/LoginSheet';
+import EditStaffSheet from '../modules/team/EditStaffSheet';
 import PerformanceReport from '../modules/admin/components/PerformanceReport';
 import CounsellorCollectionReport from '../modules/admin/components/CounsellorCollectionReport';
 import { exportToCSV, formatAdmissionsForExport } from '../utils/exportUtils';
@@ -37,6 +38,7 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
     const [teamMembers, setTeamMembers] = useState([]);
     const [isAddUserModalOpen, setIsAddUserModalOpen] = useState(false);
     const [loginOf, setLoginOf] = useState(null); // Team: whose login sheet is open
+    const [editOf, setEditOf] = useState(null); // Team: whose name/role/centre is being edited
     const [isBDEModalOpen, setIsBDEModalOpen] = useState(false); // NEW STATE
     const [reminders, setReminders] = useState([]); // Reminder State
     const [newUser, setNewUser] = useState({ name: '', email: '', password: '' });
@@ -745,6 +747,7 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                                             <span className="hidden sm:inline text-[11.5px] font-bold px-2.5 py-1 rounded-full" style={{ background: { DIRECTOR: 'var(--t-lilac)', MANAGER: 'var(--t-blue)', ACCOUNTANT: 'var(--t-sage)', COUNSELLOR: 'var(--t-butter)' }[String(member.role || '').toUpperCase()] || 'var(--cream)' }}>{String(member.role || '').length <= 3 ? String(member.role).toUpperCase() : String(member.role || '').replace(/_/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase())}</span>
                                             <span className="hidden md:inline w-[120px] text-[12.5px] font-semibold" style={{ color: 'var(--muted)' }}>{ic(({ UN_COLLEGE: 'College Road', UN_NASHIK_RD: 'Nashik Road', PRAYAS: 'Prayaas' })[member.centerId] || member.centerId || '—')}</span>
                                             {member.verified === false && member.isActive !== false && canManage(member) && <button type="button" onClick={() => handleUserApproval(member.uid, true)} className="jb-act jb-act-ink !py-1.5">Approve</button>}
+                                            {canManage(member) && <button type="button" onClick={() => setEditOf(member)} aria-label={`Edit ${member.name}: name, role, centre`} title="Edit name, role, centre" className="w-8 h-8 rounded-full grid place-items-center text-[13px]" style={{ background: 'var(--cream)' }}><Ico e="✏" /></button>}
                                             {canManage(member) && <button type="button" onClick={() => setLoginOf(member)} aria-label={`Login of ${member.name}: password, email, switch off`} title="Password, email, switch off" className="w-8 h-8 rounded-full grid place-items-center text-[13px]" style={{ background: 'var(--cream)' }}><Ico e="🔐" /></button>}
                                         </li>
                                     ))}
@@ -778,6 +781,7 @@ const DirectorDashboard = ({ center, isManager, userProfile, initialTab = 'OVERV
                 )
             }
 
+            {editOf && <EditStaffSheet member={teamMembers.find(m => m.uid === editOf.uid) || editOf} isManager={isManager} editorUid={userProfile?.uid || userProfile?.id} onClose={() => setEditOf(null)} />}
             {loginOf && <LoginSheet member={teamMembers.find(m => m.uid === loginOf.uid) || loginOf} onClose={() => setLoginOf(null)} canSwitch={!isManager} />}
             {
                 isAddUserModalOpen && (

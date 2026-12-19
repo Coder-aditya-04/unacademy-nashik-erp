@@ -1,5 +1,5 @@
 import { db, firebaseConfig, USE_EMULATOR } from '../firebase';
-import { collection, query, where, getDocs, getDoc, doc, setDoc, deleteDoc, updateDoc } from 'firebase/firestore';
+import { collection, query, where, getDocs, getDoc, doc, setDoc, deleteDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { initializeApp } from "firebase/app";
 import { getAuth, createUserWithEmailAndPassword, signOut, connectAuthEmulator } from "firebase/auth";
 
@@ -228,6 +228,23 @@ export const approveUser = async (uid) => {
         console.error("Error approving user:", error);
         throw error;
     }
+};
+
+// Team > Edit (Aditya, 19 Dec 2026): fix a staff member's name, role or
+// centre. Only the fields that changed are written, so a Manager's edit
+// stays inside what the rules allow (name and role, own centre).
+// Old admissions, receipts and leads keep the name they were saved with.
+export const updateStaffProfile = async (uid, changes, editorUid) => {
+    const patch = {};
+    for (const k of ['name', 'role', 'centerId']) {
+        if (changes[k] !== undefined) patch[k] = k === 'name' ? String(changes[k]).trim().replace(/\s+/g, ' ') : changes[k];
+    }
+    if (patch.name === '') throw new Error('Name cannot be empty.');
+    if (!Object.keys(patch).length) return false;
+    patch.editedAt = serverTimestamp();
+    if (editorUid) patch.editedBy = editorUid;
+    await updateDoc(doc(db, 'users', uid), patch);
+    return true;
 };
 
 export const rejectUser = async (uid) => {

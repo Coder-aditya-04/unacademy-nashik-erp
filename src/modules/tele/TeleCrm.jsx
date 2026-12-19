@@ -23,7 +23,7 @@ import { db } from '../../firebase';
 import { centreIds, managerCentre } from '../../services/scope';
 import {
     subscribeCampaigns, campaignPool, createCampaign, setCampaignStatus, fetchCampaignLeads,
-    fetchTeleLeads, restoreTeleLead, handOver, markVisited, campaignStats, addToCampaign, updateCampaign, fetchLeadCalls, updateTeleCounsellor,
+    fetchTeleLeads, TELE_MAX, restoreTeleLead, handOver, markVisited, campaignStats, addToCampaign, updateCampaign, fetchLeadCalls, updateTeleCounsellor,
 } from '../../services/teleService';
 import { STAGE, STAGES } from './constants';
 import { Ico, ic } from '../../components/Ico';
@@ -375,7 +375,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                 {arch && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--t-butter)' }}><Ico e="🗂️" /> Archived: 3 different people marked these Lost, Not interested or another ending stage, so they are hidden from every list and queue. They are not deleted, and a new upload with the same number is still caught as a duplicate.</p>}
                 {rows !== null && (
                     <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>
-                        {shown.length.toLocaleString('en-IN')} leads{ic(rows.length >= 1500 ? ' (first 1,500: narrow the filters to see the rest)' : '')}
+                        {shown.length.toLocaleString('en-IN')} leads{ic(rows.length >= TELE_MAX ? ` (first ${TELE_MAX.toLocaleString('en-IN')}: narrow the filters to see the rest)` : '')}
                     </p>
                 )}
                 {!arch && activeRows.length > 0 && <div className="mt-3"><GroupTotals leads={activeRows} picked={grp} onPick={setGrp} /></div>}
@@ -383,7 +383,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
             {!arch && activeRows.length > 0 && (
                 <div className="jb-grid21">
                     <Card title="Follow-ups" sub="Call-backs promised, per caller">
-                        <FollowUps leads={activeRows} />
+                        <FollowUps leads={activeRows} people={f.assignedTo ? [] : (people || []).map(p => p.name)} />
                     </Card>
                     <Card title="Why leads were lost" sub="Reason picked when a lead was set to Lost">
                         <BarList rows={lostReasonRows(activeRows)} empty="No lost leads here." />
@@ -678,7 +678,7 @@ const CampaignReport = ({ c, user, admitted, onBack, people, uploads }) => {
                         <Card title="Call results" sub="Every call in this campaign"><BarList rows={resultRows(leads)} empty="No calls yet." /></Card>
                     </div>
                     <Card title="Why leads were lost" sub="Lost reasons in this campaign"><BarList rows={lostReasonRows(leads)} empty="No lost leads in this campaign." /></Card>
-                    <Card title="Follow-ups" sub="Call-backs promised in this campaign, per caller"><FollowUps leads={leads} /></Card>
+                    <Card title="Follow-ups" sub="Call-backs promised in this campaign, per caller"><FollowUps leads={leads} people={(c.team || []).map(t => t.name)} /></Card>
                     <Card title="Where the leads are" sub="Stage of every lead in this campaign">
                         <div className="flex flex-wrap gap-2">
                             {STAGES.map(s => { const k = (leads || []).filter(l => (l.stage || 'NEW') === s.id).length; return k ? <span key={s.id} className="flex items-center gap-1.5"><Chip stage={s.id} /><b className="tabular-nums text-[13px]">{ic(k)}</b></span> : null; })}

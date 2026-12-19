@@ -12,6 +12,9 @@ import { CENTRES, CENTRE_NAME, centreOf, isLive, phoneOf, programLabel, dateLabe
 import { toMs, inr } from '../../components/j/util';
 import { dueInfo } from '../../utils/recovery';
 import { Ico, ic } from '../../components/Ico';
+import { useAcademicYear } from '../../components/AcademicYear';
+import { inBatchYear } from '../../utils/batchYear';
+import { admissionSession } from '../../utils/academicYear';
 
 const fillTone = (pct) => (pct >= 90 ? 'var(--late)' : pct >= 60 ? 'var(--ok)' : '#C9A646');
 
@@ -60,6 +63,7 @@ const BatchesHome = ({ userProfile, onManage }) => {
     const [search, setSearch] = useState('');
     const [lens, setLens] = useState('FEES');
     const [now] = useState(() => Date.now());
+    const { session: year } = useAcademicYear();
 
     useEffect(() => subscribeToBatches(scope === 'ALL' ? null : scope, (b) => setBatches(b || [])), [scope]);
     useEffect(() => {
@@ -70,7 +74,7 @@ const BatchesHome = ({ userProfile, onManage }) => {
     const v = useMemo(() => {
         const live = admissions.filter(isLive);
         const rows = (batches || [])
-            .filter(b => centre === 'ALL' || centreOf({ centerId: b.centerId }) === centre)
+            .filter(b => (centre === 'ALL' || centreOf({ centerId: b.centerId }) === centre) && inBatchYear(b, year))
             .map(b => {
                 const students = live.filter(a => a.batchAssigned === b.name);
                 const capacity = Number(b.capacity || b.totalSeats) || 60;
@@ -78,11 +82,11 @@ const BatchesHome = ({ userProfile, onManage }) => {
             })
             .sort((a, b) => (a.status === 'ACTIVE' ? 0 : 1) - (b.status === 'ACTIVE' ? 0 : 1) || b.pct - a.pct);
         const names = new Set((batches || []).map(b => b.name));
-        const unassigned = live.filter(a => (centre === 'ALL' || centreOf(a) === centre) && (!a.batchAssigned || !names.has(a.batchAssigned)));
+        const unassigned = live.filter(a => (centre === 'ALL' || centreOf(a) === centre) && (year === 'ALL' || admissionSession(a) === year) && (!a.batchAssigned || !names.has(a.batchAssigned)));
         const seats = rows.reduce((s, r) => s + r.capacity, 0);
         const filled = rows.reduce((s, r) => s + Math.min(r.filled, r.capacity), 0);
         return { rows, unassigned, seats, filled, full: rows.filter(r => r.pct >= 90).length };
-    }, [batches, admissions, centre]);
+    }, [batches, admissions, centre, year]);
 
     const sel = v.rows.find(r => r.id === selId) || v.rows[0];
     const vias = [...new Set((sel?.students || []).map(srcOf))];
@@ -117,7 +121,7 @@ const BatchesHome = ({ userProfile, onManage }) => {
             </div>
 
             {v.rows.length === 0 ? (
-                <Card><Empty emoji="🏫">No batches yet. Use Manage batches to add the first one.</Empty></Card>
+                <Card><Empty emoji="🏫">{year === 'ALL' ? 'No batches yet. Use Manage batches to add the first one.' : `No batches starting in ${year}. Pick another year at the top, or add one in Manage batches.`}</Empty></Card>
             ) : (
                 <div className="jb-grid21">
                     <div className="space-y-5 min-w-0">

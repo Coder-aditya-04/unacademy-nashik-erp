@@ -4,6 +4,8 @@ import { createBatch, updateBatch, deleteBatch, fetchRealBatchEnrollments, subsc
 import { Plus, Trash2, Edit, Save, X, Users, Upload, Image as ImageIcon, Loader2, GraduationCap, TrendingUp } from 'lucide-react';
 import { Card, Tile, Count, Seg } from '../../../components/j';
 import { Ico, ic } from '../../../components/Ico';
+import { useAcademicYear } from '../../../components/AcademicYear';
+import { inBatchYear } from '../../../utils/batchYear';
 
 const SUBJECTS = ["Physics", "Chemistry", "Mathematics", "Botany", "Zoology", "Mental Ability"];
 
@@ -24,6 +26,8 @@ const BatchManager = ({ userProfile }) => {
     const [searchQuery, setSearchQuery] = useState('');
 
     const isDirector = userProfile?.role?.toUpperCase() === 'DIRECTOR';
+    // Only batches of the year picked in the header (Aditya, 19 Dec 2026).
+    const { session: year } = useAcademicYear();
 
     // Form State
     const [formData, setFormData] = useState({
@@ -334,7 +338,7 @@ const BatchManager = ({ userProfile }) => {
     const shown = (Array.isArray(batches) ? batches : []).filter(b => {
         const matchesCenter = (!isDirector || viewCenter === 'ALL' || (b.centerId || "UN_COLLEGE").trim() === viewCenter);
         const matchesSearch = b.name?.toLowerCase().includes(searchQuery.toLowerCase()) || b.course?.toLowerCase().includes(searchQuery.toLowerCase());
-        return matchesCenter && matchesSearch;
+        return matchesCenter && matchesSearch && inBatchYear(b, year);
     });
     const seatsTotal = shown.reduce((x, b) => x + (Number(b.totalSeats || b.capacity) || 0), 0);
     const enrolledAll = shown.reduce((sum, b) => sum + (enrollments[b.name] || 0), 0);
@@ -383,7 +387,7 @@ const BatchManager = ({ userProfile }) => {
                                                 {Array.isArray(batches) && batches.filter(b => {
                             const matchesCenter = (!isDirector || viewCenter === 'ALL' || (b.centerId || "UN_COLLEGE").trim() === viewCenter);
                             const matchesSearch = b.name?.toLowerCase().includes(searchQuery.toLowerCase()) || b.course?.toLowerCase().includes(searchQuery.toLowerCase());
-                            return matchesCenter && matchesSearch;
+                            return matchesCenter && matchesSearch && inBatchYear(b, year);
                         }).map(batch => {
                             // PREPARE FACULTY LIST SAFELY
                             let facultyList = [];

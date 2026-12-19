@@ -92,6 +92,11 @@ service cloud.firestore {
           && profile.get('centerId', '').upper() == getCenterId();
     }
 
+    // Roles a centre Manager may hand out (Add staff login and Team > Edit).
+    function isCentreStaffRole(r) {
+      return r is string && r.upper() in ['COUNSELOR', 'COUNSELLOR', 'STAFF', 'FRONT_DESK', 'BDE', 'RECOVERY', 'TELECALLER', 'INVENTORY'];
+    }
+
     function isDirectorDoc() {
       return resource.data.get('role', '').upper() == 'DIRECTOR';
     }
@@ -129,7 +134,16 @@ service cloud.firestore {
       allow update: if isDirector()
                     || (isManager() && userId == 'metadata_bde_list')
                     || (isManager() && !isDirectorDoc() && sameCentreAsMe(resource.data)
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['verified']));
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['verified']))
+                    // Team > Edit (Aditya, 19 Dec): a Manager fixes the name or
+                    // the working role of their own centre's staff. Never their
+                    // own profile, never into or out of Manager / Accountant /
+                    // Director, and the centre stays the same.
+                    || (isManager() && userId != request.auth.uid && !isDirectorDoc()
+                        && sameCentreAsMe(resource.data)
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'role', 'editedAt', 'editedBy'])
+                        && isCentreStaffRole(resource.data.get('role', ''))
+                        && isCentreStaffRole(request.resource.data.get('role', '')));
       allow delete: if isDirector();
 
       // NEW: SESSIONS Sub-collection (Device Tracking)

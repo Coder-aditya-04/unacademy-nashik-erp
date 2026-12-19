@@ -65,6 +65,15 @@ await t('manager cannot promote self to director', updateDoc(doc(mgr, 'users', '
 await t('manager cannot promote others to director (any case)', updateDoc(doc(mgr, 'users', 'staff1'), { role: 'director' }), false);
 await t('manager cannot edit a director profile', updateDoc(doc(mgr, 'users', 'dir1'), { verified: false }), false);
 await t('manager cannot create a director profile', setDoc(doc(mgr, 'users', 'x1'), { role: 'DIRECTOR', verified: true }), false);
+await t('manager renames own-centre staff', updateDoc(doc(mgr, 'users', 'staff1'), { name: 'Asha K' }), true);
+await t('manager moves own-centre staff to telecaller', updateDoc(doc(mgr, 'users', 'staff1'), { role: 'TELECALLER', editedBy: 'mgr1' }), true);
+await t('manager cannot make staff a manager', updateDoc(doc(mgr, 'users', 'staff3'), { role: 'MANAGER' }), false);
+await t('manager cannot make staff an accountant', updateDoc(doc(mgr, 'users', 'staff3'), { role: 'ACCOUNTANT' }), false);
+await t('manager cannot edit an accountant', updateDoc(doc(mgr, 'users', 'acc1'), { name: 'X' }), false);
+await t('manager cannot edit other centre staff', updateDoc(doc(mgr, 'users', 'staff2'), { name: 'X' }), false);
+await t('manager cannot move staff to another centre', updateDoc(doc(mgr, 'users', 'staff3'), { centerId: 'UN_NASHIK_RD' }), false);
+await t('manager cannot edit own name or role', updateDoc(doc(mgr, 'users', 'mgr1'), { name: 'Boss' }), false);
+await t('director edits name, role and centre', updateDoc(doc(dir, 'users', 'staff2'), { name: 'B', role: 'TELECALLER', centerId: 'UN_COLLEGE' }), true);
 await t('director can promote', updateDoc(doc(dir, 'users', 'staff3'), { role: 'MANAGER' }), true);
 await t('self-register as lowercase director refused', setDoc(doc(newbie, 'users', 'newbie'), { role: 'director', verified: false }), false);
 await t('self-register as counsellor allowed', setDoc(doc(newbie, 'users', 'newbie'), { role: 'COUNSELLOR', verified: false }), true);

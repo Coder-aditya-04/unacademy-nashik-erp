@@ -38,7 +38,9 @@ export const setStaffActive = async (uid, active) => {
     if (code.endsWith('permission-denied') || code.endsWith('invalid-argument')) throw e;
     // Server function not deployed yet: Director-only direct write (rules).
     await updateDoc(doc(db, 'users', uid), { isActive: !!active });
-    return { ok: true, note: active ? 'Switched on' : 'Switched off (login still works until the developer sets up login changes)' };
+    return { ok: true, note: active
+      ? 'Switched on in the ERP. If this login was blocked before, ask the developer to unblock it (sign-in stays blocked until then).'
+      : 'Switched off (login still works until the developer sets up login changes)' };
   }
 };
 

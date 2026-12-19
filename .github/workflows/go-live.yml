@@ -28,12 +28,12 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: 'backup, check, usage, move-proofs, deploy, functions, fix-staff or tele-reset'
+        description: 'backup, check, usage, move-proofs, deploy, functions, fix-staff, tele-reset or enable-logins'
         type: choice
-        options: [backup, check, usage, move-proofs, deploy, functions, fix-staff, tele-reset]
+        options: [backup, check, usage, move-proofs, deploy, functions, fix-staff, tele-reset, enable-logins]
         default: backup
       confirm:
-        description: 'deploy / functions: type GO LIVE. fix-staff: type FIX STAFF. tele-reset: type RESET TELE (empty = report only). move-proofs: type MOVE PROOFS (empty = dry run)'
+        description: 'deploy / functions: type GO LIVE. fix-staff: type FIX STAFF. tele-reset: type RESET TELE (empty = report only). enable-logins: type ENABLE LOGINS (empty = report only). move-proofs: type MOVE PROOFS (empty = dry run)'
         type: string
         default: ''
 
@@ -176,7 +176,7 @@ jobs:
 
       # ---------- 3. deploy ----------
       - name: Need a backup from the last 24 hours
-        if: inputs.step == 'deploy' || (inputs.step == 'fix-staff' && inputs.confirm == 'FIX STAFF') || (inputs.step == 'move-proofs' && inputs.confirm == 'MOVE PROOFS') || (inputs.step == 'tele-reset' && inputs.confirm == 'RESET TELE')
+        if: inputs.step == 'deploy' || (inputs.step == 'fix-staff' && inputs.confirm == 'FIX STAFF') || (inputs.step == 'move-proofs' && inputs.confirm == 'MOVE PROOFS') || (inputs.step == 'tele-reset' && inputs.confirm == 'RESET TELE') || (inputs.step == 'enable-logins' && inputs.confirm == 'ENABLE LOGINS')
         run: |
           LAST=$(gcloud storage ls "gs://$BACKUP_BUCKET/firestore/" | sed 's#.*/firestore/##; s#/$##' | sort | tail -1)
           echo "Latest backup: $LAST"
@@ -184,6 +184,14 @@ jobs:
           LAST_S=$(TZ=Asia/Kolkata date -d "$(echo "$LAST" | sed 's/_\(..\)\(..\)$/ \1:\2/')" +%s)
           NOW_S=$(date +%s)
           [ $((NOW_S - LAST_S)) -lt 86400 ] || { echo "Latest backup is older than 24 hours. Run step backup again."; exit 1; }
+      # ---------- switched-on staff who still cannot sign in ----------
+      - name: Enable logins of switched-on staff (report only unless ENABLE LOGINS)
+        if: inputs.step == 'enable-logins'
+        env:
+          FIREBASE_PROJECT: unacademy-nashik-erp
+          CONFIRM: ${{ inputs.confirm }}
+        run: node scripts/enable-logins.mjs
+
       - name: Storage rules can read Firestore (needed to open proof files)
         if: inputs.step == 'move-proofs' || inputs.step == 'usage'
         run: |

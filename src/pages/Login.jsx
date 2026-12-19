@@ -86,7 +86,11 @@ const Login = () => {
             await checkUserProfile(userCredential.user.uid);
         } catch (err) {
             console.error("Login Error:", err);
-            setError("Invalid credentials. Please contact Administrator.");
+            // A blocked login used to show "Invalid credentials" even with the
+            // right password, so the person kept retrying. Say what it is.
+            setError(err?.code === 'auth/user-disabled'
+                ? 'This login is blocked. Ask the Director to switch it on again.'
+                : "Invalid credentials. Please contact Administrator.");
             setLoading(false);
         }
     };
@@ -100,7 +104,9 @@ const Login = () => {
             await checkUserProfile(result.user.uid);
         } catch (err) {
             console.error("Google Login Error:", err);
-            setError("Google Sign-In failed: " + err.message);
+            setError(err?.code === 'auth/user-disabled'
+                ? 'This login is blocked. Ask the Director to switch it on again.'
+                : "Google Sign-In failed: " + err.message);
             setLoading(false);
         }
     };

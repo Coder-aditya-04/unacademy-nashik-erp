@@ -11,7 +11,7 @@ import { buildRecoveryList, dueInfo } from '../../utils/recovery';
 import { Seg, Card, Empty, Contact, Avatar, Count } from '../../components/j';
 import { useToast } from '../../components/j/context';
 import { inr, lakh, toMs, DAY, dayStart } from '../../components/j/util';
-import { CENTRES, CENTRE_NAME, centreOf, paymentsOf, phoneOf, programLabel, dateLabel, ago } from '../j/data';
+import { CENTRES, CENTRE_NAME, centreOf, paymentsOf, phoneOf, programLabel, dateLabel, ago, balanceOf } from '../j/data';
 import { Ico, ic } from '../../components/Ico';
 
 const AGES = [
@@ -118,6 +118,9 @@ const Dossier = ({ a, userProfile, onSaved }) => {
                     <p className="text-[12.5px] truncate" style={{ color: 'var(--muted)' }}>{programLabel(a.program)} · {ic(CENTRE_NAME[centreOf(a)])}{ic(a.rollNumber ? ` · ${a.rollNumber}` : '')}</p>
                 </Link>
             </div>
+            <Link to={`/staff/student/${a.id}`} state={{ tab: 'fees' }} className="jb-act jb-act-line w-full justify-center !py-2.5 mt-3">
+                <Ico e="🎓" /> Open full profile · fees, receipts, history
+            </Link>
             <div className="flex items-end justify-between mt-4">
                 <div><p className="text-[12px]" style={{ color: 'var(--muted)' }}>Overdue</p><p className="text-[30px] font-extrabold leading-none">{inr(d.balance)}</p></div>
                 <span className="jb-tag jb-tag-late">{ic(d.daysOverdue)} days late</span>
@@ -206,7 +209,11 @@ const RecoveryDesk = ({ userProfile }) => {
             .sort((x, y) => x.d.promisedDate - y.d.promisedDate);
         const manager = overdue.filter(r => /needs manager|discontinue/i.test(r.d.lastNote?.outcome || ''));
         const ages = AGES.slice(1).map(g => { const rs = overdue.filter(r => g.test(r.d)); return { ...g, n: rs.length, amt: rs.reduce((x, r) => x + r.d.balance, 0) }; });
-        return { overdue, calls, left, promises, manager, ages, total: overdue.reduce((x, r) => x + r.d.balance, 0), called: overdue.length - left, broken: overdue.filter(r => r.d.promiseBroken).length };
+        // Search also finds students who are not overdue (paid up, left, refunded),
+        // so Recovery can open anyone's full profile and payment history.
+        const overdueIds = new Set(overdue.map(r => r.a.id));
+        const others = search.trim() ? list.filter(a => !overdueIds.has(a.id)).slice(0, 12) : [];
+        return { overdue, calls, left, promises, manager, ages, others, total: overdue.reduce((x, r) => x + r.d.balance, 0), called: overdue.length - left, broken: overdue.filter(r => r.d.promiseBroken).length };
     }, [admissions, centre, age, search, now]);
 
     const sel = v.calls.find(r => r.a.id === selId) || v.calls[0] || null;
@@ -259,6 +266,26 @@ const RecoveryDesk = ({ userProfile }) => {
                     </div>
                 </div>
 
+                {v.others.length > 0 && (
+                    <Card title="Other students" sub="Not overdue now. Tap to open the full profile and payment history.">
+                        <ul className="flex flex-col gap-1">
+                            {v.others.map(a => (
+                                <li key={a.id}>
+                                    <Link to={`/staff/student/${a.id}`} state={{ tab: 'fees' }} className="jb-row flex items-center gap-3 px-2.5 py-2.5 rounded-2xl">
+                                        <Avatar name={a.studentName} size={36} />
+                                        <div className="flex-1 min-w-0">
+                                            <b className="text-[14px]">{ic(a.studentName)}</b>
+                                            <p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>{programLabel(a.program)} · {ic(CENTRE_NAME[centreOf(a)])}{ic(a.rollNumber ? ` · ${a.rollNumber}` : '')}</p>
+                                        </div>
+                                        <span className="text-[12.5px] font-bold whitespace-nowrap" style={{ color: balanceOf(a) > 0 ? 'var(--ink)' : 'var(--ok)' }}>{ic(balanceOf(a) > 0 ? `${inr(balanceOf(a))} left` : 'Fully paid')}</span>
+                                        <span aria-hidden="true" style={{ color: 'var(--muted)' }}>›</span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    </Card>
+                )}
+
                 <div className="jb-grid21">
                     <div className="flex flex-col gap-4 min-w-0">
                         <Card title="Call list" sub="Not yet called today first, then highest risk" delay={120}
@@ -282,6 +309,8 @@ const RecoveryDesk = ({ userProfile }) => {
                                             <b className="text-[14.5px] min-w-[74px] text-right">{inr(r.d.balance)}</b>
                                             <Contact name={r.a.studentName} phone={phoneOf(r.a)} size="sm"
                                                 message={`Namaste, a reminder from Unacademy Nashik: ${r.a.studentName}'s fee of ${inr(r.d.balance)} is pending. Please pay at the earliest or call us. Thank you.`} />
+                                            <Link to={`/staff/student/${r.a.id}`} state={{ tab: 'fees' }} onClick={e => e.stopPropagation()} title={`Open ${r.a.studentName}'s profile`} aria-label={`Open ${r.a.studentName}'s full profile`}
+                                                className="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ background: 'var(--cream2)' }}><Ico e="👤" /></Link>
                                         </li>
                                     );
                                 })}

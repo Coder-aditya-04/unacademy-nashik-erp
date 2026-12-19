@@ -11,6 +11,7 @@ import {
 import { STAGE, VISITED } from '../modules/tele/constants';
 import { fromTeleActivity } from '../utils/timeline';
 import { centreIds, managerCentre } from './scope';
+import { nameMatcher } from '../modules/tele/names';
 
 // A Manager may read only their own centre's leads (rules), so every
 // telecalling query that is not already by centre names it for them; without
@@ -521,7 +522,14 @@ export const OLD_ROW = 'Before ERP (TeleCRM)';
 export const campaignStats = (leads, team = []) => {
     const tot = { leads: leads.length, called: 0, calls: 0, connected: 0, talk: 0, hot: 0, visited: 0, admitted: 0, closed: 0 };
     const by = {};
-    const person = (name) => (by[name] = by[name] || { name, leads: 0, calls: 0, connected: 0, talk: 0, hot: 0, visited: 0 });
+    // One row per person (Aditya, 19 Dec 2026): TeleCRM history carries the
+    // TeleCRM spelling ("Namierah Shah", "Harun Shaikh", "Chetan Mista"), the
+    // ERP has the login name ("Namierah  Shah", "Harun shaikh", "Chetan
+    // Mishra(UN)"). Match on the cleaned name, then on a first name only one
+    // ERP person in this campaign has. Anyone with no ERP match keeps a row.
+    const erp = [...new Set([...team.map(t => t?.name), ...leads.map(l => l.assignedToName)].filter(Boolean))];
+    const resolve = nameMatcher(erp);
+    const person = (raw) => { const name = raw === OLD_ROW ? raw : resolve(raw); return (by[name] = by[name] || { name, leads: 0, calls: 0, connected: 0, talk: 0, hot: 0, visited: 0 }); };
     team.forEach(t => t?.name && person(t.name));
     leads.forEach(l => {
         const st = STAGE[l.stage || 'NEW'] || {};

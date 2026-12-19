@@ -297,10 +297,15 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                 {people.length === 0 ? <Empty emoji="🎧">No telecallers yet.</Empty> : (
                     <div className="space-y-2">
                         {people.map(p => (
-                            <div key={p.uid} className="flex items-center gap-3 rounded-2xl px-3 py-2" style={{ background: 'var(--cream)' }}>
+                            // Name and count on one line, the buttons below, so a narrow
+                            // card never squeezes the name (Aditya, 19 Dec 2026).
+                            <div key={p.uid} className="rounded-2xl px-3 py-2" style={{ background: 'var(--cream)' }}>
+                                <div className="flex items-center gap-3">
                                 <Avatar name={p.name} size={32} />
-                                <span className="flex-1 min-w-0"><b className="block text-[13.5px] truncate">{ic(p.name)}</b><span className="text-[12px]" style={{ color: 'var(--muted)' }}>{ic(CENTRE_NAME[p.centerId] || p.centerId)}</span></span>
-                                <b className="tabular-nums">{ic(load[p.uid] ?? '…')}</b>
+                                <span className="flex-1 min-w-0"><b className="block text-[13.5px] truncate">{ic(p.name)}</b><span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{ic(CENTRE_NAME[p.centerId] || p.centerId)}</span></span>
+                                <span className="shrink-0 text-right"><b className="block tabular-nums text-[16px] leading-tight">{ic(load[p.uid] ?? '…')}</b><span className="text-[11px]" style={{ color: 'var(--muted)' }}>leads</span></span>
+                                </div>
+                                <div className="flex flex-wrap justify-end gap-2 mt-2">
                                 {giveFrom === p.uid ? (
                                     <select autoFocus defaultValue="" disabled={busy} onChange={e => giveTo(p, e.target.value)} onBlur={() => !busy && setGiveFrom('')} className="jb-act jb-act-line" style={{ padding: '5px 9px', fontSize: 12 }} aria-label={`Give ${p.name}'s uncalled leads to`}>
                                         <option value="" disabled>Give to…</option>
@@ -310,6 +315,7 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                                     <button type="button" className="jb-act jb-act-line" style={{ padding: '5px 9px', fontSize: 12 }} onClick={() => setGiveFrom(p.uid)}>Give uncalled to…</button>
                                 )}
                                 <button type="button" className="jb-act jb-act-line" style={{ padding: '5px 9px', fontSize: 12 }} onClick={() => takeBack(p)}>Take back uncalled</button>
+                                </div>
                             </div>
                         ))}
                     </div>

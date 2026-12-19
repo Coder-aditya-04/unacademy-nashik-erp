@@ -43,10 +43,13 @@ export const ownerMatch = (owner, people = []) => {
         || people.find(p => String(p.name || '').trim().toLowerCase().split(/\s+/)[0] === o.split(/\s+/)[0]) || null;
 };
 
-export const importLeads = async ({ leads, fileName, uploadName, centerId, user, skipped, people = [], campaign = null }, onProgress = () => {}) => {
-    // campaign = {id, name, team, total}: leads with no old caller are shared
-    // out equally to the campaign's team straight away (Aditya, 6 Dec 2026).
-    const team = campaign?.team || [];
+export const importLeads = async ({ leads, fileName, uploadName, centerId, user, skipped, people = [], campaign = null, share = false }, onProgress = () => {}) => {
+    // campaign = {id, name, team, total}. A lead whose old TeleCRM caller
+    // matches a caller goes to that caller. The rest wait unassigned for the
+    // Manager to give out in Allocate (Aditya, 19 Dec 2026: Managers want to
+    // choose, e.g. skip a caller who is absent). share: true splits them
+    // equally across the campaign's team straight away, as before.
+    const team = share ? (campaign?.team || []) : [];
     let turn = Number(campaign?.total) || 0;
     const up = await addDoc(collection(db, UPLOADS), {
         fileName, name: uploadName || fileName, centerId, total: leads.length, saved: 0,
@@ -77,7 +80,7 @@ export const importLeads = async ({ leads, fileName, uploadName, centerId, user,
     }
     await updateDoc(up, { saved, matched, status: 'DONE', ...(campaign ? { campaignId: campaign.id } : {}) });
     if (campaign) await updateDoc(doc(db, CAMPAIGNS, campaign.id), { total: increment(saved), uploadIds: arrayUnion(up.id) });
-    return { id: up.id, saved, matched, shared: campaign ? saved - matched : 0 };
+    return { id: up.id, saved, matched, shared: team.length ? saved - matched : 0 };
 };
 
 export const subscribeUploads = (centerId, cb) => onSnapshot(
@@ -154,7 +157,7 @@ export const countAssigned = async (uid) => (await getCountFromServer(query(coll
 
 // A Manager's read must name their centre (rules), so pass it when known.
 export const fetchAssignedTo = async (uid, centres = null) => rows(await getDocs(query(collection(db, TELE), where('assignedTo', '==', uid),
-    ...(centres && centres.length ? [where('centerId', 'in', centres)] : []))));
+    ...(centres && centres.length ? [where('centerId', 'in', centres)] : mineOnly()))));
 
 // plan = { uid: [leadIds] }, names = { uid: name }; uid null = take back.
 export const allocate = async (plan, names, user) => {
@@ -347,11 +350,13 @@ export const campaignPool = async (centerId, uploadIds = [], stages = ['NEW']) =
     const all = uploadIds.length
         ? (await Promise.all(uploadIds.map(u => fetchUnassigned(centerId, u)))).flat()
         : await fetchUnassigned(centerId, null);
-    return all.filter(l => stages.includes(l.stage || 'NEW'));
+    return all.filter(l => !l.campaignId && stages.includes(l.stage || 'NEW'));
 };
 
-// team: [{uid, name}]; leads: pool leads (already filtered); shared round robin.
-export const createCampaign = async ({ name, centerId, team, leads, uploadIds = [], stages = [], user }) => {
+// team: [{uid, name}]; leads: pool leads (already filtered). share: true
+// gives them out round robin; otherwise they join the campaign unassigned
+// and the Manager gives them out in Allocate.
+export const createCampaign = async ({ name, centerId, team, leads, uploadIds = [], stages = [], user, share = false }) => {
     const n = String(name || '').trim();
     if (!n) throw new Error('Give the campaign a name.');
     if (!team.length) throw new Error('Pick at least one caller for the team.');
@@ -365,8 +370,8 @@ export const createCampaign = async ({ name, centerId, team, leads, uploadIds = 
         leads.slice(i, i + CHUNK).forEach((l, j) => {
             const t = team[(i + j) % team.length];
             batch.update(doc(db, TELE, l.id), {
-                campaignId: ref.id, campaignName: n.slice(0, 80), assignedTo: t.uid, assignedToName: t.name,
-                allocatedAt: at, allocatedBy: user?.name || 'Team',
+                campaignId: ref.id, campaignName: n.slice(0, 80),
+                ...(share ? { assignedTo: t.uid, assignedToName: t.name, allocatedAt: at, allocatedBy: user?.name || 'Team' } : {}),
             });
         });
         await batch.commit();
@@ -378,18 +383,18 @@ export const setCampaignStatus = (id, status) => updateDoc(doc(db, CAMPAIGNS, id
 
 // More leads for a running campaign: shared out to its team, carrying on the
 // round robin where it stopped so everyone stays even.
-export const addToCampaign = async (c, leads, user) => {
+export const addToCampaign = async (c, leads, user, share = false) => {
     const team = c.team || [];
-    if (!team.length) throw new Error('This campaign has no callers. Edit it and pick the team first.');
+    if (share && !team.length) throw new Error('This campaign has no callers. Edit it and pick the team first.');
     const at = Timestamp.now();
     let turn = Number(c.total) || 0;
     for (let i = 0; i < leads.length; i += CHUNK) {
         const batch = writeBatch(db);
         leads.slice(i, i + CHUNK).forEach(l => {
-            const t = team[turn % team.length]; turn += 1;
+            const t = share ? team[turn % team.length] : null; turn += 1;
             batch.update(doc(db, TELE, l.id), {
-                campaignId: c.id, campaignName: c.name, assignedTo: t.uid, assignedToName: t.name,
-                allocatedAt: at, allocatedBy: user?.name || 'Team',
+                campaignId: c.id, campaignName: c.name,
+                ...(t ? { assignedTo: t.uid, assignedToName: t.name, allocatedAt: at, allocatedBy: user?.name || 'Team' } : {}),
             });
         });
         await batch.commit();

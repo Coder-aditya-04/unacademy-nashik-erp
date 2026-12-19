@@ -462,6 +462,7 @@ const NewCampaign = ({ centre, user, people, uploads, onDone }) => {
     const [howMany, setHowMany] = useState('');
     const [pool, setPool] = useState(null);
     const [busy, setBusy] = useState(false);
+    const [share, setShare] = useState(false);
 
     useEffect(() => {
         let live = true;
@@ -475,8 +476,8 @@ const NewCampaign = ({ centre, user, people, uploads, onDone }) => {
     const go = async () => {
         setBusy(true);
         try {
-            const r = await createCampaign({ name, centerId: centre, team: people.filter(p => team.includes(p.uid)), leads: (pool || []).slice(0, n), uploadIds: files, stages, user });
-            toast?.('📣', `Campaign started with ${r.total} leads`);
+            const r = await createCampaign({ name, centerId: centre, team: people.filter(p => team.includes(p.uid)), leads: (pool || []).slice(0, n), uploadIds: files, stages, user, share });
+            toast?.('📣', share ? `Campaign started with ${r.total} leads, shared equally` : `Campaign started with ${r.total} leads. Give them out in Allocate.`);
             setName(''); setTeam([]); setHowMany('');
             onDone(r.id);
         } catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not start the campaign'); }
@@ -484,7 +485,7 @@ const NewCampaign = ({ centre, user, people, uploads, onDone }) => {
     };
 
     return (
-        <Card title="New campaign" sub="Leads are shared equally across the team">
+        <Card title="New campaign" sub="You give the leads out in Allocate, or tick Share to split them equally now">
             <div className="space-y-4">
                 <input value={name} onChange={e => setName(e.target.value)} maxLength={80} placeholder="Campaign name, e.g. Class 10 results, Dec" className="jb-input" aria-label="Campaign name" />
                 <div>
@@ -514,7 +515,8 @@ const NewCampaign = ({ centre, user, people, uploads, onDone }) => {
                         <input type="number" min={1} value={howMany} onChange={e => setHowMany(e.target.value)} placeholder={String((pool || []).length)} className="jb-input !w-24 !py-1.5" />
                     </label>
                 </div>
-                {team.length > 0 && n > 0 && <p className="text-[13px] rounded-2xl px-3 py-2" style={{ background: 'var(--okbg)' }}>Each of the {ic(team.length)} callers gets about {Math.ceil(n / team.length)} leads.</p>}
+                <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={share} onChange={e => setShare(e.target.checked)} /> Share the leads equally among the team now</label>
+                {share && team.length > 0 && n > 0 && <p className="text-[13px] rounded-2xl px-3 py-2" style={{ background: 'var(--okbg)' }}>Each of the {ic(team.length)} callers gets about {Math.ceil(n / team.length)} leads.</p>}
                 <button type="button" className="jb-act jb-act-ink" disabled={busy || !name.trim() || !team.length || !n} onClick={go}>{ic(busy ? 'Starting…' : `Start campaign with ${n.toLocaleString('en-IN')} leads`)}</button>
             </div>
         </Card>
@@ -560,6 +562,7 @@ const EditCampaign = ({ c, people, user, onDone }) => {
 // More leads for a running campaign, from the waiting pool, shared out equally.
 const AddLeads = ({ c, uploads, user, onDone }) => {
     const toast = useToast();
+    const [share, setShare] = useState(false);
     const [files, setFiles] = useState([]);
     const [howMany, setHowMany] = useState('');
     const [pool, setPool] = useState(null);
@@ -573,12 +576,12 @@ const AddLeads = ({ c, uploads, user, onDone }) => {
     const n = Math.min((pool || []).length, Number(howMany) > 0 ? Number(howMany) : (pool || []).length);
     const go = async () => {
         setBusy(true);
-        try { const k = await addToCampaign(c, (pool || []).slice(0, n), user); toast?.('📥', `${k} leads added and shared among ${(c.team || []).length} callers`); onDone(); }
+        try { const k = await addToCampaign(c, (pool || []).slice(0, n), user, share); toast?.('📥', share ? `${k} leads added and shared among ${(c.team || []).length} callers` : `${k} leads added. Give them out in Allocate.`); onDone(); }
         catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not add the leads'); }
         setBusy(false);
     };
     return (
-        <Card title="Add leads to this campaign" sub="New leads are shared equally. To add a file, use Upload.">
+        <Card title="Add leads to this campaign" sub="You give them out in Allocate, or tick Share. To add a file, use Upload.">
             <div className="space-y-3">
                 <div className="flex flex-wrap gap-1.5">
                     <button type="button" aria-pressed={!files.length} onClick={() => setFiles([])} className={`jb-act ${!files.length ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>Every upload</button>
@@ -590,6 +593,7 @@ const AddLeads = ({ c, uploads, user, onDone }) => {
                         <input type="number" min={1} value={howMany} onChange={e => setHowMany(e.target.value)} placeholder={String((pool || []).length)} className="jb-input !w-24 !py-1.5" />
                     </label>
                 </div>
+                <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={share} onChange={e => setShare(e.target.checked)} /> Share them equally among the campaign's callers now</label>
                 <div className="flex gap-2">
                     <button type="button" className="jb-act jb-act-ink" disabled={busy || !n} onClick={go}>{ic(busy ? 'Adding…' : `Add ${n.toLocaleString('en-IN')} leads`)}</button>
                     <button type="button" className="jb-act jb-act-line" onClick={onDone}>Cancel</button>

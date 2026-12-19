@@ -16,7 +16,7 @@ import {
 import { FIELDS, guessMapping, parseCsv, buildLeads, splitLeads } from './sheet';
 import { STAGE, STAGES, RESULT, resultOf } from './constants';
 import { TeleLeads, Campaigns } from './TeleCrm';
-import { subscribeCampaigns, createCampaign, AUTO_RULES, deleteUpload } from '../../services/teleService';
+import { subscribeCampaigns, createCampaign, AUTO_RULES, deleteUpload, handOver } from '../../services/teleService';
 import { Ico, ic } from '../../components/Ico';
 import LeadOptionsEditor from './LeadOptionsEditor';
 import HistoryImport from './HistoryImport';
@@ -39,6 +39,8 @@ const Upload = ({ centre, user, onDone, campaigns = [], people = [] }) => {
     // Which campaign these leads go into. '' = keep in the pool and allocate later.
     const [into, setInto] = useState('');
     const [team, setTeam] = useState([]);
+    // Off by default (Aditya, 19 Dec 2026): Managers give leads out themselves.
+    const [shareNow, setShareNow] = useState(false);
 
     const read = async (f) => {
         setErr(''); setSheet(null); setFile(f); setName(f.name.replace(/\.(csv|xlsx)$/i, ''));
@@ -73,9 +75,10 @@ const Upload = ({ centre, user, onDone, campaigns = [], people = [] }) => {
                 const c = await createCampaign({ name: label, centerId: centre, team: crew, leads: [], user });
                 campaign = { id: c.id, name: label.slice(0, 80), team: crew, total: 0 };
             } else if (into) campaign = campaigns.find(c => c.id === into) || null;
-            const r = await importLeads({ leads: result.good, fileName: file.name, uploadName: label, centerId: centre, user, people: owners, campaign, skipped: { dupes: result.dupes.length, bad: result.bad.length } }, setSaved);
+            const r = await importLeads({ leads: result.good, fileName: file.name, uploadName: label, centerId: centre, user, people: owners, campaign, share: shareNow, skipped: { dupes: result.dupes.length, bad: result.bad.length } }, setSaved);
+            const waiting = r.saved - r.matched - r.shared;
             toast?.('📥', campaign
-                ? `${r.saved} leads added to ${campaign.name}${r.matched ? `: ${r.matched} kept their old telecaller,` : ','} ${r.shared} shared equally among ${campaign.team.length} callers.`
+                ? `${r.saved} leads added to ${campaign.name}.${r.matched ? ` ${r.matched} went to their TeleCRM caller.` : ''}${r.shared ? ` ${r.shared} shared equally.` : ''}${waiting ? ` ${waiting} wait for you in Allocate.` : ''}`
                 : r.matched ? `${r.saved} leads saved. ${r.matched} went straight to their old telecaller; allocate the rest.` : `${r.saved} leads saved. Allocate them next.`);
             setSheet(null); setFile(null); onDone(r.id, campaign?.id || null);
         } catch (e) { setErr(e.message); }
@@ -151,9 +154,12 @@ const Upload = ({ centre, user, onDone, campaigns = [], people = [] }) => {
                                 ))}
                             </div>
                         )}
-                        <p className="text-[12.5px] mt-1.5" style={{ color: 'var(--muted)' }}>{ic(into
-                            ? `They are shared out equally to the campaign's callers as soon as they are saved${map.owner != null ? ' (leads whose old TeleCRM caller matches a telecaller keep that caller)' : ''}. You can still move any of them later in Allocate.`
-                            : 'They wait in the pool until you allocate them or add them to a campaign.')}</p>
+                        {into && (
+                            <label className="flex items-center gap-2 text-[13px] mt-2"><input type="checkbox" checked={shareNow} onChange={e => setShareNow(e.target.checked)} /> Share them equally among the campaign's callers now</label>
+                        )}
+                        <p className="text-[12.5px] mt-1.5" style={{ color: 'var(--muted)' }}>{ic(`${map.owner != null ? 'A lead whose TeleCRM caller matches a caller here goes straight to that caller. ' : ''}${into && shareNow
+                            ? "The rest are shared out equally to the campaign's callers as soon as they are saved. You can still move any of them later in Allocate."
+                            : 'The rest wait in Allocate until you give them to the callers you choose.'}`)}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 mt-4">
                         <input value={name} onChange={e => setName(e.target.value)} placeholder="Name this upload, e.g. School camp Nov 26" maxLength={80}
@@ -205,6 +211,20 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
         setBusy(true);
         try { const done = await allocate(plan, names, user); toast?.('🎧', `${done} leads allocated`); setTick(t => t + 1); setPick([]); setCounts({}); }
         catch (e) { toast?.('⚠️', e.message); }
+        setBusy(false);
+    };
+    // A caller is absent: their uncalled leads go to someone else today.
+    const [giveFrom, setGiveFrom] = useState('');
+    const giveTo = async (p, toUid) => {
+        const q = people.find(x => x.uid === toUid);
+        if (!q) return;
+        setBusy(true);
+        try {
+            const mine = (await fetchAssignedTo(p.uid)).filter(l => !l.callCount && !l.archived && !l.promotedLeadId);
+            if (!mine.length) { toast?.('ℹ️', `${p.name} has no uncalled leads`); }
+            else { const k = await handOver(mine, { to: q }, user); toast?.('🔁', `${k} uncalled leads moved from ${p.name} to ${q.name}`); }
+            setGiveFrom(''); setTick(t => t + 1);
+        } catch (e) { toast?.('⚠️', e.message || 'Could not move the leads'); }
         setBusy(false);
     };
     const takeBack = async (p) => {
@@ -273,7 +293,7 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                     </button>
                 </div>
             </Card>
-            <Card title="Current load" sub="Leads with each telecaller now">
+            <Card title="Current load" sub="Leads with each caller now. Someone absent? Give their uncalled leads to another caller.">
                 {people.length === 0 ? <Empty emoji="🎧">No telecallers yet.</Empty> : (
                     <div className="space-y-2">
                         {people.map(p => (
@@ -281,6 +301,14 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                                 <Avatar name={p.name} size={32} />
                                 <span className="flex-1 min-w-0"><b className="block text-[13.5px] truncate">{ic(p.name)}</b><span className="text-[12px]" style={{ color: 'var(--muted)' }}>{ic(CENTRE_NAME[p.centerId] || p.centerId)}</span></span>
                                 <b className="tabular-nums">{ic(load[p.uid] ?? '…')}</b>
+                                {giveFrom === p.uid ? (
+                                    <select autoFocus defaultValue="" disabled={busy} onChange={e => giveTo(p, e.target.value)} onBlur={() => !busy && setGiveFrom('')} className="jb-act jb-act-line" style={{ padding: '5px 9px', fontSize: 12 }} aria-label={`Give ${p.name}'s uncalled leads to`}>
+                                        <option value="" disabled>Give to…</option>
+                                        {people.filter(x => x.uid !== p.uid).map(x => <option key={x.uid} value={x.uid}>{ic(x.name)}</option>)}
+                                    </select>
+                                ) : (
+                                    <button type="button" className="jb-act jb-act-line" style={{ padding: '5px 9px', fontSize: 12 }} onClick={() => setGiveFrom(p.uid)}>Give uncalled to…</button>
+                                )}
                                 <button type="button" className="jb-act jb-act-line" style={{ padding: '5px 9px', fontSize: 12 }} onClick={() => takeBack(p)}>Take back uncalled</button>
                             </div>
                         ))}

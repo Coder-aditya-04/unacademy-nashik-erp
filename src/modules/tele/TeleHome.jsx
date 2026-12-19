@@ -432,7 +432,7 @@ const TeleHome = ({ userProfile }) => {
     const role = normaliseRole(userProfile?.role);
     const isDir = role === 'DIRECTOR';
     const [tab, setTab] = useState('LEADS');
-    const [centre, setCentre] = useState(isDir ? 'UN_COLLEGE' : (userProfile?.centerId || 'UN_COLLEGE'));
+    const [centre, setCentre] = useState(isDir ? 'UN_COLLEGE' : (String(userProfile?.centerId || '').trim().toUpperCase() || 'UN_COLLEGE'));
     const [uploads, setUploads] = useState([]);
     const [uploadId, setUploadId] = useState(null);
     const [people, setPeople] = useState([]);

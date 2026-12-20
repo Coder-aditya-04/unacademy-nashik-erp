@@ -6,7 +6,7 @@ import { db } from '../firebase';
 import { bumpPerf } from './perfService';
 import {
     collection, doc, getDoc, getDocs, query, where, writeBatch, addDoc, updateDoc, onSnapshot,
-    serverTimestamp, Timestamp, increment, arrayUnion, arrayRemove, limit, getCountFromServer, deleteDoc, startAfter,
+    serverTimestamp, Timestamp, increment, arrayUnion, arrayRemove, limit, getCountFromServer, deleteDoc, startAfter, getDocsFromServer,
 } from 'firebase/firestore';
 import { STAGE, VISITED } from '../modules/tele/constants';
 import { fromTeleActivity } from '../utils/timeline';
@@ -115,11 +115,23 @@ export const deleteUpload = async (u, onProgress = () => {}) => {
 };
 
 // Leads waiting for a telecaller (optionally from one upload).
+// Always asks the server (20 Dec 2026: Allocate showed "0 waiting" for a
+// fresh upload of 150 that the server held, so a cached answer is not
+// trusted here). If the narrow query is refused, one upload is read by its
+// id and filtered here, so a Manager can still share it out; any other
+// failure is thrown, and Allocate shows it instead of a silent 0.
 export const fetchUnassigned = async (centerId, uploadId) => {
-    const parts = [where('assignedTo', '==', null)];
-    if (centerId && centerId !== 'ALL') parts.push(where('centerId', '==', centerId));
-    if (uploadId) parts.push(where('uploadId', '==', uploadId));
-    return rows(await getDocs(query(collection(db, TELE), ...parts, limit(20000)))).filter(l => !l.archived);
+    const scope = [];
+    if (centerId && centerId !== 'ALL') scope.push(where('centerId', '==', centerId));
+    if (uploadId) scope.push(where('uploadId', '==', uploadId));
+    const waiting = (list) => list.filter(l => !l.assignedTo && !l.archived);
+    try {
+        return waiting(rows(await getDocsFromServer(query(collection(db, TELE), where('assignedTo', '==', null), ...scope, limit(10000)))));
+    } catch (e) {
+        console.error('fetchUnassigned', e);
+        if (!uploadId) throw e;
+        return waiting(rows(await getDocsFromServer(query(collection(db, TELE), ...scope, limit(10000)))));
+    }
 };
 
 // Ending stages (Lost, Not interested, Duplicate…), not Enrolled.

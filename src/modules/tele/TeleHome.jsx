@@ -179,6 +179,7 @@ const Upload = ({ centre, user, onDone, campaigns = [], people = [] }) => {
 const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
     const toast = useToast();
     const [pool, setPool] = useState(null);
+    const [poolErr, setPoolErr] = useState('');
     const [stages, setStages] = useState(['NEW']);
     const [pick, setPick] = useState([]);
     const [mode, setMode] = useState('EQUAL');
@@ -190,8 +191,8 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
 
     useEffect(() => {
         let live = true;
-        setPool(null);
-        fetchUnassigned(centre, uploadId || null).then(p => live && setPool(p)).catch(() => live && setPool([]));
+        setPool(null); setPoolErr('');
+        fetchUnassigned(centre, uploadId || null).then(p => live && setPool(p)).catch(e => { if (live) { setPool([]); setPoolErr(e?.code || e?.message || 'error'); } });
         return () => { live = false; };
     }, [centre, uploadId, tick]);
     useEffect(() => {
@@ -245,6 +246,7 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                             {uploads.map(u => <option key={u.id} value={u.id}>{ic(u.name)} ({ic(u.saved || u.total)})</option>)}
                         </select>
                         <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{ic(pool === null ? 'Counting…' : `${(pool || []).length.toLocaleString('en-IN')} waiting`)}</span>
+                        {poolErr && <span className="text-[12.5px] font-semibold" style={{ color: 'var(--late, #B4442A)' }}>{ic(`Could not load the waiting leads (${poolErr}). Refresh and try again.`)}</span>}
                     </div>
                     <div>
                         <p className="text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>STAGES TO INCLUDE</p>

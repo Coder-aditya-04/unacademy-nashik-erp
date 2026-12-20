@@ -80,7 +80,7 @@ const Upload = ({ centre, user, onDone, campaigns = [], people = [] }) => {
             toast?.('📥', campaign
                 ? `${r.saved} leads added to ${campaign.name}.${r.matched ? ` ${r.matched} went to their TeleCRM caller.` : ''}${r.shared ? ` ${r.shared} shared equally.` : ''}${waiting ? ` ${waiting} wait for you in Allocate.` : ''}`
                 : r.matched ? `${r.saved} leads saved. ${r.matched} went straight to their old telecaller; allocate the rest.` : `${r.saved} leads saved. Allocate them next.`);
-            setSheet(null); setFile(null); onDone(r.id, campaign?.id || null);
+            setSheet(null); setFile(null); onDone(r.id, campaign?.id || null, waiting);
         } catch (e) { setErr(e.message); }
         setBusy(false);
     };
@@ -176,7 +176,7 @@ const Upload = ({ centre, user, onDone, campaigns = [], people = [] }) => {
 };
 
 /* ---------------- Allocate ---------------- */
-const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
+const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people, campaigns = [] }) => {
     const toast = useToast();
     const [pool, setPool] = useState(null);
     const [poolErr, setPoolErr] = useState('');
@@ -195,6 +195,19 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
         fetchUnassigned(centre, uploadId || null).then(p => live && setPool(p)).catch(e => { if (live) { setPool([]); setPoolErr(e?.code || e?.message || 'error'); } });
         return () => { live = false; };
     }, [centre, uploadId, tick]);
+    // An upload that went into a campaign: tick that campaign's callers
+    // (Aditya, 20 Dec 2026: make upload to allocate smooth).
+    const upl = uploads.find(u => u.id === uploadId);
+    const camp = upl?.campaignId ? campaigns.find(c => c.id === upl.campaignId) : null;
+    useEffect(() => {
+        if (!camp) return;
+        setPick((camp.team || []).map(t => t.uid).filter(uid => people.some(p => p.uid === uid)));
+    }, [camp?.id, people]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Stages: start on New, or on every stage present when none are New.
+    useEffect(() => {
+        if (!pool || !pool.length) return;
+        if (!pool.some(l => (l.stage || 'NEW') === 'NEW')) setStages(STAGES.filter(s => s.open).map(s => s.id));
+    }, [pool]);
     useEffect(() => {
         let live = true;
         Promise.all(people.map(async p => [p.uid, await countAssigned(p.uid).catch(() => 0)])).then(r => live && setLoad(Object.fromEntries(r)));
@@ -246,10 +259,13 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                             {uploads.map(u => <option key={u.id} value={u.id}>{ic(u.name)} ({ic(u.saved || u.total)})</option>)}
                         </select>
                         <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{ic(pool === null ? 'Counting…' : `${(pool || []).length.toLocaleString('en-IN')} waiting`)}</span>
+                        {camp && <span className="text-[12.5px] font-semibold">{ic(`· in campaign ${camp.name}`)}</span>}
                         {poolErr && <span className="text-[12.5px] font-semibold" style={{ color: 'var(--late, #B4442A)' }}>{ic(`Could not load the waiting leads (${poolErr}). Refresh and try again.`)}</span>}
                     </div>
                     <div>
-                        <p className="text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>STAGES TO INCLUDE</p>
+                        <p className="text-[12px] font-bold mb-1.5 flex items-center gap-2" style={{ color: 'var(--muted)' }}>STAGES TO INCLUDE
+                            <button type="button" className="underline font-semibold" onClick={() => setStages(STAGES.filter(s => s.open).map(s => s.id))}>All</button>
+                            <button type="button" className="underline font-semibold" onClick={() => setStages(['NEW'])}>New only</button></p>
                         <div className="flex flex-wrap gap-1.5">
                             {STAGES.filter(s => s.open).map(s => {
                                 const on = stages.includes(s.id); const c = (pool || []).filter(l => (l.stage || 'NEW') === s.id).length;
@@ -258,7 +274,7 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                         </div>
                     </div>
                     <div>
-                        <p className="text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>TELECALLERS</p>
+                        <p className="text-[12px] font-bold mb-1.5" style={{ color: pick.length ? 'var(--muted)' : 'var(--late, #B4442A)' }}>{ic(pick.length ? `TELECALLERS · ${pick.length} picked` : 'TELECALLERS · tap the callers who should get these leads')}</p>
                         {people.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No callers yet. Add staff with the Telecaller or Counsellor role, then approve them.</p> : (
                             <div className="flex flex-wrap gap-1.5">
                                 {people.map(p => {
@@ -291,7 +307,7 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                         </div>
                     )}
                     <button type="button" className="jb-act jb-act-ink" disabled={!planned || busy} onClick={go} style={{ opacity: planned && !busy ? 1 : 0.5 }}>
-                        {ic(busy ? 'Allocating…' : `Allocate ${planned.toLocaleString('en-IN')} leads`)}
+                        {ic(busy ? 'Allocating…' : !avail.length ? 'No leads in these stages' : !pick.length ? 'Pick callers first' : `Allocate ${planned.toLocaleString('en-IN')} leads`)}
                     </button>
                 </div>
             </Card>
@@ -508,7 +524,7 @@ const TeleHome = ({ userProfile }) => {
             {tab === 'CAMPAIGNS' && <Campaigns centre={centre} user={userProfile} people={people} uploads={uploads} />}
             {tab === 'UPLOAD' && (
                 <>
-                    <Upload centre={centre} user={userProfile} campaigns={campaigns} people={people} onDone={(id, cid) => { setUploadId(id); setTab(cid ? 'CAMPAIGNS' : 'ALLOCATE'); }} />
+                    <Upload centre={centre} user={userProfile} campaigns={campaigns} people={people} onDone={(id, cid, waiting) => { setUploadId(id); setTab(waiting > 0 || !cid ? 'ALLOCATE' : 'CAMPAIGNS'); }} />
                     <HistoryImport centre={centre} />
                     <Card title="Upload history" sub={`${uploads.length} files for ${CENTRE_NAME[centre]}`}>
                         {uploads.length === 0 ? <Empty emoji="🗂️">No uploads yet.</Empty> : (
@@ -529,7 +545,7 @@ const TeleHome = ({ userProfile }) => {
                     </Card>
                 </>
             )}
-            {tab === 'ALLOCATE' && <Allocate centre={centre} user={userProfile} uploads={uploads} uploadId={uploadId} setUploadId={setUploadId} people={people} />}
+            {tab === 'ALLOCATE' && <Allocate centre={centre} user={userProfile} uploads={uploads} uploadId={uploadId} setUploadId={setUploadId} people={people} campaigns={campaigns} />}
             {tab === 'CALLS' && <CallsToday centre={centre} people={people} user={userProfile} />}
         </div>
     );

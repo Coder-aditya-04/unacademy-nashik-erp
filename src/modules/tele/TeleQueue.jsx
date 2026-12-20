@@ -8,11 +8,14 @@ import { Card, Empty, Tile, Count, Contact, Layer, Seg } from '../../components/
 import { useToast } from '../../components/j/context';
 import { toMs, dayStart } from '../../components/j/util';
 import { dateLabel, timeLabel, ago, programLabel } from '../j/data';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '../../firebase';
+import { addTalk } from '../../services/perfService';
 import { subscribeMyQueue, subscribeCalls, logCall, setTeleRating } from '../../services/teleService';
 import { RatingPicker } from '../../components/j/LeadBits';
 import { CallRecording } from '../../components/j/CallRecording';
 import { getCounsellorsByCenter } from '../../services/userService';
-import { inApp, dial as phoneDial, talkTimeFromLog, uploadRecording, onCallEnded, canComeBack, openComeBackSettings } from '../../services/phone';
+import { inApp, dial as phoneDial, waitForCallLog, uploadRecording, onCallEnded, canComeBack, openComeBackSettings } from '../../services/phone';
 import { ratingText } from '../../utils/timeline';
 import { STAGE, STAGES, RESULTS, RESULT, resultOf, groupOf, VISITED } from './constants';
 import { workTime } from './workTime.js';
@@ -60,22 +63,26 @@ export const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => 
     useLeadOptions();
     const toast = useToast();
     const [secs, setSecs] = useState(() => (started ? Math.max(0, Math.round((Date.now() - started) / 1000) - 8) : 0));
-    const [source, setSource] = useState('estimate'); // estimate | calllog
+    const [source, setSource] = useState(() => (inApp() && started ? 'reading' : 'estimate')); // reading | estimate | calllog
     const [result, setResult] = useState(secs >= 20 ? 'CONNECTED' : 'NO_ANSWER');
+    const picked = useRef(false); // the telecaller chose the result by hand
     // The stage stays as it is on a missed call; the automatic rule moves a new
     // lead to DNP after 3 unanswered calls in a row (Automatic rules tab).
     const [stage, setStage] = useState(lead.stage || 'NEW');
-    // In the Android app the phone's call log has the real talk time.
+    // In the Android app the phone's call log has the real talk time. Its row
+    // lands only after the hang-up, and up to ~10 s later on Xiaomi / Oppo /
+    // Vivo, so keep looking (one read after 1.2 s missed it: 20 Dec 2026 fix).
     useEffect(() => {
         if (!inApp() || !started) return undefined;
         let live = true;
-        const t = setTimeout(() => talkTimeFromLog(number || lead.phone, started).then(r => {
-            if (!live || !r || r.type === 'NOT_FOUND') return;
+        waitForCallLog(number || lead.phone, started, { patience: 25000, isLive: () => live }).then(r => {
+            if (!live) return;
+            if (!r || r.type === 'NOT_FOUND') { setSource('estimate'); return; }
             setSecs(r.talkSeconds); setSource('calllog');
-            setResult(r.talkSeconds > 0 ? 'CONNECTED' : 'NO_ANSWER');
-        }), 1200); // the log entry lands a moment after the call ends
-        return () => { live = false; clearTimeout(t); };
-    }, [started, number, lead.phone, lead.stage]);
+            if (!picked.current) setResult(r.talkSeconds > 0 ? 'CONNECTED' : 'NO_ANSWER');
+        });
+        return () => { live = false; };
+    }, [started, number, lead.phone]);
     const [day, setDay] = useState('');
     const [time, setTime] = useState('');
     const [note, setNote] = useState('');
@@ -104,7 +111,7 @@ export const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => 
         setBusy(true);
         try {
             const r = await logCall(lead, {
-                result, stage, note: note.trim(), talkSeconds: result === 'CONNECTED' ? secs : 0, talkSource: source,
+                result, stage, note: note.trim(), talkSeconds: result === 'CONNECTED' ? secs : 0, talkSource: source === 'calllog' ? 'calllog' : 'estimate',
                 startedAt: started || Date.now(), nextFollowUp: day ? `${day}${time ? ` ${time}` : ''}` : null,
                 lostReason: groupOf(stage) === 'LOST' ? reason : null,
                 selfPromote: meCounsellor && cn === user?.uid,
@@ -113,11 +120,26 @@ export const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => 
             const who = toBoard && cn ? (cn === user?.uid ? 'you' : team.find(u => u.uid === cn)?.name) : null;
             toast(r.promotedLeadId ? '🏫' : '✅', r.promotedLeadId ? `${lead.studentName} visited: now on the Admissions board${who ? ` with ${who}` : ''}`
                 : r.archived ? 'Call saved. 3 people have now closed this lead, so it is archived.' : 'Call saved');
-            if (inApp() && started && result === 'CONNECTED') {
-                // Upload the phone recorder's file in the background; the queue moves on.
-                uploadRecording({ callId: r.id, number: number || lead.phone, since: started, uid: user?.uid, talkSeconds: result === 'CONNECTED' ? secs : 0 })
-                    .then(u => { if (u.uploaded) toast('🎙️', 'Call recording saved'); else if (u.reason === 'no recording found') toast('🎙️', 'No recording found yet. In the Phone app open the call, press Share and pick KAP ERP.'); })
-                    .catch(e => { console.error(e); toast('⚠️', 'Could not upload the recording'); });
+            if (inApp() && started && r.id) {
+                // In the background, so the queue moves on: if the sheet was saved
+                // before the call log had the call, fix the talk time on the call
+                // and today's target, then upload the phone recorder's file.
+                const phoneNo = number || lead.phone;
+                const known = source === 'calllog';
+                (known ? Promise.resolve({ talkSeconds: secs, type: 'KNOWN' }) : waitForCallLog(phoneNo, started, { patience: 30000 })).then(async (log) => {
+                    const real = log && log.type !== 'NOT_FOUND';
+                    const talk = real ? Math.max(0, Math.round(log.talkSeconds || 0)) : (result === 'CONNECTED' ? secs : 0);
+                    if (real && !known) {
+                        const before = result === 'CONNECTED' ? secs : 0;
+                        await updateDoc(doc(db, 'calls', r.id), { talkSeconds: talk, talkSource: 'calllog' }).catch(e => console.warn('talk fix', e));
+                        if (talk > 0) addTalk(user, talk, started).catch(e => console.warn('perf', e)); // the estimate counted 0
+                        if (talk !== before) console.info('talk time from call log', before, '->', talk);
+                    }
+                    if (talk <= 0 && result !== 'CONNECTED') return;
+                    const u = await uploadRecording({ callId: r.id, number: phoneNo, since: started, uid: user?.uid, talkSeconds: real ? talk : 0 });
+                    if (u.uploaded) toast('🎙️', 'Call recording saved');
+                    else if (u.reason === 'no recording found') toast('🎙️', 'No recording found yet. In the Phone app open the call, press Share and pick KAP ERP.');
+                }).catch(e => { console.error(e); toast('⚠️', 'Could not upload the recording'); });
             }
             onSaved();
         } catch (e) { console.error(e); toast('⚠️', 'Could not save. Check the connection and try again.'); }
@@ -132,13 +154,13 @@ export const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => 
                     <div className="flex items-start justify-between gap-3">
                         <div>
                             <h2 className="jb-h text-[19px]">How did the call go?</h2>
-                            <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{ic(lead.studentName)} · {ic(source === 'calllog' ? `talked ${mins(secs)} (from the phone's call log)` : secs ? `about ${mins(secs)} away from the page` : 'logged by hand')}</p>
+                            <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{ic(lead.studentName)} · {ic(source === 'calllog' ? `talked ${mins(secs)} (from the phone's call log)` : source === 'reading' ? 'reading the talk time from the phone\'s call log…' : secs ? `about ${mins(secs)} away from the page` : 'logged by hand')}</p>
                         </div>
                         <button type="button" onClick={onClose} className="jb-act jb-act-line" aria-label="Close"><Ico e="✕" /></button>
                     </div>
                     <p className="text-[12px] font-bold mt-4 mb-1.5" style={{ color: 'var(--muted)' }}>CALL RESULT</p>
                     <div className="flex flex-wrap gap-1.5">
-                        {RESULTS.map(r => <button key={r.id} type="button" className={chip(result === r.id)} style={{ padding: '7px 11px', fontSize: 13 }} onClick={() => setResult(r.id)}>{ic(r.e)} {ic(r.label)}</button>)}
+                        {RESULTS.map(r => <button key={r.id} type="button" className={chip(result === r.id)} style={{ padding: '7px 11px', fontSize: 13 }} onClick={() => { picked.current = true; setResult(r.id); }}>{ic(r.e)} {ic(r.label)}</button>)}
                     </div>
                     <p className="text-[12px] font-bold mt-4 mb-1.5" style={{ color: 'var(--muted)' }}>LEAD STAGE</p>
                     <div className="flex flex-wrap gap-1.5">

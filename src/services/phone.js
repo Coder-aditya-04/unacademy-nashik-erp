@@ -28,9 +28,29 @@ export const onCallEnded = (cb) => {
 export const canComeBack = async () => (inApp() ? KapPhone.permissions().then(p => p.overlay !== false).catch(() => true) : true);
 export const openComeBackSettings = () => (inApp() ? KapPhone.openOverlaySettings().catch(() => {}) : Promise.resolve());
 
+// Calls the app itself started, kept on the phone for a few hours, so the
+// call-log sync does not save them a second time as "dialled from the phone".
+const DIALLED = 'kap_dialled_calls';
+export const markDialled = (number, at = Date.now()) => {
+    try {
+        const keep = Date.now() - 6 * 3600000;
+        const list = JSON.parse(localStorage.getItem(DIALLED) || '[]').filter(d => d.at > keep);
+        list.push({ n: tenDigits(number), at });
+        localStorage.setItem(DIALLED, JSON.stringify(list.slice(-80)));
+    } catch { /* storage blocked */ }
+};
+export const wasDialled = (number, at) => {
+    try {
+        const n = tenDigits(number);
+        // The call-log row carries the time the call started, a little after the tap.
+        return JSON.parse(localStorage.getItem(DIALLED) || '[]').some(d => d.n === n && at >= d.at - 60000 && at <= d.at + 5 * 60000);
+    } catch { return false; }
+};
+
 // Places the call. Returns { startedAt, native }.
 export const dial = async (number) => {
     const startedAt = Date.now();
+    markDialled(number, startedAt);
     if (inApp()) {
         await ensurePermissions().catch(() => {});
         await KapPhone.dial({ number: `+91${tenDigits(number)}` });
@@ -50,6 +70,38 @@ export const talkTimeFromLog = async (number, since) => {
         console.warn('call log', e);
         return null;
     }
+};
+
+// Is a phone call going on right now? null when the app cannot tell.
+export const callActive = async () => {
+    if (!inApp()) return false;
+    try { const r = await KapPhone.callState(); return r.known ? !!r.active : null; } catch { return null; }
+};
+
+// Tells the app when a call started from a plain tel: link ends ("callEnded"),
+// without pulling the app to the front.
+export const watchCall = () => (inApp() ? KapPhone.watch({ bringBack: false }).catch(() => {}) : Promise.resolve());
+
+// The call's real talk time from the phone's call log (20 Dec 2026 fix).
+// The call log gets its row only once the call has ended, and many phones
+// (Xiaomi, Oppo, Vivo) write it 2-10 s later. Reading it once, 1 s after the
+// app came back, missed it, so talk time stayed 0 / an estimate. Now we wait
+// while the call is still going (the person may open the app mid-call), then
+// keep looking for up to `patience` ms. Returns the talkTimeFromLog shape,
+// { type: 'NOT_FOUND' } when the row never came, or null without permission.
+export const waitForCallLog = async (number, since, { patience = 30000, isLive = () => true } = {}) => {
+    if (!inApp()) return null;
+    const giveUp = Date.now() + 3 * 3600000;
+    while (isLive() && Date.now() < giveUp && (await callActive()) === true) await wait(3000);
+    const end = Date.now() + patience;
+    let r = null;
+    for (let step = 0; isLive(); step++) {
+        r = await talkTimeFromLog(number, since);
+        if (!r || r.type !== 'NOT_FOUND') return r;
+        if (Date.now() >= end) break;
+        await wait(step < 4 ? 1500 : 3000);
+    }
+    return r;
 };
 
 const MIME = { m4a: 'audio/mp4', mp3: 'audio/mpeg', amr: 'audio/amr', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', '3gp': 'audio/3gpp', awb: 'audio/amr-wb' };
@@ -138,7 +190,8 @@ export const FOLDER_TIPS = [
 ];
 
 // Incoming and missed calls from the phone's call log since `since` (ms).
-export const recentIncoming = async (since) => {
+// With outgoing, also calls dialled straight from the phone's own dialer.
+export const recentIncoming = async (since, { outgoing = false } = {}) => {
     if (!inApp()) return [];
-    try { return (await KapPhone.recentCalls({ since })).calls || []; } catch (e) { console.warn('incoming', e); return []; }
+    try { return (await KapPhone.recentCalls({ since, outgoing })).calls || []; } catch (e) { console.warn('incoming', e); return []; }
 };

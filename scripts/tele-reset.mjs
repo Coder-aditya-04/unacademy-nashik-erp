@@ -76,6 +76,22 @@ try {
 } catch (e) { console.log(`All-unallocated query FAILED: ${e.message}`); }
 const bosses = (await db.collection('users').where('role', 'in', ['DIRECTOR', 'Director', 'MANAGER', 'Manager']).get()).docs;
 bosses.forEach(b => console.log(`  boss: ${b.get('name')} | ${b.get('role')} | ${b.get('centerId')} | verified ${b.get('verified')}`));
+// Compare the live Firestore rules with the repo copy (read only).
+try {
+  const { readFileSync } = await import('node:fs');
+  const tok = (await applicationDefault().getAccessToken()).access_token;
+  const H = { Authorization: `Bearer ${tok}` };
+  const rel = await (await fetch(`https://firebaserules.googleapis.com/v1/projects/${projectId}/releases/cloud.firestore`, { headers: H })).json();
+  const rs = await (await fetch(`https://firebaserules.googleapis.com/v1/${rel.rulesetName}`, { headers: H })).json();
+  const live = rs.source.files.map(f => f.content).join('\n');
+  const repo = readFileSync('firestore.rules', 'utf8');
+  console.log(`Live rules: ${rel.rulesetName} updated ${rel.updateTime}; same as repo: ${live.trim() === repo.trim()}`);
+  if (live.trim() !== repo.trim()) {
+    const a = live.split('\n'); const b = new Set(repo.split('\n'));
+    a.forEach((l, i) => { if (!b.has(l)) console.log(`  live-only line ${i + 1}: ${l}`); });
+    const la = new Set(a); repo.split('\n').forEach((l, i) => { if (!la.has(l)) console.log(`  repo-only line ${i + 1}: ${l}`); });
+  }
+} catch (e) { console.log(`Rules check FAILED: ${e.message}`); }
 const noUpload = tele.filter(t => !t.get('uploadId')).length;
 console.log(`\nLeads with no upload (added one by one): ${noUpload}`);
 console.log(`\nWould delete ${gone.length} telecalling leads; keep ${keep.length} already on Admissions. ${calledInErp} leads had calls logged from the ERP (their call log stays in "calls").`);

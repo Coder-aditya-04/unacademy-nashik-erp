@@ -6,7 +6,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, Timestamp, updateDoc, where, arrayUnion } from 'firebase/firestore';
 import { db } from '../firebase';
-import { createLead, findPhoneEverywhere } from '../services/leadService';
+import { createLead, describePhone } from '../services/leadService';
+import DupRecords from '../modules/crm/components/DupRecords';
 import { walkInFromTele } from '../services/teleService';
 import { managerCentre, centreIds } from '../services/scope';
 import { getCounsellorsByCenter } from '../services/userService';
@@ -120,9 +121,9 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
         setCheck({ state: 'checking' });
         // Every place a number can already be: enquiries, admissions and the
         // telecalling list (student or parent number).
-        findPhoneEverywhere(digits).then(({ lead, adm, tele }) => {
+        describePhone(digits).then(({ lead, adm, tele, list }) => {
             if (!live) return;
-            if (lead || adm || tele) setCheck({ state: 'dup', lead, adm, tele });
+            if (lead || adm || tele) setCheck({ state: 'dup', lead, adm, tele, list });
             else setCheck({ state: 'new' });
         });
         return () => { live = false; };
@@ -230,6 +231,7 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
                                     : `${check.tele.studentName || 'A lead'} · in telecalling with ${check.tele.assignedToName || 'no caller yet'}${check.tele.campaignName ? ` (${check.tele.campaignName})` : ''}. Pick the counsellor who will meet them. Their calls stay with the lead and the caller keeps the credit.`)}
                                 {' '}A second record can't be made with the same number.
                             </p>
+                            <DupRecords rows={check.list} />
                             <div className="flex flex-wrap gap-2 mt-3">
                                 {(check.adm || check.lead) && <button type="button" onClick={() => navigate(check.adm ? `/staff/student/${check.adm.id}` : `/staff/leads/${check.lead.id}`)} className="jb-act jb-act-ink !py-2.5">Open {ic(String((check.adm || check.lead).studentName || '').split(' ')[0] || 'the')}'s record</button>}
                                 {!check.adm && !check.lead && check.tele && counsellors.map(c => (

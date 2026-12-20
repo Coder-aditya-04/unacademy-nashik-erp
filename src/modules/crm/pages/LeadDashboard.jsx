@@ -13,14 +13,14 @@ import AddLead from './AddLead'; // Import logic-rich form
 import { isClosedStatus } from '../../../utils/leadOptions';
 import { useAcademicYear } from '../../../components/AcademicYear';
 import { currentSessionKey } from '../../../utils/academicYear';
-import { inLeadYear, isOlderOpen, useOlderOpen } from '../leadYear';
+import { inLeadYear, isOlderOpen, prevSessionKey } from '../leadYear';
 
 const LeadDashboard = ({ userProfile }) => {
     const navigate = useNavigate();
     const location = useLocation();
     const [leads, setLeads] = useState([]);
     const { session: year } = useAcademicYear();
-    const [older, setOlder] = useOlderOpen();
+    const older = false; // older sessions' enquiries never show on the current year (Aditya, 20 Dec 2026)
     const [staffList, setStaffList] = useState([]);
     const [loading, setLoading] = useState(true);
     // Initialize state from sessionStorage or defaults
@@ -529,14 +529,9 @@ const LeadDashboard = ({ userProfile }) => {
             )}
 
             {!searching && year === currentSessionKey() && olderN > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5" style={{ background: older ? 'var(--t-butter)' : 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>
-                    <span className="text-[13px]" style={{ color: 'var(--sub)' }}>
-                        {ic(older ? `Showing ${year} enquiries plus ${olderN} older open ${olderN === 1 ? 'one' : 'ones'} from last session.` : `Showing enquiries made in ${year}. ${olderN} older ${olderN === 1 ? 'enquiry is' : 'enquiries are'} still open from last session.`)}
-                    </span>
-                    <button type="button" className="jb-act jb-act-line" style={{ padding: '6px 12px', fontSize: 12.5 }} aria-pressed={older} onClick={() => setOlder(!older)}>
-                        {ic(older ? 'Hide older open leads' : `Show older open leads (${olderN})`)}
-                    </button>
-                </div>
+                <p className="text-[12.5px] px-1" style={{ color: 'var(--muted)' }}>
+                    {ic(`Showing enquiries made in ${year} only. ${olderN} older open ${olderN === 1 ? 'enquiry is' : 'enquiries are'} in ${prevSessionKey(year)}: pick that year at the top to see ${olderN === 1 ? 'it' : 'them'}.`)}
+                </p>
             )}
 
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">

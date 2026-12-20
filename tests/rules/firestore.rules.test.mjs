@@ -280,6 +280,20 @@ await t('one-to-one: list my threads', getDocs(query(collection(mgr, 'chat_threa
 await t('director still reads every admission', getDocs(collection(dir, 'admissions')), true);
 await t('counsellor still reads leads', getDoc(doc(staff, 'leads', 'ln')), true);
 
+// Duplicate check from the BDE / counsellor form (20 Dec 2026): every source, every centre.
+await env.withSecurityRulesDisabled(async (c) => {
+  const db = c.firestore();
+  await setDoc(doc(db, 'users', 'bde1'), { role: 'BDE', centerId: 'UN_COLLEGE', verified: true });
+  await setDoc(doc(db, 'admissions', 'adup'), { status: 'ACTIVE', centerId: 'UN_NASHIK_RD', phone: '9000000077', parentPhone: '9000000078' });
+});
+const bde = env.authenticatedContext('bde1').firestore();
+await t('BDE finds a number among admissions of another centre', getDocs(query(collection(bde, 'admissions'), where('phone', 'in', ['9000000077', '+919000000077']), limit(5))), true);
+await t('BDE finds a parent number among admissions', getDocs(query(collection(bde, 'admissions'), where('parentPhone', 'in', ['9000000078']), limit(5))), true);
+await t('BDE cannot pull a big admissions list', getDocs(query(collection(bde, 'admissions'), where('centerId', '==', 'UN_NASHIK_RD'), limit(50))), false);
+await t('BDE finds a number in telecalling', getDocs(query(collection(bde, 'tele_leads'), where('phone', 'in', ['9000000002']), limit(5))), true);
+await t('BDE finds a number among enquiries', getDocs(query(collection(bde, 'leads'), where('phone', 'in', ['9876500001']), limit(5))), true);
+await t('Recovery still cannot use the telecalling lookup', getDocs(query(collection(rec, 'tele_leads'), where('phone', '==', '9000000002'), limit(5))), false);
+
 console.log(r.join('\n'));
 if (r.some((l) => l.startsWith('FAIL'))) process.exitCode = 1;
 await env.cleanup();

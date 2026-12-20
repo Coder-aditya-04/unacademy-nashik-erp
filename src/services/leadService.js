@@ -5,6 +5,9 @@ import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, update
 import { diffChanges } from '../utils/timeline';
 import { isCounsellor, ymdLocal } from '../utils/targets';
 import { addSession } from './perfService';
+import { phoneVariants, describeMatches } from '../utils/dupInfo';
+import { isClosedStatus, closeLabel } from '../utils/leadOptions';
+import { STAGE as TELE_STAGE } from '../modules/tele/constants';
 
 
 const LEADS_COLLECTION = "leads";
@@ -87,25 +90,42 @@ export const createLead = async (leadData, createdBy) => {
 // centres by the rules. Each part fails quietly, so one refusal never hides
 // the others. Returns { lead, adm, tele } (each null when not found).
 const DEAD_ADMISSION = ['REFUNDED', 'CANCELLED', 'REJECTED'];
+// Searches every year (the duplicate check is not limited by the header
+// year). Numbers saved as +91…, 91… or 0… are found too. Returns
+// { lead, adm, tele } (first hit, null when none) and every hit in
+// { leads, adms, teles } for the "already in the system" card.
 export const findPhoneEverywhere = async (value) => {
-    const p = String(value || '').replace(/\D/g, '').slice(-10);
-    if (p.length !== 10) return { lead: null, adm: null, tele: null };
+    const vs = phoneVariants(value);
+    if (!vs.length) return { lead: null, adm: null, tele: null, leads: [], adms: [], teles: [] };
     const rows = (q) => getDocs(q).then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => []);
     const leads = collection(db, LEADS_COLLECTION);
     const tele = collection(db, 'tele_leads');
-    const [a, b, c, d, e] = await Promise.all([
-        rows(query(leads, where('phone', '==', p), limit(5))),
-        rows(query(leads, where('parentPhone', '==', p), limit(5))),
-        rows(query(collection(db, 'admissions'), where('phone', '==', p), limit(5))),
-        rows(query(tele, where('phone', '==', p), limit(5))),
-        rows(query(tele, where('parentPhone', '==', p), limit(5))),
+    const adm = collection(db, 'admissions');
+    const [a, b, c, c2, d, e] = await Promise.all([
+        rows(query(leads, where('phone', 'in', vs), limit(5))),
+        rows(query(leads, where('parentPhone', 'in', vs), limit(5))),
+        rows(query(adm, where('phone', 'in', vs), limit(5))),
+        rows(query(adm, where('parentPhone', 'in', vs), limit(5))),
+        rows(query(tele, where('phone', 'in', vs), limit(5))),
+        rows(query(tele, where('parentPhone', 'in', vs), limit(5))),
     ]);
+    const uniq = (list) => [...new Map(list.map(x => [x.id, x])).values()];
+    const allLeads = uniq([...a, ...b]);
+    const adms = uniq([...c, ...c2]).filter(x => !DEAD_ADMISSION.includes(String(x.status || '').toUpperCase()));
+    const teles = uniq([...d, ...e]);
     return {
-        lead: a[0] || b[0] || null,
-        adm: c.find(x => !DEAD_ADMISSION.includes(String(x.status || '').toUpperCase())) || null,
+        lead: allLeads[0] || null,
+        adm: adms[0] || null,
         // A telecalling lead that already moved to Admissions shows up as its enquiry.
-        tele: [...d, ...e].find(x => !x.promotedLeadId) || null,
+        tele: teles.find(x => !x.promotedLeadId) || null,
+        leads: allLeads, adms, teles,
     };
+};
+
+// Every earlier record of a number, ready to show (see utils/dupInfo.js).
+export const describePhone = async (value) => {
+    const hit = await findPhoneEverywhere(value);
+    return { ...hit, list: describeMatches(hit, { isClosed: isClosedStatus, closeLabel, teleStageLabel: (s) => TELE_STAGE[s]?.label }) };
 };
 
 export const checkLeadExists = async (value, type = 'PHONE') => {

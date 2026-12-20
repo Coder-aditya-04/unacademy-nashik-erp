@@ -322,7 +322,11 @@ service cloud.firestore {
       // A centre Manager only their own centre (canAccessCenter), 5 Dec 2026.
       allow get: if isDirector() || isAccountant() || canAccessCenter(resource.data.get('centerId', ''));
       allow list: if isDirector() || isAccountant() || canAccessCenter(resource.data.get('centerId', ''))
-                  || (isManager() && (request.query.limit != null && request.query.limit <= 5));
+                  || (isManager() && (request.query.limit != null && request.query.limit <= 5))
+                  // Duplicate check by phone (BDE, counsellor, front desk,
+                  // telecaller; Aditya 20 Dec 2026): a small lookup (limit 5
+                  // or less) may find a student of any centre, as for leads.
+                  || (isSalesStaff() && request.query.limit != null && request.query.limit <= 5);
       
       // Create: Director/Manager/Accountant freely. Other staff only a new
       // booking (TOKEN_PAID or PENDING_APPROVAL), booked in their own name,

@@ -63,6 +63,19 @@ for (const u of uploads.filter(x => ms(x.get('createdAt')) > RECENT)) {
   console.log(`  campaign: ${tally(l => l.campaignName || '(no campaign)')}`);
   console.log(`  stage: ${tally(l => l.stage || 'NEW')}  archived: ${ls.filter(l => l.archived).length}  called: ${ls.filter(l => l.callCount).length}`);
 }
+// The Allocate screen's own query, run as the app runs it (read only).
+for (const u of uploads.filter(x => ms(x.get('createdAt')) > RECENT)) {
+  try {
+    const q = await db.collection('tele_leads').where('assignedTo', '==', null).where('centerId', '==', u.get('centerId')).where('uploadId', '==', u.id).limit(20000).get();
+    console.log(`Allocate query for "${u.get('name')}": ${q.size} waiting`);
+  } catch (e) { console.log(`Allocate query for "${u.get('name')}" FAILED: ${e.message}`); }
+}
+try {
+  const q = await db.collection('tele_leads').where('assignedTo', '==', null).where('centerId', '==', 'UN_COLLEGE').limit(20000).get();
+  console.log(`Allocate query, all College Road unallocated: ${q.size}`);
+} catch (e) { console.log(`All-unallocated query FAILED: ${e.message}`); }
+const bosses = (await db.collection('users').where('role', 'in', ['DIRECTOR', 'Director', 'MANAGER', 'Manager']).get()).docs;
+bosses.forEach(b => console.log(`  boss: ${b.get('name')} | ${b.get('role')} | ${b.get('centerId')} | verified ${b.get('verified')}`));
 const noUpload = tele.filter(t => !t.get('uploadId')).length;
 console.log(`\nLeads with no upload (added one by one): ${noUpload}`);
 console.log(`\nWould delete ${gone.length} telecalling leads; keep ${keep.length} already on Admissions. ${calledInErp} leads had calls logged from the ERP (their call log stays in "calls").`);

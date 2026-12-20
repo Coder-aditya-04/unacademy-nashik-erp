@@ -52,6 +52,17 @@ for (const u of uploads.sort((a, b) => ms(a.get('createdAt')) - ms(b.get('create
 }
 console.log('\nCampaigns:');
 for (const c of camps) console.log(`  ${c.id}  ${c.get('centerId')}  "${c.get('name')}"  team ${(c.get('team') || []).map(t => t.name).join(', ')}  total ${c.get('total')}`);
+// Recent uploads in detail: who holds the leads now (read only).
+const RECENT = Date.now() - 3 * 86400e3;
+for (const u of uploads.filter(x => ms(x.get('createdAt')) > RECENT)) {
+  const ls = tele.filter(t => t.get('uploadId') === u.id).map(t => t.data());
+  const tally = (f) => Object.entries(ls.reduce((m, l) => { const k = f(l); m[k] = (m[k] || 0) + 1; return m; }, {})).map(([k, v]) => `${k}: ${v}`).join(', ');
+  console.log(`\nUpload "${u.get('name')}" (${u.get('centerId')}, ${day(ms(u.get('createdAt')))}, saved ${u.get('saved')}, matched ${u.get('matched')}, status ${u.get('status')})`);
+  console.log(`  with caller: ${tally(l => l.assignedToName || (l.assignedTo ? l.assignedTo : 'WAITING (no caller)'))}`);
+  console.log(`  old TeleCRM caller column: ${tally(l => l.oldOwner || '(none)')}`);
+  console.log(`  campaign: ${tally(l => l.campaignName || '(no campaign)')}`);
+  console.log(`  stage: ${tally(l => l.stage || 'NEW')}  archived: ${ls.filter(l => l.archived).length}  called: ${ls.filter(l => l.callCount).length}`);
+}
 const noUpload = tele.filter(t => !t.get('uploadId')).length;
 console.log(`\nLeads with no upload (added one by one): ${noUpload}`);
 console.log(`\nWould delete ${gone.length} telecalling leads; keep ${keep.length} already on Admissions. ${calledInErp} leads had calls logged from the ERP (their call log stays in "calls").`);

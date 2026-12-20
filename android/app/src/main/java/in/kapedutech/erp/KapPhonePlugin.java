@@ -372,6 +372,7 @@ public class KapPhonePlugin extends Plugin {
         JSObject ev = new JSObject();
         ev.put("at", System.currentTimeMillis());
         notifyListeners("callEnded", ev, true);
+        if (!bringBack) { bringBack = true; return; }
         Context ctx = getContext();
         Intent open = new Intent(ctx, MainActivity.class);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -416,6 +417,42 @@ public class KapPhonePlugin extends Plugin {
         call.resolve();
     }
 
+    /**
+     * Is a phone call going on right now? The call log only gets the call's
+     * row (with its talk time) after the call ends, so the app must not read
+     * it while the person is still talking (e.g. they opened the app mid-call
+     * to look at the student).
+     */
+    @PluginMethod
+    public void callState(PluginCall call) {
+        JSObject r = new JSObject();
+        boolean known = getPermissionState("phoneState") == PermissionState.GRANTED;
+        boolean active = false;
+        if (known) {
+            try {
+                android.telecom.TelecomManager tcm = (android.telecom.TelecomManager) getContext().getSystemService(Context.TELECOM_SERVICE);
+                if (tcm != null) active = tcm.isInCall();
+                else {
+                    TelephonyManager t = (TelephonyManager) getContext().getSystemService(Context.TELEPHONY_SERVICE);
+                    active = t != null && t.getCallState() != TelephonyManager.CALL_STATE_IDLE;
+                }
+            } catch (Exception e) { known = false; }
+        }
+        r.put("known", known);
+        r.put("active", active);
+        call.resolve(r);
+    }
+
+    /** Fires "callEnded" when the call started from a tel: link ends, without opening the app. */
+    private boolean bringBack = true;
+
+    @PluginMethod
+    public void watch(PluginCall call) {
+        bringBack = call.getBoolean("bringBack", false);
+        new Handler(Looper.getMainLooper()).post(this::watchCall);
+        call.resolve();
+    }
+
     @PluginMethod
     public void requestAll(PluginCall call) {
         requestPermissionForAliases(new String[] { "call", "callLog", audioAlias(), "phoneState" }, call, "afterRequestAll");
@@ -437,6 +474,7 @@ public class KapPhonePlugin extends Plugin {
         boolean direct = getPermissionState("call") == PermissionState.GRANTED;
         Intent i = new Intent(direct ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse("tel:" + clean));
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        bringBack = true;
         new Handler(Looper.getMainLooper()).post(this::watchCall); // listeners need the main looper
         getContext().startActivity(i);
         JSObject r = new JSObject();
@@ -487,11 +525,14 @@ public class KapPhonePlugin extends Plugin {
     public void recentCalls(PluginCall call) {
         if (getPermissionState("callLog") != PermissionState.GRANTED) { call.reject("Call log permission not granted"); return; }
         long since = call.getLong("since", System.currentTimeMillis() - 86400000L);
+        // With outgoing: true, calls dialled straight from the phone's own dialer too.
+        boolean outgoing = Boolean.TRUE.equals(call.getBoolean("outgoing", false));
         String[] cols = { CallLog.Calls.NUMBER, CallLog.Calls.DURATION, CallLog.Calls.DATE, CallLog.Calls.TYPE };
         JSArray list = new JSArray();
         try (Cursor c = getContext().getContentResolver().query(CallLog.Calls.CONTENT_URI, cols,
-                CallLog.Calls.DATE + " > ? AND " + CallLog.Calls.TYPE + " IN (?, ?, ?)",
-                new String[] { String.valueOf(since), String.valueOf(CallLog.Calls.INCOMING_TYPE), String.valueOf(CallLog.Calls.MISSED_TYPE), String.valueOf(CallLog.Calls.REJECTED_TYPE) },
+                CallLog.Calls.DATE + " > ? AND " + CallLog.Calls.TYPE + " IN (?, ?, ?, ?)",
+                new String[] { String.valueOf(since), String.valueOf(CallLog.Calls.INCOMING_TYPE), String.valueOf(CallLog.Calls.MISSED_TYPE), String.valueOf(CallLog.Calls.REJECTED_TYPE),
+                    String.valueOf(outgoing ? CallLog.Calls.OUTGOING_TYPE : CallLog.Calls.INCOMING_TYPE) },
                 CallLog.Calls.DATE + " DESC")) {
             while (c != null && c.moveToNext() && list.length() < 100) {
                 String num = last10(c.getString(0));
@@ -500,7 +541,8 @@ public class KapPhonePlugin extends Plugin {
                 o.put("number", num);
                 o.put("talkSeconds", c.getLong(1));
                 o.put("at", c.getLong(2));
-                o.put("type", c.getInt(3) == CallLog.Calls.INCOMING_TYPE ? "INCOMING" : "MISSED");
+                int t = c.getInt(3);
+                o.put("type", t == CallLog.Calls.INCOMING_TYPE ? "INCOMING" : t == CallLog.Calls.OUTGOING_TYPE ? "OUTGOING" : "MISSED");
                 list.put(o);
             }
         } catch (SecurityException e) { call.reject("Call log blocked: " + e.getMessage()); return; }

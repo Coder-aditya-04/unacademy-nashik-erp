@@ -17,7 +17,7 @@ import { Ico, ic } from '../../components/Ico';
 import { isClosedStatus, useLeadOptions, closeLabel } from '../../utils/leadOptions';
 import { useAcademicYear } from '../../components/AcademicYear';
 import { currentSessionKey } from '../../utils/academicYear';
-import { inLeadYear, isOlderOpen, callBackInYear, useOlderOpen } from './leadYear';
+import { inLeadYear, isOlderOpen, callBackInYear, prevSessionKey } from './leadYear';
 
 const COLS = [
     { id: 'ENQ', l: 'Enquiry', c: '#7E9BC0' },
@@ -117,7 +117,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
     const [city, setCity] = useState('ALL');
 
     const { session: year } = useAcademicYear();
-    const [older, setOlder] = useOlderOpen();
+    const older = false; // older sessions' enquiries never show on the current year (Aditya, 20 Dec 2026)
     useEffect(() => subscribeToLeads(userProfile, (d) => setLeads(Array.isArray(d) ? d : [])), [userProfile]);
     useEffect(() => {
         if (!['DIRECTOR', 'MANAGER', 'ACCOUNTANT'].includes(role)) return undefined;
@@ -305,16 +305,9 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                 )}
 
                 {year === currentSessionKey() && v.olderN > 0 && (
-                    <div className="jb-rise flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5" style={{ background: older ? 'var(--t-butter)' : 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }}>
-                        <span className="text-[13px]" style={{ color: 'var(--sub)' }}>
-                            {ic(older
-                                ? `Showing ${year} enquiries plus ${v.olderN} older ${v.olderN === 1 ? 'enquiry' : 'enquiries'} from last session that ${v.olderN === 1 ? 'is' : 'are'} still open. The tiles count ${year} only.`
-                                : `Showing enquiries made in ${year} (from 1 December). ${v.olderN} older ${v.olderN === 1 ? 'enquiry is' : 'enquiries are'} still open from last session.`)}
-                        </span>
-                        <button type="button" className="jb-act jb-act-line" style={{ padding: '6px 12px', fontSize: 12.5 }} aria-pressed={older} onClick={() => setOlder(!older)}>
-                            {ic(older ? 'Hide older open leads' : `Show older open leads (${v.olderN})`)}
-                        </button>
-                    </div>
+                    <p className="text-[12.5px] px-1" style={{ color: 'var(--muted)' }}>
+                        {ic(`Showing enquiries made in ${year} (from 1 December) only. ${v.olderN} older open ${v.olderN === 1 ? 'enquiry is' : 'enquiries are'} in ${prevSessionKey(year)}: pick that year at the top to see ${v.olderN === 1 ? 'it' : 'them'}.`)}
+                    </p>
                 )}
 
                 <div className="jb-grid4">

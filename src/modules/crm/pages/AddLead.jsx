@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAsk } from '../../../components/j/Ask';
-import { createLead, updateLead, checkLeadExists } from '../../../services/leadService';
+import { createLead, updateLead, checkLeadExists, describePhone } from '../../../services/leadService';
+import DupRecords from '../components/DupRecords';
 import { walkInFromTele } from '../../../services/teleService';
 import { Ico, ic } from '../../../components/Ico';
 import { getCounsellorsByCenter, fetchBDEList } from '../../../services/userService'; // Import Staff Service
@@ -21,6 +22,7 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
     const [loading, setLoading] = useState(false);
     const { ask, sheet } = useAsk();
     const [duplicateWarning, setDuplicateWarning] = useState(null); // Warning State
+    const [parentDup, setParentDup] = useState(null); // parent number already known (warning only)
     const [counselors, setCounselors] = useState([]); // Store counselors
     const [bdeList, setBdeList] = useState([]); // Store BDEs
 
@@ -137,22 +139,47 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
         }
     }, [userProfile, isEditMode]);
 
+    // Earlier records of a number, from every source and every year, minus
+    // the enquiry being edited (and its own admission).
+    const otherRecords = (found) => (found?.list || []).filter(r => !(isEditMode && initialData
+        && (r.id === initialData.id || (r.kind === 'ADMISSION' && initialData.admissionId && r.id === initialData.admissionId)
+            || (r.kind === 'TELE' && initialData.teleLeadId && r.id === initialData.teleLeadId))));
+    const checkPhone = async (value) => {
+        const found = await describePhone(value);
+        const rows = otherRecords(found);
+        if (rows.length) {
+            const r = rows[0];
+            setDuplicateWarning({
+                type: 'PHONE', rows, phone: value,
+                name: r.name, assignedTo: r.owner,
+                // A telecalling lead not on Admissions yet can be moved there.
+                tele: found.teles.find(t => !t.promotedLeadId && rows.some(x => x.kind === 'TELE' && x.id === t.id)) || null,
+            });
+        } else setDuplicateWarning(prev => (prev?.type === 'PHONE' ? null : prev));
+    };
+    const checkParentPhone = async (value) => {
+        const rows = otherRecords(await describePhone(value));
+        setParentDup(rows.length ? { phone: value, rows } : null);
+    };
+
     // Generic Duplicate Handler
     const checkDuplicate = async (value, type) => {
+        if (type === 'PHONE') return checkPhone(value);
         const check = await checkLeadExists(value, type);
         if (check.exists && !(isEditMode && initialData && check.lead.id === initialData.id)) {
             const src = check.lead.sourceDetails?.enteredBy || check.lead.source || 'Unknown';
             const date = check.lead.createdAt?.seconds ? new Date(check.lead.createdAt.seconds * 1000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Unknown';
 
-            setDuplicateWarning({
-                type: type, // 'PHONE' or 'NAME'
+            // A phone match matters more: a name match never hides it.
+            setDuplicateWarning(prev => (prev?.type === 'PHONE' ? prev : {
+                type: type, // 'NAME' here
                 name: check.lead.studentName || 'Unknown Student',
                 source: src,
                 date: date,
                 assignedTo: check.lead.assignedByName || 'Unassigned',
                 id: check.lead.id,
                 tele: check.lead.tele ? check.lead : null,
-            });
+            }));
         } else {
             // Only clear warning if it matches the generic type we are checking
             setDuplicateWarning(prev => (prev?.type === type ? null : prev));
@@ -368,19 +395,35 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                                     else if (phoneDup) setDuplicateWarning(null);
                                 }} onBlur={handlePhoneBlur} /></label>
                         <label className="block">{lbl('Parent phone')}
-                            <input type="tel" inputMode="numeric" maxLength={10} placeholder="Optional" className="jb-input" value={formData.parentPhone} onChange={(e) => set('parentPhone', e.target.value.replace(/\D/g, ''))} /></label>
+                            <input type="tel" inputMode="numeric" maxLength={10} placeholder="Optional" className="jb-input" value={formData.parentPhone} onChange={(e) => {
+                                    const val = e.target.value.replace(/\D/g, '');
+                                    set('parentPhone', val);
+                                    if (val.length === 10 && val !== formData.phone) checkParentPhone(val);
+                                    else setParentDup(null);
+                                }} /></label>
                     </div>
                     {phoneDup && (
                         <div role="alert" className="jb-pop flex items-start gap-3 p-3.5 rounded-2xl" style={{ background: 'var(--t-coral)' }}>
                             <span aria-hidden="true" className="text-[20px]"><Ico e="⛔" /></span>
                             <div className="text-[13px]"><b className="block text-[14px]">This number is already in the system</b>
-                                {ic(duplicateWarning.name)} · with {ic(duplicateWarning.assignedTo)} · added {ic(duplicateWarning.date)}. {duplicateWarning.tele ? 'If the parents came to meet us, move it to Admissions. Its calls stay with it.' : 'Search the number at the top to open that enquiry instead.'}
+                                {ic(duplicateWarning.rows.length === 1 ? 'It was added before. Here is where it is now:' : `It is in ${duplicateWarning.rows.length} places. Here is where it is now:`)}
+                                <DupRecords rows={duplicateWarning.rows} />
+                                <span className="block mt-2">{ic(duplicateWarning.tele ? 'If the parents came to meet us, move it to Admissions. Its calls stay with it.' : 'Talk to the counsellor above instead of adding it again.')}</span>
                                 {duplicateWarning.tele && (
                                     <span className="flex flex-wrap gap-2 mt-2.5">
                                         {!meCounsellor && counselors.map(c => <button key={c.uid} type="button" onClick={() => set('assignedTo', c.uid)} aria-pressed={formData.assignedTo === c.uid} className="rounded-full px-3 py-[7px] text-[12.5px] font-semibold" style={chipStyle(formData.assignedTo === c.uid)}>{ic(c.name)}</button>)}
                                         <button type="button" disabled={walking || (!meCounsellor && !counselors.some(c => c.uid === formData.assignedTo))} onClick={takeTele} className="jb-act jb-act-ink !py-2 disabled:opacity-50">{ic(walking ? 'Moving…' : meCounsellor ? 'Take it to my Admissions' : 'Send to this counsellor')}</button>
                                     </span>
                                 )}</div>
+                        </div>
+                    )}
+
+                    {parentDup && !phoneDup && (
+                        <div role="status" className="flex items-start gap-3 p-3.5 rounded-2xl" style={{ background: 'var(--t-butter)' }}>
+                            <span aria-hidden="true" className="text-[20px]"><Ico e="⚠️" /></span>
+                            <div className="text-[13px]"><b className="block text-[14px]">This parent number is already in the system</b>
+                                {ic('It may be a brother or sister. Check it is not the same student before saving.')}
+                                <DupRecords rows={parentDup.rows} /></div>
                         </div>
                     )}
 

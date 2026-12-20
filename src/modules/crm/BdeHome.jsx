@@ -11,7 +11,7 @@ import { useToast } from '../../components/j/context';
 import { createdMs, rangeFor, inRange, sparkBuckets, phoneOf, programLabel, ago } from '../j/data';
 import { isClosedStatus } from '../../utils/leadOptions';
 import { useAcademicYear } from '../../components/AcademicYear';
-import { sessionFor, currentSessionKey } from '../../utils/academicYear';
+import { createdInYear } from '../../utils/leadYear';
 import AddLead from './pages/AddLead';
 import { Ico, ic } from '../../components/Ico';
 
@@ -30,12 +30,9 @@ const stageOf = (l) => {
     return 'NEW';
 };
 const placeOf = (l) => String(l.sourceDetails?.school || l.school || l.sourceDetails?.location || l.location || '').trim() || 'Place not written';
-const inYear = (l, year) => {
-    if (!year || year === 'ALL') return true;
-    const ms = createdMs(l);
-    if (ms && sessionFor(new Date(ms)).key === year) return true;
-    return year === currentSessionKey() && !isClosedStatus(l.status) && !l.admissionId;
-};
+// An enquiry belongs to the session it was made in (Aditya, 20 Dec 2026:
+// last year's open enquiries no longer show when the current year is picked).
+const inYear = (l, year) => createdInYear(l, year);
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 
 const BdeHome = ({ userProfile }) => {

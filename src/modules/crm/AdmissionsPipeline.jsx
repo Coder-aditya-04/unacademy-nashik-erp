@@ -26,6 +26,7 @@ const COLS = [
     { id: 'TOK', l: 'Token paid', c: '#D8734F' },
     { id: 'ADM', l: 'Admitted', c: '#8FAE7B' },
 ];
+const COL_STEP = 30;
 const REASONS = ['Fees too high', 'Joined another institute', 'Distance or timing', 'Not ready this year', 'Could not reach', 'Other'];
 
 const stageOf = (l, adm) => {
@@ -115,6 +116,11 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
     const [person, setPerson] = useState('ALL'); // counsellor or telecaller name (Director / Manager)
     const bossView = ['DIRECTOR', 'MANAGER'].includes(role);
     const [city, setCity] = useState('ALL');
+    // Cards drawn per column; "Show more" adds more (21 Dec 2026: the board
+    // stopped at 30 with no way to reach the rest).
+    const [colLim, setColLim] = useState({});
+    const limOf = (id) => colLim[id] || COL_STEP;
+    const more = (id) => setColLim(m => ({ ...m, [id]: (m[id] || COL_STEP) + COL_STEP * 2 }));
 
     const { session: year } = useAcademicYear();
     const older = false; // older sessions' enquiries never show on the current year (Aditya, 20 Dec 2026)
@@ -172,6 +178,11 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
             sparkJ: buckets.map(b => all.filter(l => joined(l) && inRange(toMs(l.lastUpdated) || createdMs(l), b)).length),
         };
     }, [leads, admissions, centre, mine, person, city, moved, userProfile?.uid, year, older]);
+    const byCol = useMemo(() => {
+        const m = {};
+        v.cards.forEach(c => { (m[c.stage] = m[c.stage] || []).push(c); });
+        return m;
+    }, [v.cards]);
 
     const move = async (lead, to) => {
         setDrag(null); setOver(null);
@@ -329,7 +340,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                 <section className="md:hidden flex flex-col gap-3" aria-label="Pipeline">
                     <div className="flex gap-1.5 overflow-x-auto jb-scroll p-1 rounded-full" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)' }} role="tablist">
                         {COLS.map(c => {
-                            const n = v.cards.filter(x => x.stage === c.id).length;
+                            const n = (byCol[c.id] || []).length;
                             const on = phoneCol === c.id;
                             return (
                                 <button key={c.id} type="button" role="tab" aria-selected={on} onClick={() => setPhoneCol(c.id)} className="shrink-0 rounded-full px-3.5 py-2 text-[13.5px] font-bold whitespace-nowrap transition-colors"
@@ -339,8 +350,8 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                             );
                         })}
                     </div>
-                    {v.cards.filter(c => c.stage === phoneCol).length === 0 && <Empty emoji="🌿">Nobody at this stage right now.</Empty>}
-                    {v.cards.filter(c => c.stage === phoneCol).slice(0, 30).map(({ l, adm }, i) => {
+                    {(byCol[phoneCol] || []).length === 0 && <Empty emoji="🌿">Nobody at this stage right now.</Empty>}
+                    {(byCol[phoneCol] || []).slice(0, limOf(phoneCol)).map(({ l, adm }, i) => {
                         const next = { ENQ: ['Mark visited →', () => move(l, 'VIS')], VIS: ['Send quote →', () => navigate(`/staff/leads/${l.id}`)], QUO: ['Take admission →', () => move(l, 'TOK')], TOK: ['Open →', () => navigate(adm ? `/staff/student/${adm.id}` : `/staff/leads/${l.id}`)], ADM: ['Open profile →', () => navigate(adm ? `/staff/student/${adm.id}` : `/staff/leads/${l.id}`)] }[phoneCol];
                         return (
                             <article key={l.id} className="jb-card jb-rise" style={{ padding: 16, animationDelay: `${Math.min(i, 8) * 30}ms` }}>
@@ -360,6 +371,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                             </article>
                         );
                     })}
+                    {(byCol[phoneCol] || []).length > limOf(phoneCol) && <button type="button" className="jb-act jb-act-line justify-center" onClick={() => more(phoneCol)}>{ic(`Show more (${(byCol[phoneCol] || []).length - limOf(phoneCol)} left)`)}</button>}
                 </section>
 
                 <Card className="hidden md:block" title="Pipeline" sub="Drag a card to move it on. Roll number comes after Accounts verifies." delay={120}
@@ -370,7 +382,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                     </div>}>
                     <div className="grid grid-flow-col auto-cols-[minmax(190px,1fr)] gap-3 overflow-x-auto pb-2 jb-scroll">
                         {COLS.map((col) => {
-                            const cards = v.cards.filter(c => c.stage === col.id);
+                            const cards = byCol[col.id] || [];
                             return (
                                 <section key={col.id} aria-label={col.l}
                                     onDragOver={(e) => { e.preventDefault(); setOver(col.id); }} onDrop={(e) => { e.preventDefault(); const l = (leads || []).find(x => x.id === drag); if (l) move(l, col.id); }}
@@ -385,7 +397,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                                         <p className="text-[12px] mt-0.5 pl-[18px]" style={{ color: 'var(--muted)' }}>{lakh(cards.reduce((x, c) => x + (Number(c.l.budgetQuoted) || 0), 0))} in quotes</p>
                                     </header>
                                     {cards.length === 0 && <p className="text-[12.5px] text-center py-6" style={{ color: 'var(--muted)' }}>Nobody at this stage right now.</p>}
-                                    {cards.slice(0, 30).map(({ l, adm }, i) => (
+                                    {cards.slice(0, limOf(col.id)).map(({ l, adm }, i) => (
                                         <article key={l.id} draggable onDragStart={() => setDrag(l.id)} onDragEnd={() => { setDrag(null); setOver(null); }}
                                             className="jb-rise jb-lift rounded-2xl p-3 cursor-grab active:cursor-grabbing"
                                             style={{ background: 'var(--panel)', boxShadow: 'var(--card-sh)', animationDelay: `${Math.min(i, 8) * 30}ms`, opacity: drag === l.id ? .5 : 1 }}>
@@ -408,6 +420,7 @@ const AdmissionsPipeline = ({ userProfile, onList }) => {
                                             </div>
                                         </article>
                                     ))}
+                                    {cards.length > limOf(col.id) && <button type="button" className="jb-act jb-act-line !py-1.5 text-[12.5px]" onClick={() => more(col.id)}>{ic(`Show more (${cards.length - limOf(col.id)} left)`)}</button>}
                                 </section>
                             );
                         })}

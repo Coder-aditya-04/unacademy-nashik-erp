@@ -13,9 +13,10 @@ import { STAGE as TELE_STAGE } from '../modules/tele/constants';
 const LEADS_COLLECTION = "leads";
 
 // 1. ADD NEW LEAD (Manual Entry)
-import { getCachedAdmissions } from './cacheService';
+import { getCachedAdmissions, subscribeLeads, shareLive } from './cacheService';
 
 export const createLead = async (leadData, createdBy) => {
+    forgetStaffLeads();
     try {
         // Standardize phone before creating
         const cleanPhone = String(leadData.phone || "").replace(/\D/g, '').slice(-10);
@@ -367,46 +368,47 @@ export const subscribeLeadsSince = (ms, cb) => onSnapshot(
 // 2.5 SUBSCRIBE TO LEADS (Real-time for Directors/Managers/BDEs)
 import { onSnapshot } from 'firebase/firestore';
 
+const withName = (doc) => ({ ...doc, studentName: doc.studentName || doc.name || "Unknown" });
+const newestFirst = (leads) => leads.sort((a, b) => {
+    const dateA = a.createdAt?.seconds || (a.createdAt ? new Date(a.createdAt).getTime() / 1000 : 0);
+    const dateB = b.createdAt?.seconds || (b.createdAt ? new Date(b.createdAt).getTime() / 1000 : 0);
+    return dateB - dateA;
+});
+
+// A counsellor's (or front desk's) leads come from several one-off queries
+// (fetchLeads). Every page that showed them (Admissions board, Calendar,
+// Campaigns, Leads) ran all of them again on each visit. Keep the answer for
+// STAFF_TTL; any change saved through this file starts over (21 Dec 2026).
+const STAFF_TTL = 2 * 60 * 1000;
+const staffLeads = new Map(); // uid -> { at, rows } or { at, wait }
+const forgetStaffLeads = () => staffLeads.clear();
+const staffLeadsFor = (userProfile) => {
+    const key = userProfile.uid || userProfile.name || '';
+    const hit = staffLeads.get(key);
+    if (hit && Date.now() - hit.at < STAFF_TTL) return hit.wait || Promise.resolve(hit.rows);
+    const entry = { at: Date.now(), wait: null, rows: null };
+    entry.wait = fetchLeads(userProfile).then(rows => {
+        if (staffLeads.get(key) === entry) { entry.rows = rows; entry.wait = null; }
+        return rows;
+    });
+    staffLeads.set(key, entry);
+    return entry.wait;
+};
+
+// Firebase bill (21 Dec 2026): every page used to open its own listener on
+// the whole list (Director: every lead), so moving between Admissions board,
+// Calendar, Campaigns and Leads downloaded it again each time. Now they all
+// share one listener per list (cacheService), kept open a little after the
+// last page closes.
 export const subscribeToLeads = (userProfile, onUpdate) => {
     const role = userProfile?.role?.toUpperCase();
+    const deliver = (data) => onUpdate(newestFirst((data || []).map(withName)));
 
-    // 1. DIRECTOR: See All (Limited)
-    if (role === 'DIRECTOR') {
-        const q = query(
-            collection(db, LEADS_COLLECTION),
-            limit(5000) // Increased limit to show all history
-        );
-        return onSnapshot(q, (snapshot) => {
-            const leads = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data(),
-                studentName: doc.data().studentName || doc.data().name || "Unknown"
-            }));
-            leads.sort((a, b) => {
-                const dateA = a.createdAt?.seconds || (a.createdAt ? new Date(a.createdAt).getTime() / 1000 : 0);
-                const dateB = b.createdAt?.seconds || (b.createdAt ? new Date(b.createdAt).getTime() / 1000 : 0);
-                return dateB - dateA;
-            });
-            onUpdate(leads);
-        }, (error) => console.error("Real-time Error:", error));
-    }
+    // 1. DIRECTOR: every lead.
+    if (role === 'DIRECTOR') return subscribeLeads('ALL', deliver);
 
-    // 2. MANAGER: See Center Leads
-    if (role === 'MANAGER' && userProfile.centerId) {
-        const q = query(
-            collection(db, LEADS_COLLECTION),
-            where("centerId", "in", centreIds(String(userProfile.centerId).toUpperCase()))
-        );
-        return onSnapshot(q, (snapshot) => {
-            const leads = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data(),
-                studentName: doc.data().studentName || doc.data().name || "Unknown"
-            }));
-            leads.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-            onUpdate(leads);
-        }, (error) => console.error("Real-time Error:", error));
-    }
+    // 2. MANAGER: their centre's leads.
+    if (role === 'MANAGER' && userProfile.centerId) return subscribeLeads(String(userProfile.centerId).toUpperCase(), deliver);
 
     // 3. BDE: See Own Leads (Real-time Update - ROBUST)
     if (role === 'BDE') {
@@ -417,14 +419,6 @@ export const subscribeToLeads = (userProfile, onUpdate) => {
         // Small live lists - by BDE id, by BDE name, and by the name in
         // sourceDetails (older leads) - then the same filter as before. On live
         // (18 Dec) these cover every lead the old filter showed.
-        const ref = collection(db, LEADS_COLLECTION);
-        const parts = [
-            query(ref, where("bdeId", "==", userProfile.uid)),
-            query(ref, where("bdeName", "==", bdeName)),
-            query(ref, where("sourceDetails", "==", bdeName)),
-            query(ref, where("sourceDetails.enteredBy", "==", bdeName)),
-        ];
-        const lists = parts.map(() => new Map());
         const isMine = (l) => {
             // Check 1: ID Match
             if (l.bdeId === userProfile.uid) return true;
@@ -436,35 +430,43 @@ export const subscribeToLeads = (userProfile, onUpdate) => {
             if (typeof sd === 'object' && sd?.enteredBy?.includes(bdeName)) return true;
             return false;
         };
-        const emit = () => {
-            const all = new Map();
-            lists.forEach(m => m.forEach((v, k) => all.set(k, v)));
-            const myLeads = [...all.values()].filter(isMine);
-            myLeads.sort((a, b) => {
-                const dateA = a.createdAt?.seconds || (a.createdAt ? new Date(a.createdAt).getTime() / 1000 : 0);
-                const dateB = b.createdAt?.seconds || (b.createdAt ? new Date(b.createdAt).getTime() / 1000 : 0);
-                return dateB - dateA;
-            });
-            onUpdate(myLeads);
+        const open = (emit) => {
+            const ref = collection(db, LEADS_COLLECTION);
+            const parts = [
+                query(ref, where("bdeId", "==", userProfile.uid)),
+                query(ref, where("bdeName", "==", bdeName)),
+                query(ref, where("sourceDetails", "==", bdeName)),
+                query(ref, where("sourceDetails.enteredBy", "==", bdeName)),
+            ];
+            const lists = parts.map(() => new Map());
+            const answered = parts.map(() => false);
+            const send = () => {
+                // Wait for all four before the first answer, so the page does
+                // not flash a short list and then grow.
+                if (answered.some(a => !a)) return;
+                const all = new Map();
+                lists.forEach(m => m.forEach((v, k) => all.set(k, v)));
+                emit(newestFirst([...all.values()].filter(isMine)));
+            };
+            const stops = parts.map((q, i) => onSnapshot(q, (snapshot) => {
+                lists[i] = new Map(snapshot.docs.map(d => [d.id, withName({ id: d.id, ...d.data() })]));
+                answered[i] = true;
+                send();
+            }, (error) => { console.error("BDE Real-time Error:", error); answered[i] = true; send(); }));
+            return () => stops.forEach(stop => stop());
         };
-        const stops = parts.map((q, i) => onSnapshot(q, (snapshot) => {
-            lists[i] = new Map(snapshot.docs.map(doc => [doc.id, {
-                id: doc.id,
-                ...doc.data(),
-                studentName: doc.data().studentName || doc.data().name || "Unknown"
-            }]));
-            emit();
-        }, (error) => console.error("BDE Real-time Error:", error)));
-        return () => stops.forEach(stop => stop());
+        return shareLive(`bde:${userProfile.uid}:${bdeName}`, open, onUpdate);
     }
 
-    // Fallback for others (One-time fetch)
-    fetchLeads(userProfile).then(onUpdate);
-    return () => { };
+    // Everyone else: their leads, fetched once and kept a short while.
+    let live = true;
+    staffLeadsFor(userProfile).then(rows => { if (live) onUpdate(rows); }).catch(() => { if (live) onUpdate([]); });
+    return () => { live = false; };
 };
 
 // 3. UPDATE LEAD
 export const updateLead = async (leadId, updates, userProfile) => {
+    forgetStaffLeads();
     try {
         const leadRef = doc(db, LEADS_COLLECTION, leadId);
 
@@ -571,6 +573,7 @@ export const updateLead = async (leadId, updates, userProfile) => {
 
 // Hot / Warm / Cold and 1-5 stars, like TeleCRM. The change is logged.
 export const setLeadRating = async (leadId, rating, before, userProfile) => {
+    forgetStaffLeads();
     const to = { temperature: rating.temperature || null, stars: Number(rating.stars) || 0 };
     await updateDoc(doc(db, LEADS_COLLECTION, leadId), {
         temperature: to.temperature, stars: to.stars, lastUpdated: serverTimestamp(),
@@ -583,6 +586,7 @@ export const setLeadRating = async (leadId, rating, before, userProfile) => {
 
 // 4. ASSIGN LEAD TO STAFF
 export const assignLead = async (leadId, staffObj, assignedBy) => {
+    forgetStaffLeads();
     try {
         const leadRef = doc(db, "leads", leadId);
 
@@ -685,6 +689,7 @@ export const getLeadById = async (leadId) => {
 
 // 5. ADD INTERACTION (Call/Visit Log)
 export const addInteraction = async (leadId, interactionData, userProfile) => {
+    forgetStaffLeads();
     try {
         const leadRef = doc(db, "leads", leadId);
 
@@ -930,6 +935,7 @@ export const fetchCounsellorStats = async (userProfile) => {
 // first quote of the day on an enquiry also adds "Parents counselled" and
 // counts one session for a counsellor. A quote needs an existing enquiry.
 export const saveQuoteToHistory = async (leadId, quoteData, userProfile) => {
+    forgetStaffLeads();
     try {
         if (!leadId) return { success: false, error: 'Add the enquiry first.' };
         const leadRef = doc(db, "leads", leadId);
@@ -1010,6 +1016,7 @@ export const fetchMyAdmissions = async (userProfile) => {
 
 // 11. DELETE LEAD (Manager/Director Only)
 export const deleteLead = async (leadId) => {
+    forgetStaffLeads();
     try {
         const leadRef = doc(db, "leads", leadId);
         const leadSnap = await getDoc(leadRef);

@@ -41,6 +41,7 @@ const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
 const JOINED = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'];
 // Leads worth a fresh call by someone else: called, but not interested yet.
 const RECALL = ['NEW', 'NATC', 'DNP', 'COLD', 'WARM'];
+const ROWS_STEP = 100;
 
 const Chip = ({ stage }) => {
     const s = STAGE[stage || 'NEW'] || STAGE.NEW;
@@ -279,6 +280,9 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
     const [f, setF] = useState({ campaignId: '', assignedTo: '', stage: '', phone: '' });
     const [rows, setRows] = useState(null);
     const [sel, setSel] = useState([]);
+    // Rows drawn at once: drawing thousands of rows froze the page; the rest
+    // come with "Show more" (21 Dec 2026).
+    const [lim, setLim] = useState(ROWS_STEP);
     const [to, setTo] = useState('');
     const [busy, setBusy] = useState('');
     const [tick, setTick] = useState(0);
@@ -309,6 +313,8 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
         const base = (rows || []).filter(l => !!l.archived === arch && (!grp || groupOf(l.stage) === grp) && (!t || String(l.studentName || '').toLowerCase().includes(t) || String(l.school || '').toLowerCase().includes(t)));
         return applyFilters(base, fx, Date.now(), stageOpen);
     }, [rows, q, grp, arch, fx]);
+    useEffect(() => { setLim(ROWS_STEP); }, [q, grp, arch, fx, f, centre]);
+    const page = useMemo(() => shown.slice(0, lim), [shown, lim]);
     const activeRows = useMemo(() => (rows || []).filter(l => !l.archived), [rows]);
     const nArch = (rows || []).length - activeRows.length;
     const restore = async (l) => {
@@ -323,7 +329,8 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
         return m;
     }, [rows]);
     const set = (k) => (e) => setF(x => ({ ...x, [k]: e.target.value }));
-    const all = shown.length > 0 && shown.slice(0, 300).every(l => sel.includes(l.id));
+    const selSet = useMemo(() => new Set(sel), [sel]);
+    const all = page.length > 0 && page.every(l => selSet.has(l.id));
 
     const give = async () => {
         const p = people.find(x => x.uid === to);
@@ -411,15 +418,15 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                         <table className="w-full text-[13px]" style={{ minWidth: 820 }}>
                             <thead>
                                 <tr className="text-left text-[12px]" style={{ color: 'var(--muted)' }}>
-                                    <th className="px-2 py-2 w-8"><input type="checkbox" aria-label="Pick all shown" checked={all} onChange={() => setSel(all ? [] : shown.slice(0, 300).map(l => l.id))} /></th>
+                                    <th className="px-2 py-2 w-8"><input type="checkbox" aria-label="Pick all shown" checked={all} onChange={() => setSel(all ? [] : page.map(l => l.id))} /></th>
                                     <th className="px-2 py-2">Student</th><th className="px-2 py-2">Stage</th><th className="px-2 py-2">Caller</th>
                                     <th className="px-2 py-2 text-right">UNSAT</th><th className="px-2 py-2 text-right">Calls</th><th className="px-2 py-2">Last call</th><th className="px-2 py-2">Campaign</th><th className="px-2 py-2" />
                                 </tr>
                             </thead>
                             <tbody>
-                                {shown.slice(0, 300).map(l => (
+                                {page.map(l => (
                                     <tr key={l.id} style={{ borderTop: '1px solid var(--line)' }}>
-                                        <td className="px-2 py-2"><input type="checkbox" aria-label={`Pick ${l.studentName || l.phone}`} checked={sel.includes(l.id)} onChange={() => setSel(x => (x.includes(l.id) ? x.filter(y => y !== l.id) : [...x, l.id]))} /></td>
+                                        <td className="px-2 py-2"><input type="checkbox" aria-label={`Pick ${l.studentName || l.phone}`} checked={selSet.has(l.id)} onChange={() => setSel(x => (x.includes(l.id) ? x.filter(y => y !== l.id) : [...x, l.id]))} /></td>
                                         <td className="px-2 py-2"><button type="button" className="block text-left font-bold hover:underline" onClick={() => setHist(l)} title="See every call, remark and recording">{ic(l.studentName || 'No name')}</button><span className="text-[12px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic(l.phone)}{ic(l.school ? ` · ${l.school}` : '')}</span></td>
                                         <td className="px-2 py-2"><Chip stage={l.stage} /></td>
                                         <td className="px-2 py-2">{l.assignedToName || <span style={{ color: 'var(--muted)' }}>Not given</span>}
@@ -445,7 +452,12 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                                 ))}
                             </tbody>
                         </table>
-                        {shown.length > 300 && <p className="text-[12.5px] px-2 pt-3" style={{ color: 'var(--muted)' }}>Showing 300 of {shown.length.toLocaleString('en-IN')}. Narrow the filters to see the rest.</p>}
+                        {shown.length > lim && (
+                            <div className="flex items-center justify-center gap-3 px-2 pt-3 text-[12.5px]" style={{ color: 'var(--muted)' }}>
+                                <span>Showing {lim.toLocaleString('en-IN')} of {shown.length.toLocaleString('en-IN')}</span>
+                                <button type="button" className="jb-act jb-act-line !py-1.5 !px-3 text-[12.5px]" onClick={() => setLim(n => n + ROWS_STEP * 2)}>{ic('Show more')}</button>
+                            </div>
+                        )}
                     </div>
                 )}
             </Card>

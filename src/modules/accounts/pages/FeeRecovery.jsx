@@ -17,6 +17,9 @@ const FeeRecovery = ({ userProfile }) => {
     const [searchTerm, setSearchTerm] = useState("");
     const [showUpcomingOnly, setShowUpcomingOnly] = useState(true);
     const [viewCenter, setViewCenter] = useState('ALL');
+    // Rows drawn at once; the rest come with "Show more" (21 Dec 2026).
+    const [lim, setLim] = useState(60);
+    useEffect(() => { setLim(60); }, [searchTerm, showUpcomingOnly, viewCenter]);
 
     // Permisison Check
     const isDirector = userProfile?.role === 'DIRECTOR';
@@ -297,7 +300,7 @@ const FeeRecovery = ({ userProfile }) => {
                         <span>Student</span><span>Course</span><span>Next part</span><span className="text-right">Amount</span><span />
                     </div>
                     <ul className="flex flex-col">
-                        {filtered.map((s, k) => (
+                        {filtered.slice(0, lim).map((s, k) => (
                             <li key={s.id} className="jb-rise grid grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_minmax(0,1.6fr)_150px_240px] gap-x-3 gap-y-2 items-center px-4 py-3 rounded-2xl"
                                 style={{ borderTop: k ? '1px solid var(--track)' : 'none', animationDelay: `${Math.min(k, 8) * 30}ms` }}>
                                 <Link to={`/staff/student/${s.id}`} state={{ tab: 'fees' }} className="flex items-center gap-3 min-w-0">
@@ -318,6 +321,11 @@ const FeeRecovery = ({ userProfile }) => {
                             </li>
                         ))}
                     </ul>
+                    {filtered.length > lim && (
+                        <div className="text-center pt-3">
+                            <button type="button" onClick={() => setLim(n => n + 120)} className="jb-act jb-act-line" style={{ padding: '8px 16px', fontSize: 13 }}>{ic(`Show more (${filtered.length - lim} left)`)}</button>
+                        </div>
+                    )}
                 </Card>
             )}
         </div>

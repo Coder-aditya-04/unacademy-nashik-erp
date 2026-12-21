@@ -56,6 +56,8 @@ export const resetForUser = (uid) => {
     }));
     admissionsListeners = {};
     leadsListeners = {};
+    Object.values(shared).forEach(e => { clearTimeout(e.closeTimer); try { e.stop?.(); } catch { /* already closed */ } });
+    shared = {};
     delete window.admissionsAllRaw;
     delete window.admissionsLastFetch;
 };
@@ -249,3 +251,37 @@ export const getCachedLeads = async (centerIn = 'ALL', forceRefresh = false) => 
  * Kept for old callers (see clearAdmissionsCache).
  */
 export const clearLeadsCache = () => {};
+
+// Any other live list several pages want (a BDE's own leads, a counsellor's
+// leads): one listener per key, shared by every page that asks, kept open
+// KEEP_OPEN_MS after the last page lets go. Moving between pages then costs
+// no reads (Firebase bill, 21 Dec 2026: each page opened its own copy).
+// open(emit) starts the listener and returns its stop function.
+let shared = {}; // key -> { stop, cbs: Set, last, closeTimer }
+export const shareLive = (key, open, callback) => {
+    let e = shared[key];
+    if (!e) {
+        e = shared[key] = { stop: null, cbs: new Set(), last: undefined, closeTimer: null };
+        const entry = e;
+        entry.stop = open((data) => {
+            if (shared[key] !== entry) return;
+            entry.last = data;
+            entry.cbs.forEach(cb => { try { cb(data); } catch (err) { console.error(err); } });
+        });
+    }
+    clearTimeout(e.closeTimer);
+    e.closeTimer = null;
+    e.cbs.add(callback);
+    if (e.last !== undefined) callback(e.last);
+    const entry = e;
+    return () => {
+        entry.cbs.delete(callback);
+        if (entry.cbs.size > 0 || entry.closeTimer) return;
+        entry.closeTimer = setTimeout(() => {
+            entry.closeTimer = null;
+            if (entry.cbs.size > 0) return;
+            try { entry.stop?.(); } catch { /* already closed */ }
+            if (shared[key] === entry) delete shared[key];
+        }, KEEP_OPEN_MS);
+    };
+};

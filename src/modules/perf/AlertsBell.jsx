@@ -6,7 +6,7 @@ import { subscribeVisibleCalls, missedWithCallBack } from '../../services/missed
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { Layer } from '../../components/j';
+import { Contact, Layer } from '../../components/j';
 import { useToast } from '../../components/j/context';
 import { useBoard } from './useBoard';
 import { subscribeMyNewLeads } from '../../services/perfService';
@@ -16,6 +16,9 @@ import { CALL_LOGGED, CALL_PERMISSION, REC_MISSING } from '../../services/callTr
 import { CHAT_SEEN, chatRooms, chatSeenAt, dmOther, subscribeLatest, subscribeMyChats } from '../../services/chatService';
 import { buildAlerts, dur, isCaller, isCounsellor } from '../../utils/targets';
 import { Ico, ic } from '../../components/Ico';
+
+// 98765 43210
+const prettyPhone = (p) => (String(p).length === 10 ? `${String(p).slice(0, 5)} ${String(p).slice(5)}` : String(p));
 
 const SEEN = {};
 
@@ -57,7 +60,16 @@ const AlertsBell = ({ userProfile, hero = false }) => {
     const missedAlerts = useMemo(() => missedWithCallBack(calls)
         .filter(c => !c.back && now.getTime() - c.ms > 30 * 60000 && (boss || c.byUid === uid))
         .slice(0, 8)
-        .map(c => ({ id: `missed-${c.id}`, emoji: '📵', tone: 'var(--t-coral)', title: `${c.studentName || 'A parent'} called${boss && c.byUid !== uid ? ` ${c.by || 'staff'}` : ''} and nobody has called back`, body: `Missed at ${new Date(c.ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. Tap to call back.`, route: '/staff/missed-calls' })),
+        // 21 Dec 2026 (Aditya): show the number that rang, and let whoever sees
+        // the alert call it back straight from here. The call back is saved like
+        // any other call, so the alert clears for everyone once it is made.
+        .map(c => ({
+            id: `missed-${c.id}`, emoji: '📵', tone: 'var(--t-coral)',
+            title: `${c.studentName || 'A parent'} called${boss && c.byUid !== uid ? ` ${c.by || 'staff'}` : ''} and nobody has called back`,
+            body: `${c.p ? `${prettyPhone(c.p)} · ` : ''}Missed at ${new Date(c.ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. Tap Call to ring back.`,
+            route: '/staff/missed-calls',
+            call: c.p ? { phone: c.p, name: c.studentName || '' } : null,
+        })),
     [calls, now, boss, uid]);
 
     useEffect(() => { const t = setInterval(() => setNow(new Date()), 120000); return () => clearInterval(t); }, []);
@@ -158,7 +170,7 @@ const AlertsBell = ({ userProfile, hero = false }) => {
                             ) : (
                                 <ul className="space-y-2">
                                     {alerts.map(a => (
-                                        <li key={a.id}>
+                                        <li key={a.id} className={a.call ? 'rounded-2xl' : undefined} style={a.call ? { background: a.tone } : undefined}>
                                             <button type="button" onClick={() => go(a)} className="w-full text-left flex items-start gap-3 rounded-2xl px-3 py-2.5 jb-lift" style={{ background: a.tone }}>
                                                 <span aria-hidden="true" className="w-9 h-9 rounded-full flex items-center justify-center text-[17px] shrink-0" style={{ background: 'rgba(255,255,255,.75)' }}>{ic(a.emoji)}</span>
                                                 <span className="flex-1 min-w-0">
@@ -167,6 +179,11 @@ const AlertsBell = ({ userProfile, hero = false }) => {
                                                 </span>
                                                 <span aria-hidden="true">›</span>
                                             </button>
+                                            {a.call && (
+                                                <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pl-[60px]" onClick={() => { const s = new Set([...seen, a.id]); setSeen(s); writeSet(seenKey, s); }}>
+                                                    <Contact labelled name={a.call.name} phone={a.call.phone} message={`Namaste, this is Unacademy Nashik. We missed your call${a.call.name ? ` about ${a.call.name}` : ''}. When can we call you back?`} />
+                                                </div>
+                                            )}
                                         </li>
                                     ))}
                                 </ul>

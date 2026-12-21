@@ -89,3 +89,24 @@ test('period days and durations', () => {
     assert.equal(dur(3 * 3600 + 5 * 60), '3h 05m');
     assert.equal(dur(59), '0m');
 });
+
+test('saved calls fill in talk time when the phone counter missed them', () => {
+    const today = '2026-12-21';
+    const at = (h) => new Date(`${today}T${String(h).padStart(2, '0')}:00:00`).getTime();
+    const rows = buildBoard({
+        today,
+        people: [{ uid: 'c1', name: 'Asha', role: 'COUNSELLOR' }, { uid: 't1', name: 'Pooja', role: 'TELECALLER' }, { uid: 't2', name: 'Riya', role: 'TELECALLER' }],
+        perf: [{ uid: 't2', day: today, talkSeconds: 1200, calls: 5, connected: 3 }],
+        calls: [
+            { byUid: 'c1', ms: at(11), talkSeconds: 300, talkSource: 'calllog', result: 'CONNECTED' },
+            { byUid: 'c1', ms: at(12), talkSeconds: 0, talkSource: 'none', result: 'NO_ANSWER' },
+            { byUid: 'c1', ms: at(13), talkSeconds: 0, talkSource: 'calllog', direction: 'IN', result: 'MISSED' },
+            { byUid: 't1', ms: at(12), talkSeconds: 240, talkSource: 'estimate', result: 'CONNECTED' },
+            { byUid: 't2', ms: at(10), talkSeconds: 600, talkSource: 'calllog', result: 'CONNECTED' },
+        ],
+    });
+    const c1 = rows.find(r => r.uid === 'c1'), t1 = rows.find(r => r.uid === 't1'), t2 = rows.find(r => r.uid === 't2');
+    assert.deepEqual([c1.talk, c1.todayTalk, c1.calls, c1.connected, c1.lastCallAt], [300, 300, 2, 1, at(12)]);
+    assert.deepEqual([t1.talk, t1.estTalk, t1.calls], [0, 240, 1]); // laptop timer shown apart, not counted
+    assert.deepEqual([t2.talk, t2.calls, t2.connected], [1200, 5, 3]); // higher of counter and saved calls, never added twice
+});

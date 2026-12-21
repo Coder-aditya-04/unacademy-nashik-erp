@@ -3,7 +3,7 @@
 // after every call; everyone on the team can read them for the leaderboard.
 // The raw calls stay in `calls` for the Manager to check.
 import { centreIds, managerCentre } from './scope';
-import { collection, doc, getDoc, getDocs, increment, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, increment, onSnapshot, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DEFAULT_TARGETS, cleanTargets, ymdLocal } from '../utils/targets';
 
@@ -80,6 +80,60 @@ export const share = (key, open, cb) => {
 export const subscribePerf = (from, to, cb) => share(`perf:${from}:${to}`, (emit) => onSnapshot(
     query(collection(db, PERF), where('day', '>=', from), where('day', '<=', to)),
     (s) => emit(rows(s)), (e) => { console.error('perf', e); emit([]); }), cb);
+
+// Saved calls from..to for the Manager's / Director's leaderboard (21 Dec 2026:
+// talk time showed 0m for everyone). Only the fields the board needs are kept.
+// Today is live; a longer period is read once and kept 10 minutes, so opening
+// the page again does not pay for the whole month of calls again.
+const msOf = (t) => (t?.toMillis ? t.toMillis() : t?.seconds ? t.seconds * 1000 : Number(t) || 0);
+const slim = (s) => s.docs.map(d => { const c = d.data(); return { byUid: c.byUid, ms: msOf(c.startedAt), talkSeconds: c.talkSeconds, talkSource: c.talkSource, direction: c.direction, result: c.result }; });
+const callsQuery = (from, to, centre) => {
+    const start = new Date(`${from}T00:00:00`).getTime(), end = new Date(`${to}T00:00:00`).getTime() + 864e5;
+    const c = String(centre || 'ALL').trim().toUpperCase();
+    return query(collection(db, 'calls'), ...(c && c !== 'ALL' ? [where('centerId', 'in', centreIds(c))] : []),
+        where('startedAt', '>=', Timestamp.fromMillis(start)), where('startedAt', '<', Timestamp.fromMillis(end)));
+};
+const callsCache = new Map(); // key -> { at, list }
+export const subscribeBoardCalls = (from, to, centre, cb) => {
+    const key = `calls:${from}:${to}:${centre}`;
+    if (from === to && from === ymdLocal()) {
+        return share(key, (emit) => onSnapshot(callsQuery(from, to, centre), (s) => emit(slim(s)), (e) => { console.error('board calls', e); emit(null); }), cb);
+    }
+    let live = true;
+    const hit = callsCache.get(key);
+    if (hit && Date.now() - hit.at < 10 * 60000) cb(hit.list);
+    else getDocs(callsQuery(from, to, centre)).then(s => { const list = slim(s); callsCache.set(key, { at: Date.now(), list }); if (live) cb(list); })
+        .catch(e => { console.error('board calls', e); if (live) cb(null); });
+    return () => { live = false; };
+};
+
+// BDEs and the enquiries made from..to (Leaderboard, Manager / Director).
+// Read once per period and kept 5 minutes; nothing here needs to be live.
+const bdeCache = new Map();
+export const fetchBdeBoardData = async (from, to, centre) => {
+    const c = String(centre || 'ALL').trim().toUpperCase();
+    const key = `${from}:${to}:${c}`;
+    const hit = bdeCache.get(key);
+    if (hit && Date.now() - hit.at < 5 * 60000) return hit.v;
+    const start = new Date(`${from}T00:00:00`).getTime(), end = new Date(`${to}T00:00:00`).getTime() + 864e5;
+    const [u, l] = await Promise.all([
+        getDocs(query(collection(db, 'users'), where('role', 'in', ['BDE', 'Bde', 'bde']))),
+        getDocs(query(collection(db, 'leads'), ...(c !== 'ALL' ? [where('centerId', 'in', centreIds(c))] : []),
+            where('createdAt', '>=', Timestamp.fromMillis(start)), where('createdAt', '<', Timestamp.fromMillis(end)))),
+    ]);
+    const bdes = rows(u).filter(b => b.verified !== false && b.isActive !== false)
+        .map(b => ({ uid: b.uid || b.id, name: b.name || b.email || 'BDE', centerId: String(b.centerId || '').trim().toUpperCase() }))
+        .filter(b => c === 'ALL' || centreIds(c).includes(b.centerId));
+    const leads = rows(l).map(x => ({
+        id: x.id, bdeId: x.bdeId || '', bdeName: x.bdeName || '', source: x.source || '', sourceDetails: x.sourceDetails || '',
+        status: x.status || '', admissionId: x.admissionId || '', budgetQuoted: x.budgetQuoted || 0, walkIn: x.walkIn ? { status: x.walkIn.status } : null,
+        timeline: (x.timeline || []).filter(t => t?.type === 'QUOTE' || t?.type === 'VISIT').map(t => ({ type: t.type })),
+        centerId: x.centerId || '', createdMs: msOf(x.createdAt),
+    }));
+    const v = { bdes, leads };
+    bdeCache.set(key, { at: Date.now(), v });
+    return v;
+};
 
 // Walk-ins from..to: a DONE walk-in counts as parents counselled.
 export const subscribeWalkIns = (from, to, cb) => share(`walk:${from}:${to}`, (emit) => onSnapshot(

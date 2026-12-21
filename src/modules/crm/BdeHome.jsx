@@ -12,6 +12,7 @@ import { createdMs, rangeFor, inRange, sparkBuckets, phoneOf, programLabel, ago 
 import { isClosedStatus } from '../../utils/leadOptions';
 import { useAcademicYear } from '../../components/AcademicYear';
 import { createdInYear } from '../../utils/leadYear';
+import { bdeStageOf } from '../../utils/bdeStats';
 import AddLead from './pages/AddLead';
 import { Ico, ic } from '../../components/Ico';
 
@@ -22,13 +23,7 @@ const STAGES = {
     JOIN: { l: 'Joined', bg: 'var(--t-sage)' },
     LOST: { l: 'Not joining', bg: 'var(--cream2)' },
 };
-const stageOf = (l) => {
-    if (l.admissionId || ['CONVERTED', 'TOKEN_PAID', 'UNDER_VERIFICATION', 'ADMISSION_TAKEN'].includes(l.status)) return 'JOIN';
-    if (isClosedStatus(l.status)) return 'LOST';
-    if (Number(l.budgetQuoted) > 0 || (l.timeline || []).some(t => t.type === 'QUOTE')) return 'QUO';
-    if (['VISITED', 'COUNSELLING_DONE'].includes(l.status) || (l.timeline || []).some(t => t.type === 'VISIT')) return 'VIS';
-    return 'NEW';
-};
+const stageOf = (l) => bdeStageOf(l, isClosedStatus);
 const placeOf = (l) => String(l.sourceDetails?.school || l.school || l.sourceDetails?.location || l.location || '').trim() || 'Place not written';
 // An enquiry belongs to the session it was made in (Aditya, 20 Dec 2026:
 // last year's open enquiries no longer show when the current year is picked).

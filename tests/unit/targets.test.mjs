@@ -15,7 +15,7 @@ test('counsellor target drops 15 min per parent counselled (4 -> 2 hours)', () =
 });
 
 test('targets from settings, bad values fall back', () => {
-    assert.deepEqual(cleanTargets({ telecallerMin: '240', counsellorMin: -1, sessionMin: 'x' }), { telecallerMin: 240, counsellorMin: 180, sessionMin: 15 });
+    assert.deepEqual(cleanTargets({ telecallerMin: '240', counsellorMin: -1, sessionMin: 'x' }), { telecallerMin: 240, counsellorMin: 180, sessionMin: 15, people: {} });
     assert.equal(talkTargetSec('COUNSELLOR', 2, { counsellorMin: 120, sessionMin: 30 }), 60 * 60);
 });
 
@@ -109,4 +109,19 @@ test('saved calls fill in talk time when the phone counter missed them', () => {
     assert.deepEqual([c1.talk, c1.todayTalk, c1.calls, c1.connected, c1.lastCallAt], [300, 300, 2, 1, at(12)]);
     assert.deepEqual([t1.talk, t1.estTalk, t1.calls], [0, 240, 1]); // laptop timer shown apart, not counted
     assert.deepEqual([t2.talk, t2.calls, t2.connected], [1200, 5, 3]); // higher of counter and saved calls, never added twice
+});
+
+test('own daily talk time per person replaces the team value for that person only', () => {
+    const t = { telecallerMin: 180, counsellorMin: 180, sessionMin: 15, people: { t1: 120, c1: 240, bad: 'x', neg: -5, big: 5000 } };
+    assert.deepEqual(cleanTargets(t).people, { t1: 120, c1: 240 });
+    assert.equal(talkTargetSec('TELECALLER', 0, t, 't1'), 2 * 3600);
+    assert.equal(talkTargetSec('TELECALLER', 0, t, 't2'), 3 * 3600);
+    assert.equal(talkTargetSec('COUNSELLOR', 4, t, 'c1'), 3 * 3600); // 240 - 4*15
+    assert.equal(talkTargetSec('COUNSELLOR', 0, { ...t, people: { c0: 0 } }, 'c0'), 0);
+    const rows = buildBoard({ today: '2026-12-20', targets: t, days: 1,
+        people: [{ uid: 't1', name: 'A', role: 'TELECALLER' }, { uid: 't2', name: 'B', role: 'TELECALLER' }],
+        perf: [{ uid: 't1', day: '2026-12-20', talkSeconds: 3600 }, { uid: 't2', day: '2026-12-20', talkSeconds: 3600 }] });
+    const a = rows.find(r => r.uid === 't1'), b = rows.find(r => r.uid === 't2');
+    assert.equal(a.ownMin, true); assert.equal(a.baseMin, 120); assert.equal(a.todayPct, 50);
+    assert.equal(b.ownMin, false); assert.equal(b.baseMin, 180); assert.equal(b.todayPct, 33);
 });

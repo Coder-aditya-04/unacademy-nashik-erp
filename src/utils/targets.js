@@ -6,6 +6,12 @@
 // needs less phone time: each parent counselled takes some minutes off the
 // target (15 min each by default, so 4 sessions leave 2 hours). The Manager
 // changes these numbers in the Leaderboard settings.
+//
+// Per person (Manager's ask, 20 Dec 2026): the Manager can give one
+// telecaller or counsellor their own daily talk time. It is kept in
+// settings/targets `people: { uid: minutes }` and replaces the team value
+// for that person only; anyone without one keeps the team value. A
+// counsellor's parents counselled still take minutes off their own value.
 
 export const DEFAULT_TARGETS = { telecallerMin: 180, counsellorMin: 180, sessionMin: 15 };
 
@@ -14,16 +20,42 @@ export const cleanTargets = (t = {}) => ({
     telecallerMin: num(t.telecallerMin, DEFAULT_TARGETS.telecallerMin),
     counsellorMin: num(t.counsellorMin, DEFAULT_TARGETS.counsellorMin),
     sessionMin: num(t.sessionMin, DEFAULT_TARGETS.sessionMin),
+    people: cleanPeople(t.people),
 });
+
+// Own daily minutes per person; anything that is not a number 0-900 is dropped.
+function cleanPeople(p) {
+    const out = {};
+    if (!p || typeof p !== 'object') return out;
+    for (const [uid, v] of Object.entries(p)) {
+        if (v === null || v === '' || v === undefined) continue;
+        const n = Number(v);
+        if (uid && Number.isFinite(n) && n >= 0 && n <= 900) out[uid] = Math.round(n);
+    }
+    return out;
+}
 
 export const isCaller = (role) => ['TELECALLER', 'COUNSELLOR', 'COUNSELOR', 'STAFF'].includes(String(role || '').toUpperCase());
 export const isCounsellor = (role) => ['COUNSELLOR', 'COUNSELOR', 'STAFF'].includes(String(role || '').toUpperCase());
 
-// Today's target in seconds for one person.
-export const talkTargetSec = (role, sessions = 0, targets = DEFAULT_TARGETS) => {
+// Team daily minutes for a role.
+export const teamMin = (role, targets = DEFAULT_TARGETS) => {
     const t = cleanTargets(targets);
-    if (!isCounsellor(role)) return t.telecallerMin * 60;
-    return Math.max(0, t.counsellorMin - Math.max(0, sessions) * t.sessionMin) * 60;
+    return isCounsellor(role) ? t.counsellorMin : t.telecallerMin;
+};
+
+// The person's own daily minutes if the Manager set one, else the team value.
+export const baseMin = (role, uid, targets = DEFAULT_TARGETS) => {
+    const t = cleanTargets(targets);
+    return uid && Object.prototype.hasOwnProperty.call(t.people, uid) ? t.people[uid] : teamMin(role, t);
+};
+
+// Today's target in seconds for one person (uid picks their own value).
+export const talkTargetSec = (role, sessions = 0, targets = DEFAULT_TARGETS, uid = null) => {
+    const t = cleanTargets(targets);
+    const base = baseMin(role, uid, t);
+    if (!isCounsellor(role)) return base * 60;
+    return Math.max(0, base - Math.max(0, sessions) * t.sessionMin) * 60;
 };
 
 export const pctOf = (done, target) => (target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 100);
@@ -112,9 +144,10 @@ export const buildBoard = ({ people = [], perf = [], calls = null, walkIns = [],
         // A counsellor's sessions lower the target of the day they happened;
         // over a longer period the average session count is used.
         const perDaySessions = days > 1 ? r.sessions / days : r.sessions;
-        const target = talkTargetSec(r.role, perDaySessions, targets) * days;
-        const todayTarget = talkTargetSec(r.role, r.todaySessions, targets);
-        return { ...r, target, pct: pctOf(r.talk, target), todayTarget, todayPct: pctOf(r.todayTalk, todayTarget) };
+        const target = talkTargetSec(r.role, perDaySessions, targets, r.uid) * days;
+        const todayTarget = talkTargetSec(r.role, r.todaySessions, targets, r.uid);
+        const ownMin = Object.prototype.hasOwnProperty.call(cleanTargets(targets).people, r.uid);
+        return { ...r, baseMin: baseMin(r.role, r.uid, targets), ownMin, target, pct: pctOf(r.talk, target), todayTarget, todayPct: pctOf(r.todayTalk, todayTarget) };
     });
 };
 

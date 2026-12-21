@@ -3,7 +3,7 @@
 // after every call; everyone on the team can read them for the leaderboard.
 // The raw calls stay in `calls` for the Manager to check.
 import { centreIds, managerCentre } from './scope';
-import { collection, doc, getDoc, getDocs, increment, onSnapshot, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
+import { collection, deleteField, doc, getDoc, getDocs, increment, onSnapshot, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DEFAULT_TARGETS, cleanTargets, ymdLocal } from '../utils/targets';
 
@@ -160,4 +160,15 @@ export const subscribeMyNewLeads = (uid, cb) => share(`new:${uid}`, (emit) => on
 
 export const TARGETS_DOC = () => doc(db, 'settings', 'targets');
 export const subscribeTargets = (cb) => share('targets', (emit) => onSnapshot(TARGETS_DOC(), (s) => emit(cleanTargets(s.exists() ? s.data() : DEFAULT_TARGETS)), () => emit(DEFAULT_TARGETS)), cb);
-export const saveTargets = async (t, user) => setDoc(TARGETS_DOC(), { ...cleanTargets(t), updatedBy: user?.name || 'Manager', updatedAt: serverTimestamp() });
+// Team values only: merge, so each person's own value (people.{uid}) stays.
+export const saveTargets = async (t, user) => {
+    const { telecallerMin, counsellorMin, sessionMin } = cleanTargets(t);
+    return setDoc(TARGETS_DOC(), { telecallerMin, counsellorMin, sessionMin, updatedBy: user?.name || 'Manager', updatedAt: serverTimestamp() }, { merge: true });
+};
+// One person's own daily talk time in minutes; null puts them back on the team value.
+export const savePersonTarget = async (uid, minutes, user) => {
+    if (!uid) throw new Error('No person');
+    const n = minutes === null || minutes === '' ? null : Math.round(Number(minutes));
+    if (n !== null && !(Number.isFinite(n) && n >= 0 && n <= 900)) throw new Error('Minutes must be 0 to 900');
+    return setDoc(TARGETS_DOC(), { people: { [uid]: n === null ? deleteField() : n }, updatedBy: user?.name || 'Manager', updatedAt: serverTimestamp() }, { merge: true });
+};

@@ -21,6 +21,7 @@ import { Ico, ic } from '../../components/Ico';
 import LeadOptionsEditor from './LeadOptionsEditor';
 import HistoryImport from './HistoryImport';
 import CallerCheck from './CallerCheck';
+import Overview from './Overview';
 
 const SAMPLE = 'data:text/csv;charset=utf-8,' + encodeURIComponent('Student name,Phone,Parent phone,Class,Course,School,Board,UNSAT score,Rank,Area,Lead source,Collected by\nRiya Patil,9876543210,9876500000,11,NEET 2 year,KN Kela School,State,142,15,College Road,School camp,Vivek Patil\n');
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
@@ -483,7 +484,8 @@ const UndoUpload = ({ u }) => {
 const TeleHome = ({ userProfile }) => {
     const role = normaliseRole(userProfile?.role);
     const isDir = role === 'DIRECTOR';
-    const [tab, setTab] = useState('LEADS');
+    // Opens on the TeleCRM-style Overview (Aditya, 21 Dec 2026).
+    const [tab, setTab] = useState('OVERVIEW');
     const [centre, setCentre] = useState(isDir ? 'UN_COLLEGE' : (String(userProfile?.centerId || '').trim().toUpperCase() || 'UN_COLLEGE'));
     const [uploads, setUploads] = useState([]);
     const [uploadId, setUploadId] = useState(null);
@@ -498,12 +500,12 @@ const TeleHome = ({ userProfile }) => {
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="jb-h text-[26px]">Telecalling</h1>
-                    <p className="jb-sub text-[14px]">Leads, campaigns, uploads and today's calls.</p>
+                    <p className="jb-sub text-[14px]">Overview, leads, campaigns, uploads and calls.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {isDir && <Seg size="sm" label="Centre" options={CENTRES.filter(c => c.value !== 'ALL')} value={centre} onChange={setCentre} />}
                     <Seg size="sm" label="View" value={tab} onChange={setTab} pillBg="var(--ink)" onInk="var(--on-ink)"
-                        options={[{ value: 'LEADS', label: '📋 Leads' }, { value: 'CAMPAIGNS', label: '📣 Campaigns' }, { value: 'UPLOAD', label: '📥 Upload' }, { value: 'ALLOCATE', label: '🎧 Allocate' }, { value: 'CALLS', label: '📞 Calls & recordings' }, { value: 'RULES', label: '⚙️ Automatic rules' }, { value: 'OPTIONS', label: '🏷️ Stages & ratings' }]} />
+                        options={[{ value: 'OVERVIEW', label: '📊 Overview' }, { value: 'LEADS', label: '📋 Leads' }, { value: 'CAMPAIGNS', label: '📣 Campaigns' }, { value: 'UPLOAD', label: '📥 Upload' }, { value: 'ALLOCATE', label: '🎧 Allocate' }, { value: 'CALLS', label: '📞 Calls & recordings' }, { value: 'RULES', label: '⚙️ Automatic rules' }, { value: 'OPTIONS', label: '🏷️ Stages & ratings' }]} />
                 </div>
             </div>
 
@@ -520,6 +522,7 @@ const TeleHome = ({ userProfile }) => {
                     </ul>
                 </Card>
             )}
+            {tab === 'OVERVIEW' && <Overview centre={centre} people={people} user={userProfile} onOpenLeads={() => setTab('LEADS')} />}
             {tab === 'LEADS' && <TeleLeads centre={centre} user={userProfile} people={people} campaigns={campaigns} />}
             {tab === 'CAMPAIGNS' && <Campaigns centre={centre} user={userProfile} people={people} uploads={uploads} />}
             {tab === 'UPLOAD' && (

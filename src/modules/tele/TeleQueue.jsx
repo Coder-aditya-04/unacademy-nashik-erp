@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Empty, Tile, Count, Contact, Layer, Seg } from '../../components/j';
 import { useToast } from '../../components/j/context';
 import { toMs, dayStart } from '../../components/j/util';
-import { dateLabel, timeLabel, ago, programLabel } from '../j/data';
+import { dateLabel, timeLabel } from '../j/data';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { addTalk } from '../../services/perfService';
@@ -16,10 +16,10 @@ import { RatingPicker } from '../../components/j/LeadBits';
 import { CallRecording } from '../../components/j/CallRecording';
 import { getCounsellorsByCenter } from '../../services/userService';
 import { inApp, dial as phoneDial, waitForCallLog, uploadRecording, onCallEnded, canComeBack, openComeBackSettings } from '../../services/phone';
-import { ratingText } from '../../utils/timeline';
 import { STAGE, STAGES, RESULTS, RESULT, resultOf, groupOf, VISITED } from './constants';
 import { workTime } from './workTime.js';
 import TargetCard from '../perf/TargetCard';
+import CallScreen from './CallScreen';
 import { Ico, ic } from '../../components/Ico';
 import { useLeadOptions, lostReasons } from '../../utils/leadOptions';
 import LeadFilterBar from './LeadFilterBar';
@@ -278,8 +278,6 @@ const TeleQueue = ({ userProfile }) => {
         }
         setCalling({ id: l.id, at: Date.now(), number });
     };
-    // Newest first by time (old TeleCRM history is added later but is older).
-    const history = (cur?.activity || []).map((h, i) => [h, i]).sort((a, b) => ((toMs(b[0].at) || 0) - (toMs(a[0].at) || 0)) || b[1] - a[1]).map(x => x[0]);
 
     // Auto-dial: after saving, count down 5 s and call the next lead.
     useEffect(() => {
@@ -428,68 +426,10 @@ const TeleQueue = ({ userProfile }) => {
                     </div>
                 </Card>
             ) : (
-                <div className="jb-grid21">
-                    <Card delay={60}>
-                        <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                                <p className="text-[12px] font-bold" style={{ color: 'var(--muted)' }}>{ic(cur.nextFollowUp ? `⏰ CALL-BACK ${cur.nextFollowUp}` : cur.callCount ? `CALLED ${cur.callCount}×` : 'NEW LEAD')}</p>
-                                <h2 className="jb-h text-[26px] leading-tight">{ic(cur.studentName)}</h2>
-                                <p className="text-[14px] tabular-nums" style={{ color: 'var(--sub)' }}>{ic(cur.phone)}{ic(cur.parentPhone ? ` · parent ${cur.parentPhone}` : '')}</p>
-                            </div>
-                            <span className="jb-tag" style={{ background: STAGE[cur.stage || 'NEW'].tone, color: '#fff' }}>{ic(STAGE[cur.stage || 'NEW'].label)}</span>
-                        </div>
-                        <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4 text-[13px]">
-                            {[['Class', cur.currentClass], ['Course', programLabel(cur.courseInterest)], ['School', cur.school], ['Board', cur.board], ['UNSAT score', cur.score], ['Rank', cur.rank], ['Area', cur.area], ['Source', cur.source || cur.uploadName], ['Collected by', cur.collectedBy]]
-                                .filter(([, x]) => x).map(([k, x]) => <div key={k}><dt style={{ color: 'var(--muted)' }}>{ic(k)}</dt><dd className="font-bold break-words">{ic(x)}</dd></div>)}
-                        </dl>
-                        <div className="mt-4"><RatingPicker compact value={{ temperature: cur.temperature, stars: cur.stars }} onChange={async (r) => {
-                            try { await setTeleRating(cur, r, userProfile); } catch (e) { console.error(e); toast('⚠️', 'Could not save the rating.'); }
-                        }} /></div>
-                        {cur.lastNote && <p className="mt-3 rounded-xl px-3 py-2 text-[13px]" style={{ background: 'var(--cream)' }}><Ico e="📝" /> {ic(cur.lastNote)}</p>}
-                        <div className="flex flex-wrap gap-2 mt-5">
-                            <a data-queue="1" href={`tel:+91${cur.phone}`} onClick={(e) => dial(cur, cur.phone, e)} className="jb-act jb-act-ink" style={{ padding: '13px 22px', fontSize: 16 }}><Ico e="📞" /> Call {ic(cur.studentName.split(' ')[0])}</a>
-                            {cur.parentPhone && <a data-queue="1" href={`tel:+91${cur.parentPhone}`} onClick={(e) => dial(cur, cur.parentPhone, e)} className="jb-act jb-act-soft" style={{ padding: '13px 18px', fontSize: 15 }}><Ico e="📞" /> Call parent</a>}
-                            <Contact name={cur.studentName} phone={cur.phone} who="student" message={`Hello ${cur.studentName.split(' ')[0]}, this is Unacademy Nashik.`} />
-                            <button type="button" className="jb-act jb-act-line" onClick={() => setSheet({ lead: cur, started: null })}><Ico e="✍️" /> Log a call</button>
-                            <button type="button" className="jb-act jb-act-line" onClick={() => { const i = v.queue.indexOf(cur); setSelId(v.queue[(i + 1) % v.queue.length]?.id); }}>Skip ›</button>
-                        </div>
-                        {calling && <p className="mt-3 text-[13px] font-semibold jb-pulse">On the call… the result sheet opens when you come back.</p>}
-
-                        <p className="text-[12px] font-bold mt-6 mb-2" style={{ color: 'var(--muted)' }}>HISTORY</p>
-                        {history.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No calls yet{ic(cur.uploadName ? ` · came from “${cur.uploadName}”` : '')}.</p> : (
-                            <ol className="space-y-2">
-                                {history.slice(0, 8).map((h, i) => h.type === 'RATING' ? (
-                                    <li key={i} className="flex gap-3 text-[13px]">
-                                        <span aria-hidden="true"><Ico e="⭐" /></span>
-                                        <span className="flex-1"><b>Rated {ratingText(h.to)}</b>{ic(h.by ? ` · ${h.by}` : '')}</span>
-                                        <span className="text-[12px] whitespace-nowrap" style={{ color: 'var(--muted)' }}>{ago(toMs(h.at))}</span>
-                                    </li>
-                                ) : (
-                                    <li key={i} className="flex gap-3 text-[13px]">
-                                        <span aria-hidden="true">{ic(h.type === 'TASK' ? '📅' : h.type === 'STAGE' ? '🔀' : h.type === 'NOTE' ? '📝' : resultOf(h).e || '📞')}</span>
-                                        <span className="flex-1"><b>{ic(h.type === 'TASK' ? 'Follow-up task' : h.type === 'STAGE' ? 'Stage changed' : h.type === 'NOTE' ? 'Remark' : resultOf(h).label)}</b>{ic(h.by && h.old ? ` · ${h.by}` : '')}{h.stage ? <> · {ic(STAGE[h.stage]?.label)}</> : null}{ic(h.lostReason ? ` (${h.lostReason})` : '')}{ic(h.talkSeconds ? ` · ${mins(h.talkSeconds)}` : '')}{h.note ? <span className="block" style={{ color: 'var(--sub)' }}>{ic(h.note)}</span> : null}</span>
-                                        <span className="text-[12px] whitespace-nowrap" style={{ color: 'var(--muted)' }}>{ago(toMs(h.at))}</span>
-                                    </li>
-                                ))}
-                            </ol>
-                        )}
-                    </Card>
-
-                    <Card title="Up next" sub="Tap one to call it now" delay={120}>
-                        <div className="space-y-1.5">
-                            {v.queue.slice(0, 12).map(l => (
-                                <button key={l.id} type="button" onClick={() => setSelId(l.id)} className="jb-row w-full text-left flex items-center gap-2"
-                                    style={{ padding: '8px 10px', borderRadius: 14, background: l.id === cur.id ? 'var(--sage2)' : 'var(--cream)' }}>
-                                    <span className="w-2 h-2 rounded-full shrink-0" style={{ background: STAGE[l.stage || 'NEW'].tone }} />
-                                    <span className="flex-1 min-w-0"><b className="block text-[13px] truncate">{ic(l.studentName)}</b>
-                                        <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{ic(l.nextFollowUp ? `⏰ ${l.nextFollowUp}` : l.callCount ? `Last call ${ago(toMs(l.lastCallAt))}` : 'New')} · {ic(STAGE[l.stage || 'NEW'].label)}{ic(scoreOf(l) != null ? ` · UNSAT ${l.score || l.unsatScore}` : '')}</span></span>
-                                </button>
-                            ))}
-                            {v.queue.length > 12 && <p className="text-[12px] px-1" style={{ color: 'var(--muted)' }}>and {v.queue.length - 12} more</p>}
-                        </div>
-                        {v.later.length > 0 && <p className="text-[12px] mt-3" style={{ color: 'var(--muted)' }}>{ic(v.later.length)} leads have a later call-back or were called today.</p>}
-                    </Card>
-                </div>
+                // TeleCRM-style lead view (Aditya, 21 Dec 2026), see CallScreen.jsx.
+                <CallScreen cur={cur} queue={v.queue} later={v.later.length} calling={calling} onSelect={setSelId} onDial={dial}
+                    onLog={(l) => setSheet({ lead: l, started: null })}
+                    onRate={async (r) => { try { await setTeleRating(cur, r, userProfile); } catch (e) { console.error(e); toast('⚠️', 'Could not save the rating.'); } }} />
             )}
 
             {calls.length > 0 && (

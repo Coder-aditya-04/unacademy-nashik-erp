@@ -647,3 +647,20 @@ export const walkInFromTele = async (tele, counsellor, user, extra = {}) => {
     await batch.commit();
     return { id: leadId };
 };
+
+// Lead status counts for the Telecalling overview, like TeleCRM's dashboard
+// (Aditya, 21 Dec 2026). One count query per stage: each costs about one
+// read per 1,000 leads, instead of reading every lead. Kept for 2 minutes.
+const stageCountCache = new Map();
+export const countLeadsByStage = async (centerId, stages, { fresh = false } = {}) => {
+    const hit = stageCountCache.get(centerId);
+    if (!fresh && hit && Date.now() - hit.at < TELE_LIST_TTL) return { ...hit.counts };
+    const base = centerId && centerId !== 'ALL' ? [where('centerId', '==', centerId)] : mineOnly();
+    const pairs = await Promise.all(stages.map(async (s) => {
+        try { return [s, (await getCountFromServer(query(collection(db, TELE), ...base, where('stage', '==', s)))).data().count]; }
+        catch (e) { console.warn('countLeadsByStage', s, e?.code || e); return [s, 0]; }
+    }));
+    const counts = Object.fromEntries(pairs);
+    stageCountCache.set(centerId, { at: Date.now(), counts });
+    return { ...counts };
+};

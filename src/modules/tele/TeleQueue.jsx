@@ -24,6 +24,7 @@ import { Ico, ic } from '../../components/Ico';
 import { useLeadOptions, lostReasons } from '../../utils/leadOptions';
 import LeadFilterBar from './LeadFilterBar';
 import { applyFilters, EMPTY as NO_FILTERS, scoreOf, daysSinceCall } from './leadFilters';
+import { orderQueue } from './queueOrder';
 const stageOpen = (s) => STAGE[s || 'NEW']?.open !== false;
 // Which part of the queue to call now (Aditya, 17 Dec 2026): everything in
 // order, only new leads, only call-backs due, or leads left 3+ days.
@@ -31,19 +32,6 @@ const PARTS = [{ value: 'ALL', label: 'Everything' }, { value: 'NEW', label: 'Ne
 
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
-
-// Order: call-backs that are due, then never-called leads, then the rest (oldest call first).
-const orderQueue = (leads, now) => {
-    const today = ymd(now); const nowKey = `${today} ${new Date(now).toTimeString().slice(0, 5)}`;
-    const open = leads.filter(l => STAGE[l.stage || 'NEW']?.open !== false);
-    const due = (l) => l.nextFollowUp && (l.nextFollowUp.length <= 10 ? l.nextFollowUp <= today : l.nextFollowUp <= nowKey);
-    const calledToday = (l) => (toMs(l.lastCallAt) || 0) >= dayStart(now);
-    const a = open.filter(due).sort((x, y) => String(x.nextFollowUp).localeCompare(String(y.nextFollowUp)));
-    const b = open.filter(l => !due(l) && !l.callCount).sort((x, y) => (toMs(x.createdAt) || 0) - (toMs(y.createdAt) || 0));
-    const c = open.filter(l => !due(l) && l.callCount && !calledToday(l) && !l.nextFollowUp).sort((x, y) => (toMs(x.lastCallAt) || 0) - (toMs(y.lastCallAt) || 0));
-    const later = open.filter(l => !due(l) && l.callCount && (calledToday(l) || l.nextFollowUp));
-    return { queue: [...a, ...b, ...c], due: a.length, fresh: b.length, later };
-};
 
 // Follow-ups grouped like TeleCRM: overdue, today, tomorrow, later.
 const followGroups = (leads, now) => {
@@ -229,11 +217,15 @@ const TeleQueue = ({ userProfile }) => {
     useEffect(() => (uid ? subscribeCalls(null, dayStart(Date.now()), setCalls, uid) : undefined), [uid]);
     useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t); }, []);
 
-    const v0 = useMemo(() => orderQueue(leads || [], now), [leads, now]);
+    // What was called last (fresh lead or call-back), so the queue takes turns
+    // between the two and fresh leads keep coming (Aditya, 21 Dec 2026).
+    const [lastKind, setLastKind] = useState(() => { try { return sessionStorage.getItem('kap_q_last') || null; } catch { return null; } });
+    useEffect(() => { try { if (lastKind) sessionStorage.setItem('kap_q_last', lastKind); } catch { /* private mode */ } }, [lastKind]);
+    const v0 = useMemo(() => orderQueue(leads || [], now, stageOpen, lastKind), [leads, now, lastKind]);
     // The queue narrowed by the chips above it. Call-backs due keep their
     // order; "Best UNSAT first" re-sorts what is left.
     const v = useMemo(() => {
-        const dueIds = new Set(v0.queue.slice(0, v0.due).map(l => l.id));
+        const { dueIds } = v0;
         let list = v0.queue.filter(l => (part === 'ALL'
             || (part === 'NEW' && !Number(l.callCount || 0))
             || (part === 'DUE' && dueIds.has(l.id))
@@ -302,8 +294,13 @@ const TeleQueue = ({ userProfile }) => {
     }, [countdown]); // eslint-disable-line react-hooks/exhaustive-deps
     const savedNext = (savedId) => {
         setSheet(null); setSelId(null);
+        const k = v0.kind[savedId];
+        if (k === 'FRESH' || k === 'DUE') setLastKind(k);
         if (!auto || !inApp()) return;
-        const next = v.queue.find(l => l.id !== savedId);
+        // Same turn rule as the queue: after a fresh lead a call-back, and back.
+        const rest = v.queue.filter(l => l.id !== savedId);
+        const want = k === 'FRESH' ? 'DUE' : k === 'DUE' ? 'FRESH' : null;
+        const next = (part === 'ALL' && !byScore && want && rest.slice(0, 3).find(l => v0.kind[l.id] === want)) || rest[0];
         if (next) setCountdown({ lead: next, n: 5 });
     };
     const q = find.trim().toLowerCase();

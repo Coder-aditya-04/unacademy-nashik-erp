@@ -15,7 +15,7 @@ test('counsellor target drops 15 min per parent counselled (4 -> 2 hours)', () =
 });
 
 test('targets from settings, bad values fall back', () => {
-    assert.deepEqual(cleanTargets({ telecallerMin: '240', counsellorMin: -1, sessionMin: 'x' }), { telecallerMin: 240, counsellorMin: 180, sessionMin: 15 });
+    assert.deepEqual(cleanTargets({ telecallerMin: '240', counsellorMin: -1, sessionMin: 'x' }), { telecallerMin: 240, counsellorMin: 180, sessionMin: 15, people: {} });
     assert.equal(talkTargetSec('COUNSELLOR', 2, { counsellorMin: 120, sessionMin: 30 }), 60 * 60);
 });
 
@@ -88,4 +88,19 @@ test('period days and durations', () => {
     assert.deepEqual(periodDays('MONTH', now), { from: '2026-12-01', to: '2026-12-03', days: 3 });
     assert.equal(dur(3 * 3600 + 5 * 60), '3h 05m');
     assert.equal(dur(59), '0m');
+});
+
+test('own daily talk time per person replaces the team value for that person only', () => {
+    const t = { telecallerMin: 180, counsellorMin: 180, sessionMin: 15, people: { t1: 120, c1: 240, bad: 'x', neg: -5, big: 5000 } };
+    assert.deepEqual(cleanTargets(t).people, { t1: 120, c1: 240 });
+    assert.equal(talkTargetSec('TELECALLER', 0, t, 't1'), 2 * 3600);
+    assert.equal(talkTargetSec('TELECALLER', 0, t, 't2'), 3 * 3600);
+    assert.equal(talkTargetSec('COUNSELLOR', 4, t, 'c1'), 3 * 3600); // 240 - 4*15
+    assert.equal(talkTargetSec('COUNSELLOR', 0, { ...t, people: { c0: 0 } }, 'c0'), 0);
+    const rows = buildBoard({ today: '2026-12-20', targets: t, days: 1,
+        people: [{ uid: 't1', name: 'A', role: 'TELECALLER' }, { uid: 't2', name: 'B', role: 'TELECALLER' }],
+        perf: [{ uid: 't1', day: '2026-12-20', talkSeconds: 3600 }, { uid: 't2', day: '2026-12-20', talkSeconds: 3600 }] });
+    const a = rows.find(r => r.uid === 't1'), b = rows.find(r => r.uid === 't2');
+    assert.equal(a.ownMin, true); assert.equal(a.baseMin, 120); assert.equal(a.todayPct, 50);
+    assert.equal(b.ownMin, false); assert.equal(b.baseMin, 180); assert.equal(b.todayPct, 33);
 });

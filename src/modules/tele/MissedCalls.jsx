@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import { subscribeVisibleCalls, missedWithCallBack } from '../../services/missedCalls';
 import { Card, Contact, Empty, Seg, Tile, Count, Avatar } from '../../components/j';
 import { DAY, dayStart } from '../../components/j/util';
+import { useToday } from '../../components/j/useMinute';
 import { Ico, ic } from '../../components/Ico';
 import { normaliseRole } from '../../utils/navItems';
 
@@ -30,14 +31,15 @@ const MissedCalls = ({ userProfile }) => {
     const role = normaliseRole(userProfile?.role);
     const boss = role === 'DIRECTOR' || role === 'MANAGER';
     const [calls, setCalls] = useState(null);
+    const today = useToday();
     const [days, setDays] = useState('3');
     const [show, setShow] = useState('OPEN');
     const [who, setWho] = useState('');
 
     useEffect(() => {
         setCalls(null);
-        return subscribeVisibleCalls(userProfile, dayStart() - (Number(days) - 1) * DAY, setCalls);
-    }, [days, userProfile]);
+        return subscribeVisibleCalls(userProfile, today - (Number(days) - 1) * DAY, setCalls);
+    }, [days, userProfile, today]);
 
     const v = useMemo(() => {
         const missed = missedWithCallBack(calls || []).sort((a, b) => Number(!!a.back) - Number(!!b.back) || b.ms - a.ms);

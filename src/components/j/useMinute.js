@@ -7,3 +7,6 @@ export const useMinute = () => {
     useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t); }, []);
     return now;
 };
+
+// Start of today; changes at midnight while the page stays open.
+export const useToday = () => new Date(useMinute()).setHours(0, 0, 0, 0);

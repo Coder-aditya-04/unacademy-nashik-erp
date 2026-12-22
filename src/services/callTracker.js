@@ -5,7 +5,7 @@
 // add it to today's talk-time target. Telecallers log calls in their queue,
 // so their calls are not tracked here. In a browser this does nothing.
 import { App } from '@capacitor/app';
-import { addDoc, arrayUnion, collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
+import { addDoc, arrayUnion, collection, doc, getDoc, getDocsFromServer, increment, limit, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { inApp, waitForCallLog, callActive, watchCall, onCallEnded, markDialled, wasDialled, uploadRecording, ensurePermissions, recentIncoming } from './phone';
 import { bumpPerf, addTalk } from './perfService';
@@ -88,7 +88,9 @@ export const setCallUser = (profile) => {
         const a = e.target?.closest?.('a[href^="tel:"]');
         if (!a || a.dataset.queue) return; // the calling queue logs its own calls
         const phone = decodeURIComponent(a.getAttribute('href').slice(4));
-        const name = a.dataset.name || (a.title || '').replace(/^Call\s+/i, '') || '';
+        // "Call parent" is the button's label, not a name (every such call was saved as "parent").
+        const label = (a.title || '').replace(/^Call\s+/i, '');
+        const name = a.dataset.name || (/^(parent|student|father|mother|lead)$/i.test(label) ? '' : label);
         noteCall({ phone, name });
     }, true);
 };
@@ -122,8 +124,12 @@ let syncing = false;
 const lastSync = (uid) => { try { return Number(localStorage.getItem(SYNC_KEY(uid))) || 0; } catch { return 0; } };
 const setSync = (uid, ms) => { try { localStorage.setItem(SYNC_KEY(uid), String(ms)); } catch { /* storage blocked */ } };
 
+// No internet is not "nobody has this number": stop, and try the call again on
+// the next sync. It used to be skipped for good (22 Dec 2026).
+const ifRefused = (e, value) => { if (e?.code === 'permission-denied') return value; throw e; };
+
 const findCaller = async (phone, u) => {
-    const one = async (q) => { try { const s = await getDocs(q); return s.empty ? null : { id: s.docs[0].id, ...s.docs[0].data() }; } catch { return null; } };
+    const one = async (q) => { try { const s = await getDocsFromServer(q); return s.empty ? null : { id: s.docs[0].id, ...s.docs[0].data() }; } catch (e) { return ifRefused(e, null); } };
     const tele = await one(query(collection(db, 'tele_leads'), where('assignedTo', '==', u.uid), where('phone', '==', phone), limit(1)))
         || await one(query(collection(db, 'tele_leads'), where('assignedTo', '==', u.uid), where('parentPhone', '==', phone), limit(1)));
     if (tele) return { kind: 'tele', lead: tele };
@@ -140,31 +146,37 @@ const findCaller = async (phone, u) => {
 const savedCalls = async (c, hit, u) => {
     try {
         const by = hit.kind === 'tele' ? where('teleLeadId', '==', hit.lead.id) : where('phone', '==', c.number);
-        const s = await getDocs(query(collection(db, 'calls'), where('byUid', '==', u.uid), by, limit(40)));
+        const s = await getDocsFromServer(query(collection(db, 'calls'), where('byUid', '==', u.uid), by, limit(40)));
         const from = c.at - 2 * 60000, to = c.at + (c.talkSeconds || 0) * 1000 + 20 * 60000;
         return s.docs.map(d => ({ id: d.id, ...d.data(), ms: d.data().startedAt?.toMillis?.() || 0 }))
             .filter(d => d.ms >= from && d.ms <= to && d.direction !== 'IN')
             .sort((a, b) => Math.abs(a.ms - c.at) - Math.abs(b.ms - c.at));
-    } catch { return []; }
+    } catch (e) { return ifRefused(e, []); }
 };
 
 export const syncIncoming = async () => {
     const u = user;
     if (!inApp() || !u?.uid || syncing) return;
     syncing = true;
+    let upTo = null;
+    let hold = Infinity; // earliest call still waiting for its after-call form
+    let doing = null; // the call being worked on, tried again if this stops
     try {
+        // On a call now: its row is written only after it ends, with the time it
+        // started, so wait for that.
+        if ((await callActive()) === true) { syncing = false; return; }
         const now = Date.now();
         // First run on this phone: only the last 18 hours, not the whole history.
         const since = Math.max(lastSync(u.uid), now - 18 * 3600000);
         const list = (await recentIncoming(since, { outgoing: true })).sort((a, b) => a.at - b.at);
-        let upTo = since;
-        let hold = Infinity; // earliest call still waiting for its after-call form
+        upTo = since;
         const claimed = new Set();
         for (const c of list) {
             const out = c.type === 'OUTGOING';
             // Started from a Call button in the app a moment ago: the after-call
             // form saves it. Look at it again on a later sync, once it is saved.
             if (out && now - c.at < 15 * 60000 && (wasDialled(c.number, c.at) || (pending && pending.phone.replace(/\D/g, '').slice(-10) === c.number))) { hold = Math.min(hold, c.at); continue; }
+            doing = c.at;
             upTo = Math.max(upTo, c.at);
             const id = `${out ? 'out' : 'in'}_${u.uid}_${c.at}`;
             const ref = doc(db, 'calls', id);
@@ -203,6 +215,8 @@ export const syncIncoming = async () => {
             });
             if (hit.kind === 'tele') {
                 updateDoc(doc(db, 'tele_leads', hit.lead.id), {
+                    // Counted, or the queue keeps offering it as a lead nobody has called.
+                    ...(out ? { callCount: increment(1), lastResult: result } : {}),
                     lastCallAt: at, activity: arrayUnion({ type: 'CALL', role: 'Telecaller', callId: id, result, stage: hit.lead.stage || 'NEW', note, talkSeconds: talk, at, by: u.name || 'Telecaller' }),
                 }).catch(e => console.warn('call log tele', e));
             }
@@ -210,7 +224,13 @@ export const syncIncoming = async () => {
             if (talk > 0) uploadRecording({ callId: id, number: c.number, since: c.at, uid: u.uid, talkSeconds: talk }).catch(e => console.error('recording', e));
             window.dispatchEvent(new CustomEvent(CALL_LOGGED, { detail: { name: hit.lead.studentName, talkSeconds: talk, incoming: !out } }));
         }
-        setSync(u.uid, list.length ? Math.min(upTo, hold - 1) : now - 60000);
-    } catch (e) { console.error('incoming calls', e); }
+        // Nothing new: look back 3 hours next time, not 1 minute. A row carries the
+        // time its call started and can land after this read, so a 4-minute call
+        // just ended was never saved (22 Dec 2026).
+        setSync(u.uid, list.length ? Math.min(upTo, hold - 1) : Math.max(since, now - 3 * 3600000));
+    } catch (e) {
+        console.error('incoming calls', e);
+        if (doing != null) setSync(u.uid, Math.min(upTo, hold - 1, doing - 1));
+    }
     syncing = false;
 };

@@ -36,14 +36,16 @@ export const groupByCaller = (calls, { people = [], staff = {}, team = 'ALL' } =
    showed different numbers from tab to tab (Aditya, 22 Dec 2026). */
 const isOut = (c) => c.direction !== 'IN';
 export const isMissed = (c) => c.direction === 'IN' && c.result === 'MISSED';
-// Answered, by the parent or, for a call from them, by us.
-export const isConnected = (c) => c.result === 'CONNECTED' || (c.direction === 'IN' && c.result !== 'MISSED');
+// Answered, by the parent or, for a call from them, by us. Talk time read from
+// the phone's call log counts too: when it arrives after the form was saved as
+// "No answer", only the talk time on the call is corrected.
+export const isConnected = (c) => c.result === 'CONNECTED' || (c.direction === 'IN' && c.result !== 'MISSED') || (c.talkSource === 'calllog' && c.talkSeconds > 0);
 
 export const callTotals = (list, isHot = () => false) => {
     const conn = list.filter(isConnected).length;
     const talk = list.reduce((s, c) => s + (Number(c.talkSeconds) || 0), 0);
     return {
-        n: list.length, conn, notConn: list.filter(c => isOut(c) && c.result !== 'CONNECTED').length,
+        n: list.length, conn, notConn: list.filter(c => isOut(c) && !isConnected(c)).length,
         unique: new Set(list.map(c => c.teleLeadId || c.leadId || c.phone || c.studentName).filter(Boolean)).size,
         talk, avg: conn ? talk / conn : 0,
         missed: list.filter(isMissed).length,

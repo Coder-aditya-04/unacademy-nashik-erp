@@ -5,9 +5,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Seg, Card, Empty, Tile, Count, Avatar } from '../../components/j';
 import { RecordingPlayer } from '../../components/j/CallRecording';
 import { workTime } from './workTime.js';
+import { useToday } from '../../components/j/useMinute';
 import { useToast } from '../../components/j/context';
 import { CENTRES, CENTRE_NAME, dateLabel, timeLabel, ago } from '../j/data';
-import { toMs, dayStart } from '../../components/j/util';
+import { toMs } from '../../components/j/util';
 import { normaliseRole } from '../../utils/navItems';
 import {
     fetchKnownPhones, importLeads, subscribeUploads, fetchUnassigned, allocate, fetchTelecallers, subscribeTelecallers,
@@ -356,8 +357,9 @@ const CallsToday = ({ centre, people, staff, user, team, setTeam }) => {
     const [recOnly, setRecOnly] = useState(false);
     const [missedOnly, setMissedOnly] = useState(false);
     const [check, setCheck] = useState(''); // caller being checked one by one
-    const since = useMemo(() => dayStart(Date.now()) - ({ TODAY: 0, YESTERDAY: 1, WEEK: 6, MONTH: 29 }[range]) * 864e5, [range]);
-    const until = range === 'YESTERDAY' ? dayStart(Date.now()) : Infinity;
+    const today = useToday();
+    const since = useMemo(() => today - ({ TODAY: 0, YESTERDAY: 1, WEEK: 6, MONTH: 29 }[range]) * 864e5, [range, today]);
+    const until = range === 'YESTERDAY' ? today : Infinity;
     useEffect(() => { setCalls(null); return subscribeCalls(centre, since, setCalls); }, [centre, since]);
     const v = useMemo(() => {
         const inTeam = (c) => team === 'ALL' || teamOfCall(c, staff) === team;

@@ -47,3 +47,9 @@ test('one sum for every screen: an answered incoming call is connected, rows add
 test('talk time reads the same everywhere', () => {
     assert.deepEqual([14, 845, 3599, 7500].map(talkLabel), ['14s', '14m', '1h 0m', '2h 5m']);
 });
+
+test('talk time that arrives from the phone after "No answer" was saved counts as connected', () => {
+    const t = callTotals([{ result: 'NO_ANSWER', talkSource: 'calllog', talkSeconds: 80 }, { result: 'NO_ANSWER', talkSource: 'estimate', talkSeconds: 80 }]);
+    assert.equal(t.conn, 1);
+    assert.equal(t.notConn, 1);
+});

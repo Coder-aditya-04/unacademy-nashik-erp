@@ -6,11 +6,12 @@
 // count query per stage, so it stays cheap on the Firebase bill.
 import React, { useEffect, useMemo, useState } from 'react';
 import { Seg, Card, Empty, Avatar } from '../../components/j';
-import { toMs, dayStart } from '../../components/j/util';
+import { toMs } from '../../components/j/util';
 import { timeLabel } from '../j/data';
 import { subscribeCalls, countLeadsByStage } from '../../services/teleService';
 import { STAGES, STAGE, GROUPS, groupOf, RESULTS } from './constants';
 import { workTime } from './workTime.js';
+import { useToday } from '../../components/j/useMinute';
 import { Ico, ic } from '../../components/Ico';
 import CallerCheck from './CallerCheck';
 import { OFF, callTotals, groupByCaller, talkLabel, teamOfCall, teamOfRole } from './callTeams.js';
@@ -47,7 +48,7 @@ const Overview = ({ centre, people, staff, user, team, setTeam, onOpenLeads }) =
     const [counts, setCounts] = useState(null);
     const r = RANGES.find(x => x.value === range);
     // This period and the one before it, in one listener.
-    const end = dayStart(Date.now()) + 864e5 - r.back * 864e5;
+    const end = useToday() + 864e5 - r.back * 864e5;
     const start = end - r.days * 864e5;
     const compare = !!PREV[range];
     const prevStart = compare ? start - r.days * 864e5 : start;

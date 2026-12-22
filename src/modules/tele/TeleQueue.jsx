@@ -6,7 +6,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Empty, Tile, Count, Contact, Layer, Seg } from '../../components/j';
 import { useToast } from '../../components/j/context';
-import { toMs, dayStart } from '../../components/j/util';
+import { toMs } from '../../components/j/util';
 import { dateLabel, timeLabel } from '../j/data';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
@@ -18,6 +18,8 @@ import { getCounsellorsByCenter } from '../../services/userService';
 import { inApp, dial as phoneDial, waitForCallLog, lastOutgoingTo, uploadRecording, onCallEnded, canComeBack, openComeBackSettings } from '../../services/phone';
 import { STAGE, STAGES, RESULTS, RESULT, resultOf, groupOf, VISITED } from './constants';
 import { workTime } from './workTime.js';
+import { callTotals, talkLabel } from './callTeams.js';
+import { useToday } from '../../components/j/useMinute';
 import TargetCard from '../perf/TargetCard';
 import CallScreen from './CallScreen';
 import { Ico, ic } from '../../components/Ico';
@@ -121,6 +123,8 @@ export const AfterCall = ({ lead, started: startedProp, number: numberProp, onCl
             }, user);
             const who = toBoard && cn ? (cn === user?.uid ? 'you' : team.find(u => u.uid === cn)?.name) : null;
             toast(r.promotedLeadId ? '🏫' : '✅', r.promotedLeadId ? `${lead.studentName} visited: now on the Admissions board${who ? ` with ${who}` : ''}`
+                : r.otherCentre ? 'Call saved. This number is already an enquiry at the other centre, so ask your Manager to arrange the visit.'
+                : r.queued ? 'Call kept on this phone. It goes to the ERP when the internet is back.'
                 : r.archived ? 'Call saved. 3 people have now closed this lead, so it is archived.' : 'Call saved');
             if (inApp() && started && r.id) {
                 // In the background, so the queue moves on: if the sheet was saved
@@ -228,7 +232,9 @@ const TeleQueue = ({ userProfile }) => {
     useEffect(() => { try { localStorage.setItem('kap_autodial', auto ? '1' : '0'); } catch { /* private mode */ } }, [auto]);
 
     useEffect(() => (uid ? subscribeMyQueue(uid, setLeads) : undefined), [uid]);
-    useEffect(() => (uid ? subscribeCalls(null, dayStart(Date.now()), setCalls, uid) : undefined), [uid]);
+    // Moves on at midnight: a phone left open kept counting yesterday's calls.
+    const today = useToday();
+    useEffect(() => (uid ? subscribeCalls(null, today, setCalls, uid) : undefined), [uid, today]);
     useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t); }, []);
 
     // What was called last (fresh lead or call-back), so the queue takes turns
@@ -276,8 +282,7 @@ const TeleQueue = ({ userProfile }) => {
 
     const stats = useMemo(() => ({
         work: workTime(calls),
-        n: calls.length, conn: calls.filter(c => c.result === 'CONNECTED').length,
-        talk: calls.reduce((s, c) => s + (c.talkSeconds || 0), 0), warm: calls.filter(c => STAGE[c.stage]?.hot).length,
+        ...callTotals(calls, (stage) => STAGE[stage]?.hot),
     }), [calls]);
 
 
@@ -357,8 +362,8 @@ const TeleQueue = ({ userProfile }) => {
             <div className="jb-grid4">
                 <Tile tone="blue" emoji="📋" title="Left to call" value={<Count value={v0.queue.length} />} sub={`${(leads || []).length} leads with you`} />
                 <Tile tone="sage" emoji="📞" title="Calls today" value={<Count value={stats.n} />} sub={`${stats.conn} connected`} delay={60} />
-                <Tile tone="butter" emoji="⏱️" title="Talk time" value={mins(stats.talk)} sub={calls.some(c => c.talkSource === 'calllog') ? "From the phone's call log" : inApp() ? 'From the call log after each call' : 'Estimated in the browser'} delay={120} />
-                <Tile tone="coral" emoji="🕘" title="Work time" value={mins(stats.work.active)} sub={stats.work.first ? `${timeLabel(stats.work.first)} – ${timeLabel(stats.work.last)} · ${stats.warm} interested` : 'Starts with your first call'} delay={180} />
+                <Tile tone="butter" emoji="⏱️" title="Talk time" value={talkLabel(stats.talk)} sub={calls.some(c => c.talkSource === 'calllog') ? "From the phone's call log" : inApp() ? 'From the call log after each call' : 'Estimated in the browser'} delay={120} />
+                <Tile tone="coral" emoji="🕘" title="Work time" value={talkLabel(stats.work.active)} sub={stats.work.first ? `${timeLabel(stats.work.first)} – ${timeLabel(stats.work.last)} · ${stats.interested} interested` : 'Starts with your first call'} delay={180} />
             </div>
 
             {view === 'FOLLOW' && (

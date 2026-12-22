@@ -247,7 +247,7 @@ export const Contact = ({ name, phone, message = '', size = '', who = 'parent', 
         // Hero version (design L4): "📞 Call parent" and "WhatsApp" pills with words.
         return (
             <span className="inline-flex items-center gap-2 shrink-0">
-                <a href={`tel:+91${p}`} className="jb-act" style={{ background: 'var(--panel)', boxShadow: 'inset 0 0 0 1.5px var(--line)', color: 'var(--ink)' }}
+                <a href={`tel:+91${p}`} data-name={name || undefined} className="jb-act" style={{ background: 'var(--panel)', boxShadow: 'inset 0 0 0 1.5px var(--line)', color: 'var(--ink)' }}
                     aria-label={`Call ${name ? name + "'s " : ''}${who}, ${p}`} onClick={(e) => { e.stopPropagation(); noteCall({ phone: p, name }); setOn(true); setTimeout(() => setOn(false), 2400); }}>
                     <PhoneIcon /> {ic(on ? 'Calling…' : `Call ${who}`)}
                 </a>
@@ -261,7 +261,7 @@ export const Contact = ({ name, phone, message = '', size = '', who = 'parent', 
     const cls = size ? ` ${size}` : '';
     return (
         <span className="inline-flex items-center gap-1.5 shrink-0">
-            <a href={`tel:+91${p}`} className={`jb-call${cls}${on ? ' on' : ''}`} title={`Call ${who}`}
+            <a href={`tel:+91${p}`} data-name={name || undefined} className={`jb-call${cls}${on ? ' on' : ''}`} title={`Call ${who}`}
                 aria-label={`Call ${name ? name + "'s " : ''}${who}, ${p}`}
                 onClick={(e) => { e.stopPropagation(); noteCall({ phone: p, name }); setOn(true); setTimeout(() => setOn(false), 2400); }}>
                 <PhoneIcon />

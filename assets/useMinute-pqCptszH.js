@@ -1,1 +1,0 @@
-import{r as t}from"./vendor-react-Dt-HycWq.js";const s=()=>{const[e,r]=t.useState(()=>Date.now());return t.useEffect(()=>{const n=setInterval(()=>r(Date.now()),6e4);return()=>clearInterval(n)},[]),e};export{s as u};

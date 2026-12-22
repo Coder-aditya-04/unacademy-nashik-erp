@@ -7,7 +7,7 @@
 import { App } from '@capacitor/app';
 import { addDoc, arrayUnion, collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
-import { inApp, waitForCallLog, callActive, watchCall, onCallEnded, markDialled, wasDialled, uploadRecording, ensurePermissions, recentIncoming } from './phone';
+import { inApp, waitForCallLog, callActive, watchCall, onCallEnded, markDialled, wasDialled, uploadRecording, retryRecordings, ensurePermissions, recentIncoming } from './phone';
 import { bumpPerf, addTalk } from './perfService';
 import { isCaller, isCounsellor } from '../utils/targets';
 
@@ -213,4 +213,5 @@ export const syncIncoming = async () => {
         setSync(u.uid, list.length ? Math.min(upTo, hold - 1) : now - 60000);
     } catch (e) { console.error('incoming calls', e); }
     syncing = false;
+    retryRecordings().catch(e => console.warn('recording retry', e));
 };

@@ -53,9 +53,12 @@ export const getCounsellorsByCenter = async (centerId) => {
                     name: data.name,
                     role: data.role, // Added Role for filtering
                     centerId: rawCenterId.trim(),
-                    verified: data.verified
+                    verified: data.verified,
+                    active: data.isActive !== false,
                 };
             })
+            // A switched-off login must not be given new leads (22 Dec 2026).
+            .filter(user => user.active)
             // Client-side filter: Match standardized centerId or if user is a DIRECTOR (global) and check verified
             .filter(user => user.verified !== false && (user.centerId === centerId || user.role?.toUpperCase() === 'DIRECTOR'));
 
@@ -277,10 +280,11 @@ export const fetchBDEList = async () => {
                         phone: data.phone || '-',
                         centerId: centerId.trim(),
                         isAuthUser: true,
-                        verified: data.verified
+                        verified: data.verified,
+                        active: data.isActive !== false
                     };
                 })
-                .filter(b => b.verified !== false);
+                .filter(b => b.verified !== false && b.active);
         } catch (e) {
             console.error("Error fetching dynamic BDEs", e);
         }

@@ -236,6 +236,14 @@ export const AUTO_RULES = [
     ['🔁', 'Admissions stage changes', 'The telecalling stage follows it (visit done, agreed to pay, enrolled), so both pages always match.'],
 ];
 
+// Many phones have no internet during or just after a call. The save is kept on
+// the phone and sent when it is back, so the caller need not wait on "Saving…".
+const savedOrQueued = (commit, ms = 8000) => {
+    let late = false;
+    commit.catch(e => { if (late) console.error('call sent later failed', e); });
+    return Promise.race([commit.then(() => false), new Promise(r => setTimeout(() => { late = true; r(true); }, ms))]);
+};
+
 export const logCall = async (lead, c0, user) => {
     const c = c0.result === 'VISITED' ? c0 : applyCallRules(lead, c0);
     const startedAt = Timestamp.fromMillis(c.startedAt || Date.now());
@@ -250,11 +258,22 @@ export const logCall = async (lead, c0, user) => {
     };
     // A visit marked by the Manager is not a phone call: no call record.
     const visit = c.result === 'VISITED';
-    const ref = visit ? { id: null } : await addDoc(collection(db, CALLS), call);
-    // Today's talk-time target and the leaderboard. Only talk time read from
-    // the phone's call log counts; a browser estimate is not real talk time.
-    if (!c.noPerf) bumpPerf(user, { talkSeconds: call.talkSource === 'calllog' ? call.talkSeconds : 0, connected: c.result === 'CONNECTED', warm: !!STAGE[c.stage]?.hot && !STAGE[lead.stage || 'NEW']?.hot, at: c.startedAt || Date.now() })
-        .catch(e => console.error('perf', e));
+    // The call, the lead and the Admissions card are saved together, all or
+    // nothing. Saved one after another, a failure half way left the lead at the
+    // top of the queue, and every retry counted the same call again (22 Dec 2026).
+    const ref = visit ? { id: null } : doc(collection(db, CALLS));
+    const save = async (addBoard = () => {}) => {
+        const batch = writeBatch(db);
+        if (!visit) batch.set(ref, call);
+        addBoard(batch);
+        batch.update(doc(db, TELE, lead.id), update);
+        const queued = await savedOrQueued(batch.commit());
+        // Today's talk-time target and the leaderboard. Only talk time read from
+        // the phone's call log counts; a browser estimate is not real talk time.
+        if (!c.noPerf) bumpPerf(user, { talkSeconds: call.talkSource === 'calllog' ? call.talkSeconds : 0, connected: c.result === 'CONNECTED', warm: !!STAGE[c.stage]?.hot && !STAGE[lead.stage || 'NEW']?.hot, at: c.startedAt || Date.now() })
+            .catch(e => console.error('perf', e));
+        return queued;
+    };
     const update = {
         stage: c.stage, lastResult: c.result, lastCallAt: startedAt, callCount: increment(visit ? 0 : 1),
         nextFollowUp: c.nextFollowUp || null, lastNote: call.note,
@@ -280,7 +299,8 @@ export const logCall = async (lead, c0, user) => {
     const rating = { ...(lead.temperature ? { temperature: lead.temperature } : {}), ...(lead.stars ? { stars: lead.stars } : {}) };
     if (lead.promotedLeadId) {
         // Already on the Admissions board: keep its timeline complete.
-        await updateDoc(doc(db, 'leads', lead.promotedLeadId), {
+        // Not waited for: the call itself must not hang on it.
+        updateDoc(doc(db, 'leads', lead.promotedLeadId), {
             teleStage: c.stage, lastUpdated: serverTimestamp(), ...(newAssign ? assign : {}),
             ...(c.nextFollowUp && STAGE[c.stage]?.promote ? { nextFollowUp: String(c.nextFollowUp).slice(0, 10), nextFollowUpTime: String(c.nextFollowUp).slice(11, 16) || null } : {}),
             timeline: arrayUnion(leadEntry, ...(newAssign ? [assignEntry] : [])),
@@ -289,17 +309,30 @@ export const logCall = async (lead, c0, user) => {
         // A counsellor calling their own lead keeps it in telecalling until the
         // parents visit; then it goes to their own Admissions (Aditya, 6 Dec 2026).
         // Strict duplicates: if the number is already on the Admissions board, link to it.
-        const same = await getDocs(query(collection(db, 'leads'), where('phone', '==', lead.phone), limit(1)));
-        if (!same.empty) {
-            await updateDoc(same.docs[0].ref, {
-                teleLeadId: lead.id, teleStage: c.stage, lastUpdated: serverTimestamp(), ...assign,
-                timeline: arrayUnion(...earlier, leadEntry, ...(assignEntry ? [assignEntry] : [])),
-            });
-            update.promotedLeadId = same.docs[0].id;
-            await updateDoc(doc(db, TELE, lead.id), update);
-            return { id: ref.id, promotedLeadId: update.promotedLeadId, linked: true };
+        // Asked from the server: an offline copy could miss it and make a duplicate.
+        const same = await getDocsFromServer(query(collection(db, 'leads'), where('phone', '==', lead.phone), limit(5)));
+        const mine = same.docs.find(d => (d.data().centerId || 'UN_COLLEGE') === (lead.centerId || 'UN_COLLEGE')) || same.docs[0];
+        if (mine) {
+            const plain = { ...update };
+            update.promotedLeadId = mine.id;
+            try {
+                const queued = await save((b) => b.update(mine.ref, {
+                    teleLeadId: lead.id, teleStage: c.stage, lastUpdated: serverTimestamp(), ...assign,
+                    timeline: arrayUnion(...earlier, leadEntry, ...(assignEntry ? [assignEntry] : [])),
+                }));
+                return { id: ref.id, promotedLeadId: mine.id, linked: true, queued };
+            } catch (e) {
+                // The number is an enquiry of the other centre, which this login
+                // may not change: keep the call and say so, never lose the call.
+                if (e?.code !== 'permission-denied') throw e;
+                delete update.promotedLeadId; Object.assign(update, plain);
+                const queued = await save();
+                return { id: ref.id, promotedLeadId: null, otherCentre: true, queued };
+            }
         }
-        const l = await addDoc(collection(db, 'leads'), {
+        const l = doc(collection(db, 'leads'));
+        update.promotedLeadId = l.id;
+        const queued = await save((b) => b.set(l, {
             studentName: lead.studentName, phone: lead.phone, ...(lead.parentPhone ? { parentPhone: lead.parentPhone } : {}),
             centerId: lead.centerId || '', courseInterest: lead.courseInterest || '', currentClass: lead.currentClass || '',
             school: lead.school || '', ...(lead.score ? { unsatScore: String(lead.score) } : {}), source: 'Telecalling', sourceDetails: lead.campaignName || lead.uploadName || '',
@@ -309,11 +342,11 @@ export const logCall = async (lead, c0, user) => {
             telecaller: call.by, telecallerUid: call.byUid, ...rating, ...assign,
             timeline: [...earlier, leadEntry, ...(assignEntry ? [assignEntry] : [])],
             createdAt: serverTimestamp(), lastUpdated: serverTimestamp(),
-        });
-        update.promotedLeadId = l.id;
+        }));
+        return { id: ref.id, promotedLeadId: l.id, archived: !!update.archived, queued };
     }
-    await updateDoc(doc(db, TELE, lead.id), update);
-    return { id: ref.id, promotedLeadId: update.promotedLeadId || null, archived: !!update.archived };
+    const queued = await save();
+    return { id: ref.id, promotedLeadId: null, archived: !!update.archived, queued };
 };
 
 // Hot / Warm / Cold + stars on a telecalling lead (copied to Admissions if promoted).

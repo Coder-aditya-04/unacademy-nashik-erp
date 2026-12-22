@@ -501,7 +501,10 @@ public class KapPhonePlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("found", false);
         try (Cursor c = getContext().getContentResolver().query(CallLog.Calls.CONTENT_URI, cols,
-                CallLog.Calls.DATE + " >= ?", new String[] { String.valueOf(since - 60000) }, CallLog.Calls.DATE + " DESC")) {
+                // The call-log time is when the call was placed, just after the tap.
+                // A wide window picked up an earlier unanswered try to the same
+                // number (0 s) while this call's row was not written yet.
+                CallLog.Calls.DATE + " >= ?", new String[] { String.valueOf(since - 10000) }, CallLog.Calls.DATE + " DESC")) {
             if (c != null) {
                 while (c.moveToNext()) {
                     if (!last10(c.getString(0)).equals(want)) continue;

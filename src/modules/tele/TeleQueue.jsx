@@ -15,7 +15,7 @@ import { subscribeMyQueue, subscribeCalls, logCall, setTeleRating } from '../../
 import { RatingPicker } from '../../components/j/LeadBits';
 import { CallRecording } from '../../components/j/CallRecording';
 import { getCounsellorsByCenter } from '../../services/userService';
-import { inApp, dial as phoneDial, waitForCallLog, uploadRecording, onCallEnded, canComeBack, openComeBackSettings } from '../../services/phone';
+import { inApp, dial as phoneDial, waitForCallLog, lastOutgoingTo, uploadRecording, onCallEnded, canComeBack, openComeBackSettings } from '../../services/phone';
 import { STAGE, STAGES, RESULTS, RESULT, resultOf, groupOf, VISITED } from './constants';
 import { workTime } from './workTime.js';
 import TargetCard from '../perf/TargetCard';
@@ -47,8 +47,22 @@ const followGroups = (leads, now) => {
     ];
 };
 
-export const AfterCall = ({ lead, started, number, onClose, onSaved, user }) => {
+export const AfterCall = ({ lead, started: startedProp, number: numberProp, onClose, onSaved, user }) => {
     useLeadOptions();
+    // Logged by hand ("Log a call", or the call was dialled outside the app):
+    // take the newest call to this lead from the phone's call log in the last
+    // 3 hours, so it still gets its real talk time and recording (22 Dec 2026).
+    // Before, such calls were saved with 0 talk time and no recording.
+    const [found, setFound] = useState(null);
+    const started = startedProp || found?.at || null;
+    const number = numberProp || found?.number || null;
+    useEffect(() => {
+        if (!inApp() || startedProp) return undefined;
+        let live = true;
+        const after = Math.max(Date.now() - 3 * 3600000, (toMs(lead.lastCallAt) || 0) + 60000);
+        lastOutgoingTo([lead.phone, lead.parentPhone], after).then(c => { if (live && c) setFound(c); });
+        return () => { live = false; };
+    }, [startedProp, lead.phone, lead.parentPhone, lead.lastCallAt]);
     const toast = useToast();
     const [secs, setSecs] = useState(() => (started ? Math.max(0, Math.round((Date.now() - started) / 1000) - 8) : 0));
     const [source, setSource] = useState(() => (inApp() && started ? 'reading' : 'estimate')); // reading | estimate | calllog

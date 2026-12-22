@@ -8,7 +8,7 @@ import { App } from '@capacitor/app';
 import { addDoc, arrayUnion, collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { inApp, waitForCallLog, callActive, watchCall, onCallEnded, markDialled, wasDialled, uploadRecording, ensurePermissions, recentIncoming } from './phone';
-import { bumpPerf } from './perfService';
+import { bumpPerf, addTalk } from './perfService';
 import { isCaller, isCounsellor } from '../utils/targets';
 
 export const CALL_LOGGED = 'kap-call-logged';
@@ -80,6 +80,9 @@ export const setCallUser = (profile) => {
     // The phone tells us when the call ends, even if the app stays behind the dialer.
     onCallEnded(() => { if (pending) finish(); });
     setTimeout(() => { if (pending) finish(); syncIncoming(); }, 4000);
+    // And every few minutes while the app is open, so calls made from the
+    // phone's dialer reach the ERP without reopening the app.
+    setInterval(() => { if (!document.hidden) syncIncoming(); }, 3 * 60000);
     // Any tel: link anywhere in the app counts too, so no Call button is missed.
     document.addEventListener('click', (e) => {
         const a = e.target?.closest?.('a[href^="tel:"]');
@@ -112,27 +115,37 @@ export const noteCall = ({ phone, name }) => {
 // a number the ERP knows (an enquiry, or a telecalling lead given to me), so
 // they show on that lead's timeline with talk time and recording. Calls from
 // other numbers (family, friends) are never saved.
-const SYNC_KEY = (uid) => `kap_incoming_${uid}`;
+// v2 key (22 Dec 2026): the first run after this update looks back 18 hours
+// again, so today's calls saved without talk time get fixed too.
+const SYNC_KEY = (uid) => `kap_calllog2_${uid}`;
 let syncing = false;
 const lastSync = (uid) => { try { return Number(localStorage.getItem(SYNC_KEY(uid))) || 0; } catch { return 0; } };
 const setSync = (uid, ms) => { try { localStorage.setItem(SYNC_KEY(uid), String(ms)); } catch { /* storage blocked */ } };
 
 const findCaller = async (phone, u) => {
     const one = async (q) => { try { const s = await getDocs(q); return s.empty ? null : { id: s.docs[0].id, ...s.docs[0].data() }; } catch { return null; } };
-    const tele = await one(query(collection(db, 'tele_leads'), where('assignedTo', '==', u.uid), where('phone', '==', phone), limit(1)));
+    const tele = await one(query(collection(db, 'tele_leads'), where('assignedTo', '==', u.uid), where('phone', '==', phone), limit(1)))
+        || await one(query(collection(db, 'tele_leads'), where('assignedTo', '==', u.uid), where('parentPhone', '==', phone), limit(1)));
     if (tele) return { kind: 'tele', lead: tele };
     const lead = await one(query(collection(db, 'leads'), where('phone', '==', phone), limit(5)))
         || await one(query(collection(db, 'leads'), where('parentPhone', '==', phone), limit(5)));
     return lead ? { kind: 'lead', lead } : null;
 };
 
-// A call to this number by me, saved within 2 minutes of this one (e.g. from
-// the calling queue on another phone, or before this sync existed).
-const savedAlready = async (c, u) => {
+// My saved calls that could be this call-log row: same lead (or number),
+// saved from a little before the call started until 20 minutes after it
+// ended. A call logged by hand ("Log a call", or from the laptop while the
+// call was made on the phone) is saved when the form is filled, minutes
+// after the call, and with no talk time: that is the one to fix.
+const savedCalls = async (c, hit, u) => {
     try {
-        const s = await getDocs(query(collection(db, 'calls'), where('byUid', '==', u.uid), where('phone', '==', c.number), limit(30)));
-        return s.docs.some(d => Math.abs((d.data().startedAt?.toMillis?.() || 0) - c.at) < 120000);
-    } catch { return false; }
+        const by = hit.kind === 'tele' ? where('teleLeadId', '==', hit.lead.id) : where('phone', '==', c.number);
+        const s = await getDocs(query(collection(db, 'calls'), where('byUid', '==', u.uid), by, limit(40)));
+        const from = c.at - 2 * 60000, to = c.at + (c.talkSeconds || 0) * 1000 + 20 * 60000;
+        return s.docs.map(d => ({ id: d.id, ...d.data(), ms: d.data().startedAt?.toMillis?.() || 0 }))
+            .filter(d => d.ms >= from && d.ms <= to && d.direction !== 'IN')
+            .sort((a, b) => Math.abs(a.ms - c.at) - Math.abs(b.ms - c.at));
+    } catch { return []; }
 };
 
 export const syncIncoming = async () => {
@@ -141,20 +154,42 @@ export const syncIncoming = async () => {
     syncing = true;
     try {
         const now = Date.now();
-        // First run on this phone: only the last 12 hours, not the whole history.
-        const since = Math.max(lastSync(u.uid), now - 12 * 3600000);
+        // First run on this phone: only the last 18 hours, not the whole history.
+        const since = Math.max(lastSync(u.uid), now - 18 * 3600000);
         const list = (await recentIncoming(since, { outgoing: true })).sort((a, b) => a.at - b.at);
+        let upTo = since;
+        let hold = Infinity; // earliest call still waiting for its after-call form
+        const claimed = new Set();
         for (const c of list) {
             const out = c.type === 'OUTGOING';
-            // Started from a Call button in the app: the app saves that call itself.
-            if (out && (wasDialled(c.number, c.at) || (pending && pending.phone.replace(/\D/g, '').slice(-10) === c.number))) continue;
+            // Started from a Call button in the app a moment ago: the after-call
+            // form saves it. Look at it again on a later sync, once it is saved.
+            if (out && now - c.at < 15 * 60000 && (wasDialled(c.number, c.at) || (pending && pending.phone.replace(/\D/g, '').slice(-10) === c.number))) { hold = Math.min(hold, c.at); continue; }
+            upTo = Math.max(upTo, c.at);
             const id = `${out ? 'out' : 'in'}_${u.uid}_${c.at}`;
             const ref = doc(db, 'calls', id);
             if ((await getDoc(ref).catch(() => null))?.exists()) continue;
             const hit = await findCaller(c.number, u);
             if (!hit) continue;
-            if (out && await savedAlready(c, u)) continue;
             const talk = Math.max(0, Math.round(c.talkSeconds || 0));
+            if (out) {
+                const near = (await savedCalls(c, hit, u)).filter(d => !claimed.has(d.id));
+                if (near.some(d => d.talkSource === 'calllog' && Math.abs(d.ms - c.at) < 120000)) continue; // already right
+                const fix = near.find(d => d.talkSource !== 'calllog');
+                if (fix) {
+                    // Saved by hand without the phone's numbers: put in the real
+                    // talk time and the recording (22 Dec 2026 fix).
+                    claimed.add(fix.id);
+                    await updateDoc(doc(db, 'calls', fix.id), { talkSeconds: talk, talkSource: 'calllog' }).catch(e => console.warn('talk fix', e));
+                    if (isCaller(u.role) && talk > 0) addTalk(u, talk, fix.ms || c.at).catch(e => console.error('perf', e));
+                    if (talk > 0 && !fix.recordingPath) uploadRecording({ callId: fix.id, number: c.number, since: c.at, uid: u.uid, talkSeconds: talk }).catch(e => console.error('recording', e));
+                    continue;
+                }
+                if (near.length) continue; // a call logged with its talk time already
+                // Not logged yet: give the person 20 minutes to fill the form
+                // (on the laptop, or by hand), then save it from the call log.
+                if (now - c.at < 20 * 60000) { hold = Math.min(hold, c.at); continue; }
+            }
             const at = Timestamp.fromMillis(c.at);
             const result = talk > 0 ? 'CONNECTED' : out ? 'NO_ANSWER' : 'MISSED';
             const note = out ? 'Called from the phone' : talk > 0 ? 'Incoming call' : 'Missed call';
@@ -175,7 +210,7 @@ export const syncIncoming = async () => {
             if (talk > 0) uploadRecording({ callId: id, number: c.number, since: c.at, uid: u.uid, talkSeconds: talk }).catch(e => console.error('recording', e));
             window.dispatchEvent(new CustomEvent(CALL_LOGGED, { detail: { name: hit.lead.studentName, talkSeconds: talk, incoming: !out } }));
         }
-        setSync(u.uid, list.length ? Math.max(since, ...list.map(c => c.at)) : now - 60000);
+        setSync(u.uid, list.length ? Math.min(upTo, hold - 1) : now - 60000);
     } catch (e) { console.error('incoming calls', e); }
     syncing = false;
 };

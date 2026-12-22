@@ -2,12 +2,14 @@
 // sees where they stand on talk time, calls, parents counselled, admissions
 // and money collected. The Manager also sees who is behind today with their
 // reason, adds a note after the review meeting, and sets the daily targets.
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useBoard } from './useBoard';
-import { saveManagerNote, saveTargets } from '../../services/perfService';
+import { fetchBdeBoardData, saveManagerNote, savePersonTarget, saveTargets } from '../../services/perfService';
+import { buildBdeBoard } from '../../utils/bdeStats';
+import { isClosedStatus } from '../../utils/leadOptions';
 import { Avatar, Card, Count, Empty, Seg } from '../../components/j';
 import { useToast } from '../../components/j/context';
-import { average, dur, isCounsellor, ranked } from '../../utils/targets';
+import { average, dur, isCounsellor, periodDays, ranked } from '../../utils/targets';
 import TargetCard from './TargetCard';
 import { MonthGoalCard, MonthTargets } from './MonthGoal';
 import { Ico, ic } from '../../components/Ico';
@@ -20,6 +22,14 @@ const SORTS = {
     TELECALLER: [['pct', 'Target %'], ['talk', 'Talk time'], ['calls', 'Calls'], ['connected', 'Connected'], ['warm', 'Interested']],
 };
 const MEDAL = ['🥇', '🥈', '🥉'];
+// When the person last called: a time today, else the date.
+const lastCall = (ms) => {
+    if (!ms) return '—';
+    const d = new Date(ms), now = new Date();
+    return d.toDateString() === now.toDateString()
+        ? d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+        : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+};
 
 const Bar = ({ value, max, tone = 'var(--leaf, var(--ok))' }) => (
     <span className="block h-2 rounded-full overflow-hidden" style={{ background: 'var(--track)' }}>
@@ -108,11 +118,11 @@ const TargetsEditor = ({ targets, userProfile }) => {
         </label>
     );
     const save = async () => {
-        try { await saveTargets(v, userProfile); toast?.('✅', 'Targets saved for everyone'); setT(null); }
+        try { await saveTargets(v, userProfile); toast?.('✅', 'Team targets saved'); setT(null); }
         catch (e) { console.error(e); toast?.('⚠️', 'Could not save the targets'); }
     };
     return (
-        <Card title="Daily targets" sub="Talk time each person should do in a day">
+        <Card title="Team daily targets" sub="Talk time for everyone who has no own time set below">
             <div className="grid sm:grid-cols-3 gap-4">
                 {field('telecallerMin', 'Telecaller', `min (${dur((Number(v.telecallerMin) || 0) * 60)})`)}
                 {field('counsellorMin', 'Counsellor', `min (${dur((Number(v.counsellorMin) || 0) * 60)})`)}
@@ -122,6 +132,58 @@ const TargetsEditor = ({ targets, userProfile }) => {
                 Example: with {ic(Number(v.sessionMin) || 0)} min per session, a counsellor who counsels 4 parents in person needs {dur(Math.max(0, (Number(v.counsellorMin) || 0) - 4 * (Number(v.sessionMin) || 0)) * 60)} on the phone.
             </p>
             {t && <div className="mt-3 flex gap-2"><button type="button" className="jb-act jb-act-ink" onClick={save}>Save targets</button><button type="button" className="jb-act jb-act-line" onClick={() => setT(null)}>Cancel</button></div>}
+        </Card>
+    );
+};
+
+// Own daily talk time per person (Manager's ask, 20 Dec 2026). Empty box =
+// the team value; a number replaces it for that person only.
+const PersonRow = ({ row, team, userProfile }) => {
+    const toast = useToast();
+    const [v, setV] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const shown = v ?? (row.ownMin ? String(row.baseMin) : '');
+    const save = async (val) => {
+        setBusy(true);
+        try {
+            await savePersonTarget(row.uid, val, userProfile);
+            toast?.('✅', val === null ? `${row.name} is back on the team time` : `${row.name}: ${dur(Number(val) * 60)} a day`);
+            setV(null);
+        } catch (e) { console.error(e); toast?.('⚠️', e?.message?.includes('Minutes') ? e.message : 'Could not save the talk time'); }
+        setBusy(false);
+    };
+    const dirty = v !== null && v !== (row.ownMin ? String(row.baseMin) : '');
+    return (
+        <li className="flex flex-wrap items-center gap-3 rounded-2xl px-3 py-2.5" style={{ background: row.ownMin ? 'var(--t-blue)' : 'var(--cream)' }}>
+            <Avatar name={row.name} size={30} />
+            <span className="flex-1 min-w-[140px]">
+                <b className="block text-[13.5px] truncate">{ic(row.name)}</b>
+                <span className="text-[12px]" style={{ color: 'var(--muted)' }}>{ic(row.ownMin ? `Own time: ${dur(row.baseMin * 60)} a day` : `Team time: ${dur(team * 60)} a day`)}</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+                <input type="number" min={0} max={900} inputMode="numeric" value={shown} placeholder={String(team)} aria-label={`Daily talk time for ${row.name}, in minutes`}
+                    onChange={e => setV(e.target.value)} onKeyDown={e => e.key === 'Enter' && dirty && save(v === '' ? null : v)} className="jb-input !w-20 !py-1.5 tabular-nums" />
+                <span className="text-[12px]" style={{ color: 'var(--muted)' }}>min</span>
+                {dirty && <button type="button" disabled={busy} className="jb-act jb-act-ink !py-1.5 !px-3 text-[12.5px]" onClick={() => save(v === '' ? null : v)}>Save</button>}
+                {row.ownMin && !dirty && <button type="button" disabled={busy} className="jb-act jb-act-line !py-1.5 !px-3 text-[12.5px]" onClick={() => save(null)}>Use team time</button>}
+            </span>
+        </li>
+    );
+};
+
+const PersonTargets = ({ list, targets, counsellor, userProfile }) => {
+    const team = counsellor ? targets.counsellorMin : targets.telecallerMin;
+    const sorted = [...list].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const own = sorted.filter(r => r.ownMin).length;
+    return (
+        <Card title={`Talk time per ${counsellor ? 'counsellor' : 'telecaller'}`}
+            sub={`Leave a box empty to use the team time (${dur(team * 60)}). Type minutes to give that person their own daily time.${own ? ` ${own} with their own time.` : ''}`}>
+            {sorted.length === 0 ? <Empty emoji="🎧">No {ic(counsellor ? 'counsellors' : 'telecallers')} at this centre yet.</Empty> : (
+                <ul className="grid lg:grid-cols-2 gap-2">
+                    {sorted.map(r => <PersonRow key={r.uid} row={r} team={team} userProfile={userProfile} />)}
+                </ul>
+            )}
+            {counsellor && <p className="text-[12.5px] mt-3" style={{ color: 'var(--muted)' }}>Parents counselled still take {ic(targets.sessionMin)} min each off a counsellor's own time.</p>}
         </Card>
     );
 };
@@ -143,6 +205,59 @@ const NoteBox = ({ row, userProfile }) => {
     );
 };
 
+// BDE performance (Aditya, 21 Dec 2026): enquiries each BDE filled in the
+// period and how many of those parents visited the centre (and joined).
+const BdeBoard = ({ period, centre }) => {
+    const [got, setGot] = useState(null);
+    const { from, to } = useMemo(() => periodDays(period), [period]);
+    const key = `${from}:${to}:${centre}`;
+    useEffect(() => {
+        let live = true;
+        fetchBdeBoardData(from, to, centre).then(v => { if (live) setGot({ key, v }); }).catch(e => { console.error('bde board', e); if (live) setGot({ key, v: { bdes: [], leads: [], failed: true } }); });
+        return () => { live = false; };
+    }, [from, to, centre, key]);
+    const data = got?.key === key ? got.v : null;
+    const list = useMemo(() => {
+        if (!data) return null;
+        const t = new Date(); t.setHours(0, 0, 0, 0);
+        return buildBdeBoard({ bdes: data.bdes, leads: data.leads, todayStart: t.getTime(), isClosed: isClosedStatus });
+    }, [data]);
+    const total = (list || []).reduce((a, r) => ({ filled: a.filled + r.filled, visited: a.visited + r.visited, joined: a.joined + r.joined }), { filled: 0, visited: 0, joined: 0 });
+    return (
+        <Card title={`BDE · ${PERIODS.find(p => p.value === period).label.toLowerCase()}`}
+            sub={list && list.length ? `${total.filled} enquiries filled · ${total.visited} visited${total.filled ? ` (${Math.round((total.visited / total.filled) * 100)}%)` : ''} · ${total.joined} joined` : 'Enquiries each BDE filled and how many parents visited'}>
+            {list === null ? <div className="jb-sk h-[140px] rounded-2xl" /> : data?.failed ? <Empty emoji="⚠️">Could not load the BDE numbers. Open the page again.</Empty> : list.length === 0 ? <Empty emoji="🧭">No BDE at this centre yet.</Empty> : (
+                <div className="overflow-x-auto -mx-2">
+                    <table className="w-full text-[13.5px]" style={{ minWidth: 640 }}>
+                        <thead>
+                            <tr className="text-left text-[12px]" style={{ color: 'var(--muted)' }}>
+                                <th className="px-2 py-2">Name</th>
+                                <th className="px-2 py-2 text-right">Enquiries filled</th>
+                                <th className="px-2 py-2 w-[190px]">Visited</th>
+                                <th className="px-2 py-2 text-right">Joined</th>
+                                {period !== 'TODAY' && <th className="px-2 py-2 text-right">Filled today</th>}
+                                <th className="px-2 py-2 text-right">Last enquiry</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {list.map((r, i) => (
+                                <tr key={r.uid} className="jb-rise" style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}>
+                                    <td className="px-2 py-2.5"><span className="flex items-center gap-2.5"><Avatar name={r.name} size={30} /><b className="truncate">{ic(r.name)}</b></span></td>
+                                    <td className="px-2 py-2.5 text-right tabular-nums font-bold">{ic(r.filled)}</td>
+                                    <td className="px-2 py-2.5"><span className="flex items-center gap-2"><span className="flex-1"><Bar value={r.visited} max={r.filled} /></span><b className="tabular-nums whitespace-nowrap text-right">{ic(r.visited)} <span className="font-semibold" style={{ color: 'var(--muted)' }}>({r.visitPct}%)</span></b></span></td>
+                                    <td className="px-2 py-2.5 text-right tabular-nums">{ic(r.joined)}</td>
+                                    {period !== 'TODAY' && <td className="px-2 py-2.5 text-right tabular-nums">{ic(r.today)}</td>}
+                                    <td className="px-2 py-2.5 text-right tabular-nums" style={{ color: 'var(--muted)' }}>{lastCall(r.lastAt)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </Card>
+    );
+};
+
 const Leaderboard = ({ userProfile }) => {
     const role = String(userProfile?.role || '').toUpperCase();
     const boss = role === 'MANAGER' || role === 'DIRECTOR';
@@ -152,13 +267,15 @@ const Leaderboard = ({ userProfile }) => {
     const [period, setPeriod] = useState('TODAY');
     const [who, setWho] = useState(role === 'TELECALLER' ? 'TELECALLER' : 'COUNSELLOR');
     const [sort, setSort] = useState('pct');
-    const { rows, targets, days } = useBoard({ period, centre, money: true });
+    const { rows, targets, days } = useBoard({ period, centre, money: true, withCalls: boss });
     const team = useMemo(() => (rows || []).filter(r => (who === 'COUNSELLOR') === isCounsellor(r.role)), [rows, who]);
     const list = useMemo(() => ranked(team, sort), [team, sort]);
     const me = list.find(r => r.uid === userProfile?.uid);
     const behind = boss ? (rows || []).filter(r => r.todayTarget > 0 && r.todayPct < 100).sort((a, b) => a.todayPct - b.todayPct) : [];
     const counsellor = who === 'COUNSELLOR';
-    const cols = counsellor ? ['Talk time', 'Counselled', 'Admissions', 'Collected'] : ['Talk time', 'Calls', 'Connected', 'Interested'];
+    const cols = counsellor ? ['Talk time', 'Calls', 'Counselled', 'Admissions', 'Collected', 'Last call'] : ['Talk time', 'Calls', 'Connected', 'Interested', 'Last call'];
+    // Calls saved, but no phone talk time: made from a laptop or an old app build.
+    const noLog = list.filter(r => r.calls > 0 && !(r.talk > 0)).length;
 
     return (
         <div className="space-y-5 max-w-[1180px]">
@@ -199,13 +316,13 @@ const Leaderboard = ({ userProfile }) => {
                     {boss && me && list.length > 1 && <Compare me={me} team={list} counsellor={counsellor} />}
 
                     {boss && <Card title={`${counsellor ? 'Counsellors' : 'Telecallers'} · ${PERIODS.find(p => p.value === period).label.toLowerCase()}`}
-                        sub={days > 1 ? `Target is ${days} days of the daily target` : `Target today: ${dur((counsellor ? targets.counsellorMin : targets.telecallerMin) * 60)}${counsellor ? `, ${targets.sessionMin} min less per parent counselled` : ''}`}
+                        sub={days > 1 ? `Target is ${days} days of each person's daily target` : `Team target today: ${dur((counsellor ? targets.counsellorMin : targets.telecallerMin) * 60)}${counsellor ? `, ${targets.sessionMin} min less per parent counselled` : ''}${team.some(r => r.ownMin) ? '. Some people have their own time.' : ''}`}
                         right={<div className="flex flex-wrap gap-1.5 justify-end">{SORTS[who].map(([k, label]) => (
                             <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className={`jb-act ${sort === k ? 'jb-act-ink' : 'jb-act-line'} !py-1.5 !px-3 text-[12.5px]`}>{ic(label)}</button>
                         ))}</div>}>
                         {list.length === 0 ? <Empty emoji="🎧">No {ic(counsellor ? 'counsellors' : 'telecallers')} at this centre yet.</Empty> : (
                             <div className="overflow-x-auto -mx-2">
-                                <table className="w-full text-[13.5px]" style={{ minWidth: 720 }}>
+                                <table className="w-full text-[13.5px]" style={{ minWidth: 900 }}>
                                     <thead>
                                         <tr className="text-left text-[12px]" style={{ color: 'var(--muted)' }}>
                                             <th className="px-2 py-2 w-10">#</th><th className="px-2 py-2">Name</th><th className="px-2 py-2 w-[170px]">Target</th>
@@ -219,11 +336,15 @@ const Leaderboard = ({ userProfile }) => {
                                             return (
                                                 <tr key={r.uid} className="jb-rise" style={{ animationDelay: `${Math.min(i, 10) * 40}ms`, background: mine ? 'var(--leaf-soft, var(--okbg))' : undefined }}>
                                                     <td className="px-2 py-2.5 font-extrabold tabular-nums">{ic(MEDAL[r.rank - 1] || r.rank)}</td>
-                                                    <td className="px-2 py-2.5"><span className="flex items-center gap-2.5"><Avatar name={r.name} size={30} /><b className="truncate">{ic(r.name)}{ic(mine ? ' (you)' : '')}</b></span></td>
+                                                    <td className="px-2 py-2.5"><span className="flex items-center gap-2.5"><Avatar name={r.name} size={30} /><b className="truncate">{ic(r.name)}{ic(mine ? ' (you)' : '')}</b>{r.ownMin && <span className="text-[11.5px] font-bold rounded-full px-2 py-0.5 shrink-0" style={{ background: 'var(--t-blue)' }} title="Own daily talk time">{dur(r.baseMin * 60)}</span>}</span></td>
                                                     <td className="px-2 py-2.5"><span className="flex items-center gap-2"><span className="flex-1"><Bar value={r.pct} max={100} tone={r.pct >= 100 ? 'var(--ok)' : r.pct < 40 ? 'var(--late)' : 'var(--leaf, var(--ok))'} /></span><b className="tabular-nums w-10 text-right">{ic(r.pct)}%</b></span></td>
-                                                    <td className="px-2 py-2.5 text-right tabular-nums">{dur(r.talk)}</td>
+                                                    <td className="px-2 py-2.5 text-right tabular-nums">
+                                                        <b>{dur(r.talk)}</b>
+                                                        {r.estTalk > 0 && <span className="block text-[11.5px] font-medium" title="Timed on a laptop, not from the phone's call log, so it does not count to the target" style={{ color: 'var(--muted)' }}>~{dur(r.estTalk)} on laptop</span>}
+                                                    </td>
                                                     {counsellor ? (
                                                         <>
+                                                            <td className="px-2 py-2.5 text-right tabular-nums">{ic(r.calls)}</td>
                                                             <td className="px-2 py-2.5 text-right tabular-nums">{ic(r.sessions)}</td>
                                                             <td className="px-2 py-2.5 text-right tabular-nums">{ic(r.admissions)}</td>
                                                             <td className="px-2 py-2.5 text-right tabular-nums font-bold">{inr(r.collected)}</td>
@@ -235,6 +356,7 @@ const Leaderboard = ({ userProfile }) => {
                                                             <td className="px-2 py-2.5 text-right tabular-nums">{ic(r.warm)}</td>
                                                         </>
                                                     )}
+                                                    <td className="px-2 py-2.5 text-right tabular-nums whitespace-nowrap" style={{ color: r.lastCallAt ? 'var(--ink)' : 'var(--muted)' }}>{lastCall(r.lastCallAt)}</td>
                                                     {boss && (
                                                         <td className="px-2 py-2.5 text-[12.5px] max-w-[240px]">
                                                             {r.reason ? <span className="block"><Ico e="📝" /> {ic(r.reason)}</span> : r.todayTarget > 0 && r.todayPct < 100 ? <span style={{ color: 'var(--muted)' }}>No reason given</span> : null}
@@ -247,9 +369,16 @@ const Leaderboard = ({ userProfile }) => {
                                         })}
                                     </tbody>
                                 </table>
+                                {noLog > 0 && (
+                                    <p className="text-[12.5px] mt-3 px-2" style={{ color: 'var(--muted)' }}>
+                                        <Ico e="📱" /> {noLog} {noLog > 1 ? 'people have' : 'person has'} calls with no phone talk time. Calls from a laptop, or from an old KAP Sphere app, can't read the phone's call log. Ask them to call from the latest app on their phone.
+                                    </p>
+                                )}
                             </div>
                         )}
                     </Card>}
+
+                    {boss && <BdeBoard period={period} centre={centre} />}
 
                     {boss && (
                         <div className="grid lg:grid-cols-2 gap-5">
@@ -272,6 +401,7 @@ const Leaderboard = ({ userProfile }) => {
                             <TargetsEditor targets={targets} userProfile={userProfile} />
                         </div>
                     )}
+                    {boss && <PersonTargets list={team} targets={targets} counsellor={counsellor} userProfile={userProfile} />}
                     {boss && counsellor && <MonthTargets userProfile={userProfile} centre={centre} />}
                 </>
             )}

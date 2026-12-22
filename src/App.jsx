@@ -129,6 +129,7 @@ function App() {
   const [user, setUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [currentCenter, setCurrentCenter] = useState(CENTERS.UN_COLLEGE); // Default center
 
   useEffect(() => {
@@ -143,7 +144,19 @@ function App() {
       if (currentUser) {
         setUser(currentUser);
         const userDocRef = doc(db, 'users', currentUser.uid);
-        const docSnap = await getDoc(userDocRef);
+        // A weak network used to leave the app on "Loading" for good when this
+        // one read failed. Try a few times, then say so with a button.
+        let docSnap = null;
+        for (let n = 0; !docSnap && n < 4; n += 1) {
+          try { docSnap = await getDoc(userDocRef); }
+          catch (e) {
+            console.error('profile', e);
+            if (n < 3) await new Promise(r => setTimeout(r, 1500 * (n + 1)));
+          }
+          if (auth.currentUser?.uid !== currentUser.uid) return; // signed out or switched meanwhile
+        }
+        if (!docSnap) { setLoadFailed(true); setLoading(false); return; }
+        setLoadFailed(false);
         if (docSnap.exists()) {
           const dbProfile = docSnap.data();
           let profile = dbProfile;
@@ -241,6 +254,13 @@ function App() {
 
 
   if (loading) return <div className="h-screen flex items-center justify-center">Loading KAP System...</div>;
+  if (loadFailed) return (
+    <div className="h-screen flex flex-col items-center justify-center gap-4 p-6 text-center" role="alert">
+      <p className="text-[17px] font-bold">Could not reach the ERP</p>
+      <p className="text-[14px]">Your login is fine. Check the internet on this device, then try again.</p>
+      <button type="button" onClick={() => window.location.reload()} className="jb-act jb-act-ink">Try again</button>
+    </div>
+  );
 
   return (
     <HashRouter>

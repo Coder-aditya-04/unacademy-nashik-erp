@@ -65,6 +65,15 @@ await t('manager cannot promote self to director', updateDoc(doc(mgr, 'users', '
 await t('manager cannot promote others to director (any case)', updateDoc(doc(mgr, 'users', 'staff1'), { role: 'director' }), false);
 await t('manager cannot edit a director profile', updateDoc(doc(mgr, 'users', 'dir1'), { verified: false }), false);
 await t('manager cannot create a director profile', setDoc(doc(mgr, 'users', 'x1'), { role: 'DIRECTOR', verified: true }), false);
+await t('manager renames own-centre staff', updateDoc(doc(mgr, 'users', 'staff1'), { name: 'Asha K' }), true);
+await t('manager moves own-centre staff to telecaller', updateDoc(doc(mgr, 'users', 'staff1'), { role: 'TELECALLER', editedBy: 'mgr1' }), true);
+await t('manager cannot make staff a manager', updateDoc(doc(mgr, 'users', 'staff3'), { role: 'MANAGER' }), false);
+await t('manager cannot make staff an accountant', updateDoc(doc(mgr, 'users', 'staff3'), { role: 'ACCOUNTANT' }), false);
+await t('manager cannot edit an accountant', updateDoc(doc(mgr, 'users', 'acc1'), { name: 'X' }), false);
+await t('manager cannot edit other centre staff', updateDoc(doc(mgr, 'users', 'staff2'), { name: 'X' }), false);
+await t('manager cannot move staff to another centre', updateDoc(doc(mgr, 'users', 'staff3'), { centerId: 'UN_NASHIK_RD' }), false);
+await t('manager cannot edit own name or role', updateDoc(doc(mgr, 'users', 'mgr1'), { name: 'Boss' }), false);
+await t('director edits name, role and centre', updateDoc(doc(dir, 'users', 'staff2'), { name: 'B', role: 'TELECALLER', centerId: 'UN_COLLEGE' }), true);
 await t('director can promote', updateDoc(doc(dir, 'users', 'staff3'), { role: 'MANAGER' }), true);
 await t('self-register as lowercase director refused', setDoc(doc(newbie, 'users', 'newbie'), { role: 'director', verified: false }), false);
 await t('self-register as counsellor allowed', setDoc(doc(newbie, 'users', 'newbie'), { role: 'COUNSELLOR', verified: false }), true);
@@ -270,6 +279,20 @@ await t('one-to-one: thread cannot add a stranger', setDoc(doc(staff, 'chat_thre
 await t('one-to-one: list my threads', getDocs(query(collection(mgr, 'chat_threads'), where('members', 'array-contains', 'mgr1'))), true);
 await t('director still reads every admission', getDocs(collection(dir, 'admissions')), true);
 await t('counsellor still reads leads', getDoc(doc(staff, 'leads', 'ln')), true);
+
+// Duplicate check from the BDE / counsellor form (20 Dec 2026): every source, every centre.
+await env.withSecurityRulesDisabled(async (c) => {
+  const db = c.firestore();
+  await setDoc(doc(db, 'users', 'bde1'), { role: 'BDE', centerId: 'UN_COLLEGE', verified: true });
+  await setDoc(doc(db, 'admissions', 'adup'), { status: 'ACTIVE', centerId: 'UN_NASHIK_RD', phone: '9000000077', parentPhone: '9000000078' });
+});
+const bde = env.authenticatedContext('bde1').firestore();
+await t('BDE finds a number among admissions of another centre', getDocs(query(collection(bde, 'admissions'), where('phone', 'in', ['9000000077', '+919000000077']), limit(5))), true);
+await t('BDE finds a parent number among admissions', getDocs(query(collection(bde, 'admissions'), where('parentPhone', 'in', ['9000000078']), limit(5))), true);
+await t('BDE cannot pull a big admissions list', getDocs(query(collection(bde, 'admissions'), where('centerId', '==', 'UN_NASHIK_RD'), limit(50))), false);
+await t('BDE finds a number in telecalling', getDocs(query(collection(bde, 'tele_leads'), where('phone', 'in', ['9000000002']), limit(5))), true);
+await t('BDE finds a number among enquiries', getDocs(query(collection(bde, 'leads'), where('phone', 'in', ['9876500001']), limit(5))), true);
+await t('Recovery still cannot use the telecalling lookup', getDocs(query(collection(rec, 'tele_leads'), where('phone', '==', '9000000002'), limit(5))), false);
 
 console.log(r.join('\n'));
 if (r.some((l) => l.startsWith('FAIL'))) process.exitCode = 1;

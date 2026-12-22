@@ -16,6 +16,7 @@ export default function LoginSheet({ member, onClose, canSwitch = true }) {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null); // { ok, text }
+  const [held, setHeld] = useState(null); // open leads found when switching off
   const off = member.isActive === false;
 
   const navigate = useNavigate();
@@ -25,14 +26,17 @@ export default function LoginSheet({ member, onClose, canSwitch = true }) {
     let open = { total: 0 };
     try { open = await openLeadsOf(member.uid); } catch (e) { console.error('open leads', e); }
     if (open.total > 0) {
-      const parts = [open.admissions && `${open.admissions} open enquiries in Admissions`, open.telecalling && `${open.telecalling} telecalling leads`].filter(Boolean).join(' and ');
-      if (window.confirm(`${member.name} still has ${parts}.\n\nMove them to another person first, so no parent is missed. Open ${member.name}'s leads now?`)) {
-        onClose?.();
-        navigate(open.admissions ? '/staff/leads' : '/staff/tele', { state: { filterCounsellorId: member.uid } });
-      }
+      // Nothing is switched off yet: say so in the sheet. The old pop-up only
+      // offered to open the leads, and people took "OK" as done (22 Dec 2026).
+      setMsg(null);
+      setHeld(open);
       return;
     }
     if (window.confirm(`Switch off ${member.name}? They will not be able to sign in.`)) run('act', () => setStaffActive(member.uid, false));
+  };
+  const openHeld = () => {
+    onClose?.();
+    navigate(held.admissions ? '/staff/leads' : '/staff/tele', { state: { filterCounsellorId: member.uid } });
   };
   const run = async (key, fn) => {
     setBusy(key); setMsg(null);
@@ -95,6 +99,16 @@ export default function LoginSheet({ member, onClose, canSwitch = true }) {
                 onClick={() => (off ? run('act', () => setStaffActive(member.uid, true)) : switchOff())}>
                 {busy === 'act' ? 'Saving…' : off ? 'Switch back on' : 'Switch off'}
               </button>
+              {held && !off && (
+                <div role="alert" className="mt-3 rounded-2xl p-3.5" style={{ background: 'var(--t-butter)' }}>
+                  <b className="block text-[13.5px]">Not switched off yet</b>
+                  <p className="text-[13px] mt-1">{member.name} still has {[held.admissions && `${held.admissions} open enquiries in Admissions`, held.telecalling && `${held.telecalling} telecalling leads`].filter(Boolean).join(' and ')}. Move them to another person first, so no parent is missed.</p>
+                  <div className="flex flex-wrap gap-2 mt-2.5">
+                    <button type="button" className="jb-act jb-act-ink !py-1.5" onClick={openHeld}>Move the leads</button>
+                    <button type="button" disabled={!!busy} className="jb-act jb-act-line !py-1.5" onClick={() => { setHeld(null); run('act', () => setStaffActive(member.uid, false)); }}>Switch off anyway</button>
+                  </div>
+                </div>
+              )}
             </section>
             )}
 

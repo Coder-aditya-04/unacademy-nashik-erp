@@ -2,6 +2,7 @@ import { db } from '../firebase';
 import { collection, addDoc, doc, updateDoc, serverTimestamp, arrayUnion } from 'firebase/firestore';
 import { getCachedAdmissions, clearAdmissionsCache } from './cacheService';
 import { sessionFor } from '../utils/academicYear';
+import { upcomingDues } from '../utils/upcomingDues';
 
 // RECORD TOKEN & CONVERT LEAD
 export const processTokenPayment = async (paymentData, userProfile) => {
@@ -92,98 +93,13 @@ export const updatePaymentReminder = async (admissionId, dateStr, userProfile) =
     }
 };
 
-// FETCH PENDING DUES (For Dashboard Reminder) - ROBUST UPDATE
+// FETCH PENDING DUES (dashboard reminder and the bell)
 export const fetchUpcomingInstallments = async (userProfileOrUid) => {
     try {
         // Handle both full profile (New) and just UID (Legacy calls)
-        const userProfile = typeof userProfileOrUid === 'object' ? userProfileOrUid : { uid: userProfileOrUid };
-        const uid = userProfile.uid;
-
-        const admissions = await getCachedAdmissions(userProfile.centerId, false, { allSessions: true });
-
-        const installments = [];
-        const todayStr = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
-
-        admissions.forEach(data => {
-            // Filter by center if centerId is present
-            if (userProfile.centerId && data.centerId !== userProfile.centerId) {
-                return;
-            }
-
-            // VISIBILITY CHECK (Must match My Admissions)
-            let isVisible = false;
-            if (data.bookedById === uid) isVisible = true;
-            else if (data.counsellorId === uid) isVisible = true;
-            else if (userProfile.name && (data.counsellorName === userProfile.name || data.bookedBy === userProfile.name)) isVisible = true;
-
-            if (!isVisible) return; // Skip if not my lead
-
-            const balance = parseFloat(data.amount || 0) - parseFloat(data.totalPaid || 0);
-
-            // Filter: Must have balance > 100
-            if (balance > 100) {
-
-                // PRIORITY: Custom Next Payment Date
-                let dueDateStr;
-                let isCustom = false;
-
-                if (data.nextPaymentDate) {
-                    dueDateStr = data.nextPaymentDate;
-                    isCustom = true;
-                } else {
-                    // Default logic (only if no custom date set)
-                    let admissionDate = new Date();
-                    if (data.createdAt) {
-                        if (data.createdAt.toDate) {
-                            admissionDate = data.createdAt.toDate();
-                        } else if (data.createdAt.seconds) {
-                            admissionDate = new Date(data.createdAt.seconds * 1000);
-                        } else {
-                            admissionDate = new Date(data.createdAt);
-                        }
-                    }
-                    const d = new Date(admissionDate);
-                    d.setDate(d.getDate() + 30);
-                    dueDateStr = d.toISOString().split('T')[0];
-                }
-
-                // Parse Dates safely
-                let dueObj;
-                if (dueDateStr.includes('/') && dueDateStr.split('/').length === 3) {
-                    const [d, m, y] = dueDateStr.split('/');
-                    dueObj = new Date(`${y}-${m}-${d}`);
-                } else {
-                    dueObj = new Date(dueDateStr);
-                }
-
-                const todayObj = new Date(todayStr); // UTC Midnight for Today
-                const diffTime = dueObj - todayObj;
-                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-                // SHOW IF: Overdue or due within next 7 days
-                if (!isNaN(diffDays) && diffDays <= 7) {
-                    installments.push({
-                        id: data.id,
-                        studentName: data.studentName,
-                        phone: data.phone,
-                        balance: balance,
-                        dueDate: dueObj.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
-                        rawDueDate: dueObj, // For sorting
-                        isOverdue: diffDays < 0,
-                        isCustom: isCustom,
-                        daysLeft: diffDays,
-                        parentPhone: data.parentPhone || null,
-                        promisedDate: data.promisedDate || null,
-                        promisedAmount: data.promisedAmount || null
-                    });
-                }
-            }
-        });
-
-        console.log(`[DEBUG] Found ${installments.length} DUE installments for ${uid}`);
-
-        return installments.sort((a, b) => a.rawDueDate - b.rawDueDate);
-
+        const user = typeof userProfileOrUid === 'object' ? userProfileOrUid : { uid: userProfileOrUid };
+        const admissions = await getCachedAdmissions(user.centerId, false, { allSessions: true });
+        return upcomingDues(admissions, user);
     } catch (error) {
         console.error("Error fetching dues:", error);
         return [];

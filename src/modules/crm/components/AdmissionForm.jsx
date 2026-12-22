@@ -8,6 +8,7 @@ import { clearAdmissionsCache } from '../../../services/cacheService';
 import { uploadProofDataUrl, newPaymentId } from '../../../services/proofService';
 import { fetchBatches } from '../../../services/batchService';
 import { Card, Avatar, Layer } from '../../../components/j';
+import { cleanPhone } from '../../../components/j/util';
 import { useAsk } from '../../../components/j/Ask';
 import { courseOptions, COURSE_GROUPS, optionFor } from '../../../utils/courseOptions';
 import { CENTERS } from '../../../utils/centers';
@@ -233,7 +234,11 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
 
     // Check for Existing Lead (Enhanced: Name & Phones)
     const checkLeadExistence = async (e) => {
-        const { name, value } = e.target;
+        const { name } = e.target;
+        const isPhone = name === 'phone' || name === 'parentPhone';
+        // "+91 98765 43210" becomes 9876543210, the way every search looks for it.
+        const value = isPhone ? (cleanPhone(e.target.value) || e.target.value) : e.target.value;
+        if (isPhone && value !== e.target.value) setFormData(prev => ({ ...prev, [name]: value }));
         if (!value || value.length < 3) return;
 
         // Student phone already admitted: stop here, not at Send to Accounts.
@@ -331,6 +336,8 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
         }
 
         try {
+            const phone = cleanPhone(formData.phone) || formData.phone;
+            const parentPhone = cleanPhone(formData.parentPhone) || formData.parentPhone;
             const admissionId = `ADM-${Date.now()}`;
             const admissionRef = doc(db, "admissions", admissionId);
 
@@ -340,7 +347,7 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
             let resolvedLeadData = leadData.id ? leadData : null; // Keep track of the lead's existing data
 
             if (!finalLeadId && formData.phone) {
-                const q = query(collection(db, "leads"), where("phone", "==", formData.phone), limit(5));
+                const q = query(collection(db, "leads"), where("phone", "==", phone), limit(5));
                 const snap = await getDocs(q);
                 if (!snap.empty) {
                     finalLeadId = snap.docs[0].id;
@@ -352,8 +359,8 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
                     await setDoc(newLeadRef, {
                         id: finalLeadId,
                         studentName: formData.studentName,
-                        phone: formData.phone,
-                        parentPhone: formData.parentPhone,
+                        phone,
+                        parentPhone,
                         centerId: centerId,
                         counsellorId: userProfile?.uid || userProfile?.id || "unknown",
                         counsellorName: userProfile?.name || "Team",
@@ -385,6 +392,8 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
             }
             const admissionData = {
                 ...formData,
+                phone,
+                parentPhone,
                 id: admissionId,
                 leadId: finalLeadId || null,
                 centerId: centerId || null,
@@ -518,7 +527,7 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
     const feeTooLow = feeFloor > 0 && Number(formData.totalFee) > 0 && Number(formData.totalFee) < feeFloor;
     const problems = [
         !formData.studentName.trim() ? 'Type the student\'s full name.' : !formData.caste ? 'Pick the caste category.' : (!leadData?.id && !formData.leadSource ? 'Pick how they heard of us, so this admission has a source.' : ''),
-        !formData.fatherName.trim() || !formData.motherName.trim() ? 'Type both parents\' names.' : digits(formData.phone).length !== 10 ? 'Type the student\'s 10-digit phone number.' : '',
+        !formData.fatherName.trim() || !formData.motherName.trim() ? 'Type both parents\' names.' : !cleanPhone(formData.phone) ? 'Type the student\'s 10-digit phone number.' : formData.parentPhone && !cleanPhone(formData.parentPhone) ? 'The father\'s phone needs 10 digits. Fix it or leave it empty.' : '',
         !formData.program || !feeStructures?.[formData.program] ? 'Pick the course.' : '',
         !(Number(formData.totalFee) > 0) ? 'Type the agreed fee.' : feeTooLow ? `The agreed fee is below ${inr(feeFloor)}, more than the 65% limit. Make a fee quote and ask the Director first.` : !(Number(formData.tokenAmount) > 0) ? 'Type the token paid now.' : !formData.paymentMode ? 'Pick the account the token was paid into.' : !formData.proofImage ? 'Add the payment proof.' : !formData.enrollmentDate ? 'Pick the enrolment date.' : (enrolDateProblem(formData.enrollmentDate) || ''),
         '',
@@ -674,9 +683,9 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
                         {step === 1 && (
                             <div className="grid sm:grid-cols-2 gap-4">
                                 <Field label="Father's name" req icon="👨" ok={!!formData.fatherName.trim()}>{input('fatherName', { placeholder: 'Father\'s full name' })}</Field>
-                                <Field label="Father's phone" icon="📞" ok={digits(formData.parentPhone).length === 10}>{input('parentPhone', { inputMode: 'tel', placeholder: '10-digit number', onBlur: checkLeadExistence })}</Field>
+                                <Field label="Father's phone" icon="📞" ok={!!cleanPhone(formData.parentPhone)}>{input('parentPhone', { inputMode: 'tel', placeholder: '10-digit number', onBlur: checkLeadExistence })}</Field>
                                 <Field label="Mother's name" req icon="👩" ok={!!formData.motherName.trim()}>{input('motherName', { placeholder: 'Mother\'s full name' })}</Field>
-                                <Field label="Student's phone" req icon="📱" ok={digits(formData.phone).length === 10} hint="One admission per student number">{input('phone', { inputMode: 'tel', placeholder: '10-digit number', onBlur: checkLeadExistence })}</Field>
+                                <Field label="Student's phone" req icon="📱" ok={!!cleanPhone(formData.phone)} hint="One admission per student number">{input('phone', { inputMode: 'tel', placeholder: '10-digit number', onBlur: checkLeadExistence })}</Field>
                                 <Field label="City" icon="📍">{input('city', { placeholder: 'City' })}</Field>
                                 <Field label="Pincode" icon="🏷️">{input('pincode', { inputMode: 'numeric', placeholder: '422001' })}</Field>
                                 <label className="block sm:col-span-2"><span className="block text-[12.5px] font-bold mb-1.5">Home address</span>
@@ -776,8 +785,8 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
 
                         {step === 4 && (
                             <div className="grid sm:grid-cols-2 gap-4">
-                                <Row label="Student" icon="🧑‍🎓" text={[formData.studentName, formData.currentGrade && `Class ${formData.currentGrade}`, formData.phone && `+91 ${formData.phone}`].filter(Boolean).join(' · ')} />
-                                <Row label="Parents" icon="👨‍👩‍👧" text={[formData.fatherName, formData.motherName, formData.parentPhone && `+91 ${formData.parentPhone}`].filter(Boolean).join(' · ')} />
+                                <Row label="Student" icon="🧑‍🎓" text={[formData.studentName, formData.currentGrade && `Class ${formData.currentGrade}`, formData.phone && `+91 ${cleanPhone(formData.phone) || formData.phone}`].filter(Boolean).join(' · ')} />
+                                <Row label="Parents" icon="👨‍👩‍👧" text={[formData.fatherName, formData.motherName, formData.parentPhone && `+91 ${cleanPhone(formData.parentPhone) || formData.parentPhone}`].filter(Boolean).join(' · ')} />
                                 <Row label="Course" icon="📚" text={[courseName, formData.batchName || 'batch later', CENTERS[selectedCenterId]?.name, formData.admissionMode === 'ONLINE' ? 'Online' : 'Classroom', formData.hosteller ? 'Hosteller' : ''].filter(Boolean).join(' · ')} />
                                 <Row label="Fee" icon="🧾" text={`${inr(formData.totalFee)} · ${formData.paymentPlan === 'LOAN' ? 'education loan' : 'instalments'} · from ${formData.enrollmentDate || '—'}`} />
  {instalPlan.length > 0 && <div className="sm:col-span-2"><InstalList plan={instalPlan} token={Number(formData.tokenAmount) || 0} /></div>}

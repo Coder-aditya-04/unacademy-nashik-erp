@@ -12,11 +12,12 @@ import { fetchAssignedTo } from '../../services/teleService';
 import { centreIds, managerCentre } from '../../services/scope';
 import { STAGE, resultOf } from './constants';
 import { workTime } from './workTime.js';
+import { callTotals, talkLabel, teamOfRole } from './callTeams.js';
 import { callerBook, dayTimeline, applyFilters, EMPTY } from './leadFilters';
 import { LeadHistory } from './TeleCrm';
 import { Ico, ic } from '../../components/Ico';
 
-const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round((s || 0) / 60)}m`);
+const mins = talkLabel;
 const stageOpen = (s) => STAGE[s || 'NEW']?.open !== false;
 const LISTS = [
     { id: 'STALE', label: 'Not called 3+ days', x: { lastCall: 'NOT3', sort: 'OLDEST_CALL' } },
@@ -48,14 +49,11 @@ const CallerCheck = ({ person, calls = [], multiDay = false, onPrev, onNext, onC
     const book = useMemo(() => (leads ? callerBook(leads, now, stageOpen) : null), [leads]); // eslint-disable-line react-hooks/exhaustive-deps
     const picked = LISTS.find(x => x.id === list);
     const listed = useMemo(() => (leads ? applyFilters(leads.filter(l => !l.archived), { ...EMPTY, ...picked.x }, now, stageOpen) : []), [leads, picked]); // eslint-disable-line react-hooks/exhaustive-deps
-    const conn = mine.filter(c => c.result === 'CONNECTED').length;
-    const talk = mine.reduce((s, c) => s + (c.talkSeconds || 0), 0);
-    const hot = mine.filter(c => STAGE[c.stage]?.hot).length;
-    const recs = mine.filter(c => c.recordingPath).length;
+    const { conn, talk, interested: hot, recorded: recs } = callTotals(mine, (stage) => STAGE[stage]?.hot);
 
     return (
         <Card title={person.name}
-            sub={`${person.role === 'COUNSELLOR' ? 'Counsellor' : 'Telecaller'}${pos ? ` · ${pos}` : ''}`}
+            sub={`${{ TELE: 'Telecaller', COUNSELLOR: 'Counsellor' }[teamOfRole(person.role)] || 'Staff'}${pos ? ` · ${pos}` : ''}`}
             right={<div className="flex gap-1.5">
                 <button type="button" className="jb-act jb-act-line" onClick={onPrev} aria-label="Previous caller">‹ Previous</button>
                 <button type="button" className="jb-act jb-act-line" onClick={onNext} aria-label="Next caller">Next ›</button>
@@ -85,7 +83,7 @@ const CallerCheck = ({ person, calls = [], multiDay = false, onPrev, onNext, onC
                                         <b>{ic(c.studentName || c.phone)}</b>
                                         <span className="text-[12px]">{ic(resultOf(c).e)} {ic(resultOf(c).label)}</span>
                                         {c.stage && <span className="jb-tag jb-tag-soft">{ic(STAGE[c.stage]?.label)}</span>}
-                                        <span className="ml-auto text-[12px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic(c.talkSeconds ? mins(c.talkSeconds) : '0m')}</span>
+                                        <span className="ml-auto text-[12px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic(mins(c.talkSeconds))}</span>
                                         {c.recordingPath && <RecordingPlayer path={c.recordingPath} compact />}
                                         {c.note && <span className="basis-full text-[12px]" style={{ color: 'var(--sub)' }}>“{ic(c.note)}”</span>}
                                     </div>

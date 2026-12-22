@@ -73,8 +73,12 @@ export const CallingProgress = ({ leads = [] }) => {
 // Follow-ups per caller: Late / Today / Upcoming, and Done (a call made on or
 // after a promised date). Promised dates are "YYYY-MM-DD" or "YYYY-MM-DD HH:mm".
 
-export const FollowUps = ({ leads = [] }) => {
-    const rows = followUpRows(leads);
+export const FollowUps = ({ leads = [], people = [] }) => {
+    // Every caller of the centre or campaign gets a row, even with nothing
+    // promised yet (Aditya, 19 Dec 2026: Harun was missing).
+    const got = followUpRows(leads);
+    const seen = new Set(got.map(r => r.name));
+    const rows = [...got, ...[...new Set(people.filter(Boolean))].filter(n => !seen.has(n)).map(name => ({ name, late: 0, today: 0, upcoming: 0, done: 0 }))];
     if (!rows.length) return <p className="text-[13px] py-3" style={{ color: 'var(--muted)' }}>No call-backs promised.</p>;
     return (
         <div className="overflow-x-auto -mx-1 px-1">

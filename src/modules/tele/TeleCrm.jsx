@@ -23,7 +23,7 @@ import { db } from '../../firebase';
 import { centreIds, managerCentre } from '../../services/scope';
 import {
     subscribeCampaigns, campaignPool, createCampaign, setCampaignStatus, fetchCampaignLeads,
-    fetchTeleLeads, restoreTeleLead, handOver, markVisited, campaignStats, addToCampaign, updateCampaign, fetchLeadCalls, updateTeleCounsellor,
+    fetchTeleLeads, TELE_MAX, restoreTeleLead, handOver, markVisited, campaignStats, addToCampaign, updateCampaign, fetchLeadCalls, updateTeleCounsellor, allocate,
 } from '../../services/teleService';
 import { STAGE, STAGES } from './constants';
 import { Ico, ic } from '../../components/Ico';
@@ -32,6 +32,7 @@ import { GroupTotals, BarList, CallingProgress, FollowUps } from './Reports';
 import { lostReasonRows, resultRows } from './reportData';
 import { groupOf } from './constants';
 import LeadFilterBar from './LeadFilterBar';
+import { splitLeads } from './sheet';
 import { applyFilters, EMPTY as NO_FILTERS, daysSinceCall } from './leadFilters';
 const stageOpen = (s) => STAGE[s || 'NEW']?.open !== false;
 
@@ -40,6 +41,7 @@ const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
 const JOINED = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'];
 // Leads worth a fresh call by someone else: called, but not interested yet.
 const RECALL = ['NEW', 'NATC', 'DNP', 'COLD', 'WARM'];
+const ROWS_STEP = 100;
 
 const Chip = ({ stage }) => {
     const s = STAGE[stage || 'NEW'] || STAGE.NEW;
@@ -278,6 +280,9 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
     const [f, setF] = useState({ campaignId: '', assignedTo: '', stage: '', phone: '' });
     const [rows, setRows] = useState(null);
     const [sel, setSel] = useState([]);
+    // Rows drawn at once: drawing thousands of rows froze the page; the rest
+    // come with "Show more" (21 Dec 2026).
+    const [lim, setLim] = useState(ROWS_STEP);
     const [to, setTo] = useState('');
     const [busy, setBusy] = useState('');
     const [tick, setTick] = useState(0);
@@ -308,6 +313,8 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
         const base = (rows || []).filter(l => !!l.archived === arch && (!grp || groupOf(l.stage) === grp) && (!t || String(l.studentName || '').toLowerCase().includes(t) || String(l.school || '').toLowerCase().includes(t)));
         return applyFilters(base, fx, Date.now(), stageOpen);
     }, [rows, q, grp, arch, fx]);
+    useEffect(() => { setLim(ROWS_STEP); }, [q, grp, arch, fx, f, centre]);
+    const page = useMemo(() => shown.slice(0, lim), [shown, lim]);
     const activeRows = useMemo(() => (rows || []).filter(l => !l.archived), [rows]);
     const nArch = (rows || []).length - activeRows.length;
     const restore = async (l) => {
@@ -322,7 +329,8 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
         return m;
     }, [rows]);
     const set = (k) => (e) => setF(x => ({ ...x, [k]: e.target.value }));
-    const all = shown.length > 0 && shown.slice(0, 300).every(l => sel.includes(l.id));
+    const selSet = useMemo(() => new Set(sel), [sel]);
+    const all = page.length > 0 && page.every(l => selSet.has(l.id));
 
     const give = async () => {
         const p = people.find(x => x.uid === to);
@@ -375,7 +383,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                 {arch && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--t-butter)' }}><Ico e="🗂️" /> Archived: 3 different people marked these Lost, Not interested or another ending stage, so they are hidden from every list and queue. They are not deleted, and a new upload with the same number is still caught as a duplicate.</p>}
                 {rows !== null && (
                     <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>
-                        {shown.length.toLocaleString('en-IN')} leads{ic(rows.length >= 1500 ? ' (first 1,500: narrow the filters to see the rest)' : '')}
+                        {shown.length.toLocaleString('en-IN')} leads{ic(rows.length >= TELE_MAX ? ` (first ${TELE_MAX.toLocaleString('en-IN')}: narrow the filters to see the rest)` : '')}
                     </p>
                 )}
                 {!arch && activeRows.length > 0 && <div className="mt-3"><GroupTotals leads={activeRows} picked={grp} onPick={setGrp} /></div>}
@@ -383,7 +391,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
             {!arch && activeRows.length > 0 && (
                 <div className="jb-grid21">
                     <Card title="Follow-ups" sub="Call-backs promised, per caller">
-                        <FollowUps leads={activeRows} />
+                        <FollowUps leads={activeRows} people={f.assignedTo ? [] : (people || []).map(p => p.name)} />
                     </Card>
                     <Card title="Why leads were lost" sub="Reason picked when a lead was set to Lost">
                         <BarList rows={lostReasonRows(activeRows)} empty="No lost leads here." />
@@ -410,15 +418,15 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                         <table className="w-full text-[13px]" style={{ minWidth: 820 }}>
                             <thead>
                                 <tr className="text-left text-[12px]" style={{ color: 'var(--muted)' }}>
-                                    <th className="px-2 py-2 w-8"><input type="checkbox" aria-label="Pick all shown" checked={all} onChange={() => setSel(all ? [] : shown.slice(0, 300).map(l => l.id))} /></th>
+                                    <th className="px-2 py-2 w-8"><input type="checkbox" aria-label="Pick all shown" checked={all} onChange={() => setSel(all ? [] : page.map(l => l.id))} /></th>
                                     <th className="px-2 py-2">Student</th><th className="px-2 py-2">Stage</th><th className="px-2 py-2">Caller</th>
                                     <th className="px-2 py-2 text-right">UNSAT</th><th className="px-2 py-2 text-right">Calls</th><th className="px-2 py-2">Last call</th><th className="px-2 py-2">Campaign</th><th className="px-2 py-2" />
                                 </tr>
                             </thead>
                             <tbody>
-                                {shown.slice(0, 300).map(l => (
+                                {page.map(l => (
                                     <tr key={l.id} style={{ borderTop: '1px solid var(--line)' }}>
-                                        <td className="px-2 py-2"><input type="checkbox" aria-label={`Pick ${l.studentName || l.phone}`} checked={sel.includes(l.id)} onChange={() => setSel(x => (x.includes(l.id) ? x.filter(y => y !== l.id) : [...x, l.id]))} /></td>
+                                        <td className="px-2 py-2"><input type="checkbox" aria-label={`Pick ${l.studentName || l.phone}`} checked={selSet.has(l.id)} onChange={() => setSel(x => (x.includes(l.id) ? x.filter(y => y !== l.id) : [...x, l.id]))} /></td>
                                         <td className="px-2 py-2"><button type="button" className="block text-left font-bold hover:underline" onClick={() => setHist(l)} title="See every call, remark and recording">{ic(l.studentName || 'No name')}</button><span className="text-[12px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic(l.phone)}{ic(l.school ? ` · ${l.school}` : '')}</span></td>
                                         <td className="px-2 py-2"><Chip stage={l.stage} /></td>
                                         <td className="px-2 py-2">{l.assignedToName || <span style={{ color: 'var(--muted)' }}>Not given</span>}
@@ -444,7 +452,12 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                                 ))}
                             </tbody>
                         </table>
-                        {shown.length > 300 && <p className="text-[12.5px] px-2 pt-3" style={{ color: 'var(--muted)' }}>Showing 300 of {shown.length.toLocaleString('en-IN')}. Narrow the filters to see the rest.</p>}
+                        {shown.length > lim && (
+                            <div className="flex items-center justify-center gap-3 px-2 pt-3 text-[12.5px]" style={{ color: 'var(--muted)' }}>
+                                <span>Showing {lim.toLocaleString('en-IN')} of {shown.length.toLocaleString('en-IN')}</span>
+                                <button type="button" className="jb-act jb-act-line !py-1.5 !px-3 text-[12.5px]" onClick={() => setLim(n => n + ROWS_STEP * 2)}>{ic('Show more')}</button>
+                            </div>
+                        )}
                     </div>
                 )}
             </Card>
@@ -462,6 +475,7 @@ const NewCampaign = ({ centre, user, people, uploads, onDone }) => {
     const [howMany, setHowMany] = useState('');
     const [pool, setPool] = useState(null);
     const [busy, setBusy] = useState(false);
+    const [share, setShare] = useState(false);
 
     useEffect(() => {
         let live = true;
@@ -475,8 +489,8 @@ const NewCampaign = ({ centre, user, people, uploads, onDone }) => {
     const go = async () => {
         setBusy(true);
         try {
-            const r = await createCampaign({ name, centerId: centre, team: people.filter(p => team.includes(p.uid)), leads: (pool || []).slice(0, n), uploadIds: files, stages, user });
-            toast?.('📣', `Campaign started with ${r.total} leads`);
+            const r = await createCampaign({ name, centerId: centre, team: people.filter(p => team.includes(p.uid)), leads: (pool || []).slice(0, n), uploadIds: files, stages, user, share });
+            toast?.('📣', share ? `Campaign started with ${r.total} leads, shared equally` : `Campaign started with ${r.total} leads. Give them out in Allocate.`);
             setName(''); setTeam([]); setHowMany('');
             onDone(r.id);
         } catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not start the campaign'); }
@@ -484,7 +498,7 @@ const NewCampaign = ({ centre, user, people, uploads, onDone }) => {
     };
 
     return (
-        <Card title="New campaign" sub="Leads are shared equally across the team">
+        <Card title="New campaign" sub="You give the leads out in Allocate, or tick Share to split them equally now">
             <div className="space-y-4">
                 <input value={name} onChange={e => setName(e.target.value)} maxLength={80} placeholder="Campaign name, e.g. Class 10 results, Dec" className="jb-input" aria-label="Campaign name" />
                 <div>
@@ -514,7 +528,8 @@ const NewCampaign = ({ centre, user, people, uploads, onDone }) => {
                         <input type="number" min={1} value={howMany} onChange={e => setHowMany(e.target.value)} placeholder={String((pool || []).length)} className="jb-input !w-24 !py-1.5" />
                     </label>
                 </div>
-                {team.length > 0 && n > 0 && <p className="text-[13px] rounded-2xl px-3 py-2" style={{ background: 'var(--okbg)' }}>Each of the {ic(team.length)} callers gets about {Math.ceil(n / team.length)} leads.</p>}
+                <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={share} onChange={e => setShare(e.target.checked)} /> Share the leads equally among the team now</label>
+                {share && team.length > 0 && n > 0 && <p className="text-[13px] rounded-2xl px-3 py-2" style={{ background: 'var(--okbg)' }}>Each of the {ic(team.length)} callers gets about {Math.ceil(n / team.length)} leads.</p>}
                 <button type="button" className="jb-act jb-act-ink" disabled={busy || !name.trim() || !team.length || !n} onClick={go}>{ic(busy ? 'Starting…' : `Start campaign with ${n.toLocaleString('en-IN')} leads`)}</button>
             </div>
         </Card>
@@ -560,6 +575,7 @@ const EditCampaign = ({ c, people, user, onDone }) => {
 // More leads for a running campaign, from the waiting pool, shared out equally.
 const AddLeads = ({ c, uploads, user, onDone }) => {
     const toast = useToast();
+    const [share, setShare] = useState(false);
     const [files, setFiles] = useState([]);
     const [howMany, setHowMany] = useState('');
     const [pool, setPool] = useState(null);
@@ -573,12 +589,12 @@ const AddLeads = ({ c, uploads, user, onDone }) => {
     const n = Math.min((pool || []).length, Number(howMany) > 0 ? Number(howMany) : (pool || []).length);
     const go = async () => {
         setBusy(true);
-        try { const k = await addToCampaign(c, (pool || []).slice(0, n), user); toast?.('📥', `${k} leads added and shared among ${(c.team || []).length} callers`); onDone(); }
+        try { const k = await addToCampaign(c, (pool || []).slice(0, n), user, share); toast?.('📥', share ? `${k} leads added and shared among ${(c.team || []).length} callers` : `${k} leads added. Give them out in Allocate.`); onDone(); }
         catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not add the leads'); }
         setBusy(false);
     };
     return (
-        <Card title="Add leads to this campaign" sub="New leads are shared equally. To add a file, use Upload.">
+        <Card title="Add leads to this campaign" sub="You give them out in Allocate, or tick Share. To add a file, use Upload.">
             <div className="space-y-3">
                 <div className="flex flex-wrap gap-1.5">
                     <button type="button" aria-pressed={!files.length} onClick={() => setFiles([])} className={`jb-act ${!files.length ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>Every upload</button>
@@ -590,11 +606,96 @@ const AddLeads = ({ c, uploads, user, onDone }) => {
                         <input type="number" min={1} value={howMany} onChange={e => setHowMany(e.target.value)} placeholder={String((pool || []).length)} className="jb-input !w-24 !py-1.5" />
                     </label>
                 </div>
+                <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={share} onChange={e => setShare(e.target.checked)} /> Share them equally among the campaign's callers now</label>
                 <div className="flex gap-2">
                     <button type="button" className="jb-act jb-act-ink" disabled={busy || !n} onClick={go}>{ic(busy ? 'Adding…' : `Add ${n.toLocaleString('en-IN')} leads`)}</button>
                     <button type="button" className="jb-act jb-act-line" onClick={onDone}>Cancel</button>
                 </div>
             </div>
+        </Card>
+    );
+};
+
+// Leads already in this campaign that no caller has yet (Aditya, 20 Dec
+// 2026: open a campaign, see how many are not given out, share them there).
+const waitingIn = (leads = []) => leads.filter(l => !l.assignedTo && !l.archived && !l.promotedLeadId);
+const ShareWaiting = ({ c, leads, people, user, onDone }) => {
+    const toast = useToast();
+    const waiting = waitingIn(leads);
+    // Only active callers of the centre; the campaign's team comes first.
+    const inTeam = (uid) => (c.team || []).some(t => t.uid === uid);
+    const all = [...people.filter(p => inTeam(p.uid)), ...people.filter(p => !inTeam(p.uid))];
+    const [stages, setStages] = useState(() => (waitingIn(leads).some(l => (l.stage || 'NEW') === 'NEW') ? ['NEW'] : STAGES.filter(s => s.open).map(s => s.id)));
+    const [pick, setPick] = useState(() => (c.team || []).map(t => t.uid).filter(uid => people.some(p => p.uid === uid)));
+    const [mode, setMode] = useState('EQUAL');
+    const [counts, setCounts] = useState({});
+    const [howMany, setHowMany] = useState('');
+    const [busy, setBusy] = useState(false);
+    const shown = STAGES.filter(s => waiting.some(l => (l.stage || 'NEW') === s.id));
+    const avail = waiting.filter(l => stages.includes(l.stage || 'NEW'));
+    const n = Math.min(avail.length, Number(howMany) > 0 ? Number(howMany) : avail.length);
+    const plan = splitLeads(avail.slice(0, n).map(l => l.id), pick, mode === 'COUNT' ? counts : null);
+    const planned = Object.values(plan).reduce((t, a) => t + a.length, 0);
+    const names = Object.fromEntries(all.map(p => [p.uid, p.name]));
+    const go = async () => {
+        setBusy(true);
+        try { const k = await allocate(plan, names, user); toast?.('🎧', `${k} leads given out`); onDone(); }
+        catch (e) { console.error(e); toast?.('⚠️', e.message || 'Could not give out the leads'); }
+        setBusy(false);
+    };
+    return (
+        <Card title="Give out waiting leads" sub={`${waiting.length.toLocaleString('en-IN')} leads in this campaign have no caller yet`}>
+            {waiting.length === 0 ? <Empty emoji="🎧">Every lead in this campaign has a caller.</Empty> : (
+                <div className="space-y-3">
+                    <div>
+                        <p className="text-[12px] font-bold mb-1.5 flex items-center gap-2" style={{ color: 'var(--muted)' }}>STAGES TO INCLUDE
+                            <button type="button" className="underline font-semibold" onClick={() => setStages(shown.map(x => x.id))}>All</button></p>
+                        <div className="flex flex-wrap gap-1.5">
+                            {shown.map(s => {
+                                const on = stages.includes(s.id); const k = waiting.filter(l => (l.stage || 'NEW') === s.id).length;
+                                return <button key={s.id} type="button" aria-pressed={on} onClick={() => setStages(x => (on ? x.filter(y => y !== s.id) : [...x, s.id]))} className={`jb-act ${on ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(s.label)} · {ic(k)}</button>;
+                            })}
+                        </div>
+                    </div>
+                    <div>
+                        <p className="text-[12px] font-bold mb-1.5" style={{ color: pick.length ? 'var(--muted)' : 'var(--late, #B4442A)' }}>{ic(pick.length ? `CALLERS · ${pick.length} picked` : 'CALLERS · tap the callers who should get these leads')}</p>
+                        <div className="flex flex-wrap gap-1.5">
+                            {all.map(p => {
+                                const on = pick.includes(p.uid);
+                                return <button key={p.uid} type="button" aria-pressed={on} onClick={() => setPick(x => (on ? x.filter(y => y !== p.uid) : [...x, p.uid]))} className={`jb-act ${on ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(on ? '✓ ' : '')}{ic(p.name)}</button>;
+                            })}
+                        </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <span className="flex gap-1.5">
+                            {[['EQUAL', 'Equal'], ['COUNT', 'Set a number each']].map(([v, l]) => <button key={v} type="button" aria-pressed={mode === v} onClick={() => setMode(v)} className={`jb-act ${mode === v ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(l)}</button>)}
+                        </span>
+                        {mode === 'EQUAL' && (
+                            <label className="text-[13px] font-bold flex items-center gap-2">How many
+                                <input type="number" min={1} value={howMany} onChange={e => setHowMany(e.target.value)} placeholder={String(avail.length)} className="jb-input !w-24 !py-1.5" />
+                            </label>
+                        )}
+                    </div>
+                    {mode === 'COUNT' && pick.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                            {pick.map(uid => (
+                                <label key={uid} className="text-[13px] flex items-center gap-2 rounded-xl px-3 py-1.5" style={{ background: 'var(--cream)' }}>{ic(names[uid])}
+                                    <input type="number" min={0} value={counts[uid] || ''} onChange={e => setCounts(x => ({ ...x, [uid]: e.target.value }))} className="jb-input !w-20 !py-1" />
+                                </label>
+                            ))}
+                        </div>
+                    )}
+                    {pick.length > 0 && planned > 0 && (
+                        <div className="rounded-2xl p-3 text-[13px]" style={{ background: 'var(--okbg)' }}>
+                            {pick.map(uid => <span key={uid} className="mr-4"><b>{ic(names[uid])}</b> gets {ic((plan[uid] || []).length)}</span>)}
+                        </div>
+                    )}
+                    <div className="flex gap-2">
+                        <button type="button" className="jb-act jb-act-ink" disabled={busy || !planned} onClick={go}>{ic(busy ? 'Giving out…' : !avail.length ? 'No leads in these stages' : !pick.length ? 'Pick callers first' : `Give out ${planned.toLocaleString('en-IN')} leads`)}</button>
+                        <button type="button" className="jb-act jb-act-line" onClick={onDone}>Cancel</button>
+                    </div>
+                </div>
+            )}
         </Card>
     );
 };
@@ -608,11 +709,17 @@ const CampaignReport = ({ c, user, admitted, onBack, people, uploads }) => {
     useEffect(() => { let live = true; setLeads(null); fetchCampaignLeads(c.id).then(r => live && setLeads(r)).catch(() => live && setLeads([])); return () => { live = false; }; }, [c.id, tick]);
     const v = useMemo(() => {
         const list = (leads || []).map(l => ({ ...l, admitted: l.stage === 'ENROLLED' || admitted.get(l.id) === true }));
-        return campaignStats(list);
-    }, [leads, admitted]);
-    // Called by their caller since the last hand-over, and still not interested.
-    const recall = (leads || []).filter(l => (l.callCount || 0) > 0 && RECALL.includes(l.stage || 'NEW') && (l.activity || []).slice(-1)[0]?.type === 'CALL');
+        return campaignStats(list, c.team || []);
+    }, [leads, admitted, c.team]);
+    // Called by their caller since the last hand-over, and still not
+    // interested. Leads called only in TeleCRM count too (Aditya, 18 Dec 2026).
+    const recall = (leads || []).filter(l => {
+        if (!((l.callCount || 0) > 0 && RECALL.includes(l.stage || 'NEW'))) return false;
+        const lastMove = [...(l.activity || [])].reverse().find(a => a.type === 'CALL' || a.type === 'HANDOVER');
+        return !lastMove || lastMove.type === 'CALL';
+    });
     const t = v.tot;
+    const waiting = waitingIn(leads || []).length;
 
     const rotate = async () => {
         if ((c.team || []).length < 2) { toast?.('👥', 'The team needs two or more callers to swap leads'); return; }
@@ -631,18 +738,20 @@ const CampaignReport = ({ c, user, admitted, onBack, people, uploads }) => {
                     <p className="text-[13px]" style={{ color: 'var(--muted)' }}>Team: {(c.team || []).map(x => x.name).join(', ')} · started {dateLabel(toMs(c.createdAt))} by {ic(c.by)}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <button type="button" className="jb-act jb-act-ink" onClick={() => setPanel(p => (p === 'ADD' ? '' : 'ADD'))}><Ico e="📥" /> Add leads</button>
+                    <button type="button" className="jb-act jb-act-ink" disabled={leads === null} onClick={() => setPanel(p => (p === 'SHARE' ? '' : 'SHARE'))}>{ic(leads === null ? 'Not given out: …' : `🎧 Give out waiting (${waiting.toLocaleString('en-IN')})`)}</button>
+                    <button type="button" className="jb-act jb-act-line" onClick={() => setPanel(p => (p === 'ADD' ? '' : 'ADD'))}><Ico e="📥" /> Add leads</button>
                     <button type="button" className="jb-act jb-act-line" onClick={() => setPanel(p => (p === 'EDIT' ? '' : 'EDIT'))}><Ico e="✏️" /> Edit</button>
                     <button type="button" className="jb-act jb-act-line" disabled={busy || !recall.length} onClick={rotate}>{ic(busy ? 'Swapping…' : `🔁 Second call by another caller (${recall.length})`)}</button>
                     <button type="button" className="jb-act jb-act-line" onClick={() => setCampaignStatus(c.id, c.status === 'DONE' ? 'ACTIVE' : 'DONE')}>{ic(c.status === 'DONE' ? 'Open again' : 'Mark finished')}</button>
                 </div>
             </div>
             {panel === 'EDIT' && <EditCampaign c={c} people={people} user={user} onDone={() => { setPanel(''); setTick(x => x + 1); }} />}
+            {panel === 'SHARE' && leads !== null && <ShareWaiting c={c} leads={leads} people={people} user={user} onDone={() => { setPanel(''); setTick(x => x + 1); }} />}
             {panel === 'ADD' && <AddLeads c={c} uploads={uploads} user={user} onDone={() => { setPanel(''); setTick(x => x + 1); }} />}
             {leads === null ? <div className="jb-sk h-[300px] rounded-3xl" /> : (
                 <>
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                        <Tile tone="blue" emoji="👥" title="Leads" value={<Count value={t.leads} />} sub={`${t.called} called (${pct(t.called, t.leads)}%)`} />
+                        <Tile tone="blue" emoji="👥" title="Leads" value={<Count value={t.leads} />} sub={`${t.called} called (${pct(t.called, t.leads)}%) · ${waiting} not given out`} />
                         <Tile tone="lilac" emoji="📞" title="Calls" value={<Count value={t.calls} />} sub={`${t.connected} connected · ${mins(t.talk)} talk`} delay={60} />
                         <Tile tone="butter" emoji="🔥" title="Interested" value={<Count value={t.hot} />} sub={`${pct(t.hot, t.called)}% of called · ${t.visited} visited`} delay={120} />
                         <Tile tone="sage" emoji="🎓" title="Admissions" value={<Count value={t.admitted} />} sub={`${pct(t.admitted, t.leads)}% of leads`} delay={180} />
@@ -658,7 +767,15 @@ const CampaignReport = ({ c, user, admitted, onBack, people, uploads }) => {
                                             <td className="px-2 py-2 tabular-nums">{ic(p.leads)}</td><td className="px-2 py-2 tabular-nums">{ic(p.calls)}</td>
                                             <td className="px-2 py-2 tabular-nums">{ic(p.connected)} <span style={{ color: 'var(--muted)' }}>({pct(p.connected, p.calls)}%)</span></td>
                                             <td className="px-2 py-2 tabular-nums">{mins(p.talk)}</td><td className="px-2 py-2 tabular-nums">{ic(p.hot)}</td><td className="px-2 py-2 tabular-nums">{ic(p.visited)}</td>
-                                        </tr>))}</tbody>
+                                        </tr>))}
+                                        {waiting > 0 && (
+                                            <tr style={{ borderTop: '1px solid var(--line)', background: 'var(--cream)' }}>
+                                                <td className="px-2 py-2"><b>{ic('Not given to a caller')}</b></td>
+                                                <td className="px-2 py-2 tabular-nums"><b>{ic(waiting)}</b></td>
+                                                <td className="px-2 py-2" colSpan={5}><button type="button" className="jb-act jb-act-ink" style={{ padding: '5px 10px', fontSize: 12 }} onClick={() => { setPanel('SHARE'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>{ic('🎧 Give them out')}</button></td>
+                                            </tr>
+                                        )}
+                                    </tbody>
                                 </table>
                             </div>
                         )}
@@ -669,7 +786,7 @@ const CampaignReport = ({ c, user, admitted, onBack, people, uploads }) => {
                         <Card title="Call results" sub="Every call in this campaign"><BarList rows={resultRows(leads)} empty="No calls yet." /></Card>
                     </div>
                     <Card title="Why leads were lost" sub="Lost reasons in this campaign"><BarList rows={lostReasonRows(leads)} empty="No lost leads in this campaign." /></Card>
-                    <Card title="Follow-ups" sub="Call-backs promised in this campaign, per caller"><FollowUps leads={leads} /></Card>
+                    <Card title="Follow-ups" sub="Call-backs promised in this campaign, per caller"><FollowUps leads={leads} people={(c.team || []).map(t => t.name)} /></Card>
                     <Card title="Where the leads are" sub="Stage of every lead in this campaign">
                         <div className="flex flex-wrap gap-2">
                             {STAGES.map(s => { const k = (leads || []).filter(l => (l.stage || 'NEW') === s.id).length; return k ? <span key={s.id} className="flex items-center gap-1.5"><Chip stage={s.id} /><b className="tabular-nums text-[13px]">{ic(k)}</b></span> : null; })}
@@ -691,7 +808,10 @@ export const Campaigns = ({ centre, user, people, uploads }) => {
     // Headline numbers for every campaign card.
     useEffect(() => {
         let live = true;
-        Promise.all((list || []).map(async c => [c.id, campaignStats((await fetchCampaignLeads(c.id).catch(() => [])).map(l => ({ ...l, admitted: l.stage === 'ENROLLED' || admitted.get(l.id) === true }))).tot]))
+        Promise.all((list || []).map(async c => {
+            const ls = await fetchCampaignLeads(c.id).catch(() => []);
+            return [c.id, { ...campaignStats(ls.map(l => ({ ...l, admitted: l.stage === 'ENROLLED' || admitted.get(l.id) === true }))).tot, waiting: waitingIn(ls).length }];
+        }))
             .then(r => live && setNums(Object.fromEntries(r)));
         return () => { live = false; };
     }, [list, admitted]);
@@ -718,6 +838,7 @@ export const Campaigns = ({ centre, user, people, uploads }) => {
                                         <span key={k} className="rounded-xl px-2 py-1.5" style={{ background: 'var(--cream)' }}><b className="block text-[16px] tabular-nums">{ic(n ?? '…')}</b>{ic(k)}</span>
                                     ))}
                                 </span>
+                                {t?.waiting > 0 && <span className="block text-[12.5px] font-bold mt-2 rounded-xl px-2.5 py-1.5" style={{ background: 'var(--butterbg, var(--cream2))' }}>{ic(`🎧 ${t.waiting.toLocaleString('en-IN')} not given to a caller yet · open to give them out`)}</span>}
                             </button>
                         );
                     })}

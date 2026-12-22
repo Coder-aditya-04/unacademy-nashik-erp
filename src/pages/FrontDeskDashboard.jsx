@@ -6,7 +6,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, Timestamp, updateDoc, where, arrayUnion } from 'firebase/firestore';
 import { db } from '../firebase';
-import { createLead, findPhoneEverywhere } from '../services/leadService';
+import { createLead, describePhone } from '../services/leadService';
+import DupRecords from '../modules/crm/components/DupRecords';
 import { walkInFromTele } from '../services/teleService';
 import { managerCentre, centreIds } from '../services/scope';
 import { getCounsellorsByCenter } from '../services/userService';
@@ -15,6 +16,7 @@ import { useHostelFees } from '../services/hostelService';
 import { dueInfo } from '../utils/recovery';
 import { Card, Tile, Count, Avatar, Contact, Empty } from '../components/j';
 import { useToast } from '../components/j/context';
+import { cleanPhone } from '../components/j/util';
 import { CENTRE_NAME, programLabel, phoneOf } from '../modules/j/data';
 import TakePayment from '../components/j/TakePayment';
 import { subscribeMyIntakes, intakeMs } from '../services/paymentIntake';
@@ -108,9 +110,10 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
 
     // Any student with a balance, by name, phone or roll number.
     const q = find.trim().toLowerCase();
-    const qDigits = q.replace(/\D/g, '');
+    // A full number may be typed as +91… or 0…; both the parent's and the student's number count.
+    const qDigits = cleanPhone(q) || q.replace(/\D/g, '');
     const found = q.length < 2 ? [] : allAdm.filter(a => String(a.studentName || '').toLowerCase().includes(q)
-        || (qDigits.length >= 3 && (String(phoneOf(a) || '').includes(qDigits) || String(a.rollNumber || '').includes(qDigits)))).slice(0, 5);
+        || (qDigits.length >= 3 && [a.parentPhone, a.fatherPhone, a.phone, a.studentPhone, a.rollNumber].some(n => String(n || '').replace(/\D/g, '').includes(qDigits)))).slice(0, 5);
 
     // Check the number as soon as it has 10 digits.
     const digits = phone.replace(/\D/g, '').slice(-10);
@@ -120,9 +123,9 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
         setCheck({ state: 'checking' });
         // Every place a number can already be: enquiries, admissions and the
         // telecalling list (student or parent number).
-        findPhoneEverywhere(digits).then(({ lead, adm, tele }) => {
+        describePhone(digits).then(({ lead, adm, tele, list }) => {
             if (!live) return;
-            if (lead || adm || tele) setCheck({ state: 'dup', lead, adm, tele });
+            if (lead || adm || tele) setCheck({ state: 'dup', lead, adm, tele, list });
             else setCheck({ state: 'new' });
         });
         return () => { live = false; };
@@ -230,6 +233,7 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
                                     : `${check.tele.studentName || 'A lead'} · in telecalling with ${check.tele.assignedToName || 'no caller yet'}${check.tele.campaignName ? ` (${check.tele.campaignName})` : ''}. Pick the counsellor who will meet them. Their calls stay with the lead and the caller keeps the credit.`)}
                                 {' '}A second record can't be made with the same number.
                             </p>
+                            <DupRecords rows={check.list} />
                             <div className="flex flex-wrap gap-2 mt-3">
                                 {(check.adm || check.lead) && <button type="button" onClick={() => navigate(check.adm ? `/staff/student/${check.adm.id}` : `/staff/leads/${check.lead.id}`)} className="jb-act jb-act-ink !py-2.5">Open {ic(String((check.adm || check.lead).studentName || '').split(' ')[0] || 'the')}'s record</button>}
                                 {!check.adm && !check.lead && check.tele && counsellors.map(c => (

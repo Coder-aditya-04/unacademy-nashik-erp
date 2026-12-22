@@ -15,7 +15,7 @@ test('counsellor target drops 15 min per parent counselled (4 -> 2 hours)', () =
 });
 
 test('targets from settings, bad values fall back', () => {
-    assert.deepEqual(cleanTargets({ telecallerMin: '240', counsellorMin: -1, sessionMin: 'x' }), { telecallerMin: 240, counsellorMin: 180, sessionMin: 15 });
+    assert.deepEqual(cleanTargets({ telecallerMin: '240', counsellorMin: -1, sessionMin: 'x' }), { telecallerMin: 240, counsellorMin: 180, sessionMin: 15, people: {} });
     assert.equal(talkTargetSec('COUNSELLOR', 2, { counsellorMin: 120, sessionMin: 30 }), 60 * 60);
 });
 
@@ -88,4 +88,40 @@ test('period days and durations', () => {
     assert.deepEqual(periodDays('MONTH', now), { from: '2026-12-01', to: '2026-12-03', days: 3 });
     assert.equal(dur(3 * 3600 + 5 * 60), '3h 05m');
     assert.equal(dur(59), '0m');
+});
+
+test('saved calls fill in talk time when the phone counter missed them', () => {
+    const today = '2026-12-21';
+    const at = (h) => new Date(`${today}T${String(h).padStart(2, '0')}:00:00`).getTime();
+    const rows = buildBoard({
+        today,
+        people: [{ uid: 'c1', name: 'Asha', role: 'COUNSELLOR' }, { uid: 't1', name: 'Pooja', role: 'TELECALLER' }, { uid: 't2', name: 'Riya', role: 'TELECALLER' }],
+        perf: [{ uid: 't2', day: today, talkSeconds: 1200, calls: 5, connected: 3 }],
+        calls: [
+            { byUid: 'c1', ms: at(11), talkSeconds: 300, talkSource: 'calllog', result: 'CONNECTED' },
+            { byUid: 'c1', ms: at(12), talkSeconds: 0, talkSource: 'none', result: 'NO_ANSWER' },
+            { byUid: 'c1', ms: at(13), talkSeconds: 0, talkSource: 'calllog', direction: 'IN', result: 'MISSED' },
+            { byUid: 't1', ms: at(12), talkSeconds: 240, talkSource: 'estimate', result: 'CONNECTED' },
+            { byUid: 't2', ms: at(10), talkSeconds: 600, talkSource: 'calllog', result: 'CONNECTED' },
+        ],
+    });
+    const c1 = rows.find(r => r.uid === 'c1'), t1 = rows.find(r => r.uid === 't1'), t2 = rows.find(r => r.uid === 't2');
+    assert.deepEqual([c1.talk, c1.todayTalk, c1.calls, c1.connected, c1.lastCallAt], [300, 300, 2, 1, at(12)]);
+    assert.deepEqual([t1.talk, t1.estTalk, t1.calls], [0, 240, 1]); // laptop timer shown apart, not counted
+    assert.deepEqual([t2.talk, t2.calls, t2.connected], [1200, 5, 3]); // higher of counter and saved calls, never added twice
+});
+
+test('own daily talk time per person replaces the team value for that person only', () => {
+    const t = { telecallerMin: 180, counsellorMin: 180, sessionMin: 15, people: { t1: 120, c1: 240, bad: 'x', neg: -5, big: 5000 } };
+    assert.deepEqual(cleanTargets(t).people, { t1: 120, c1: 240 });
+    assert.equal(talkTargetSec('TELECALLER', 0, t, 't1'), 2 * 3600);
+    assert.equal(talkTargetSec('TELECALLER', 0, t, 't2'), 3 * 3600);
+    assert.equal(talkTargetSec('COUNSELLOR', 4, t, 'c1'), 3 * 3600); // 240 - 4*15
+    assert.equal(talkTargetSec('COUNSELLOR', 0, { ...t, people: { c0: 0 } }, 'c0'), 0);
+    const rows = buildBoard({ today: '2026-12-20', targets: t, days: 1,
+        people: [{ uid: 't1', name: 'A', role: 'TELECALLER' }, { uid: 't2', name: 'B', role: 'TELECALLER' }],
+        perf: [{ uid: 't1', day: '2026-12-20', talkSeconds: 3600 }, { uid: 't2', day: '2026-12-20', talkSeconds: 3600 }] });
+    const a = rows.find(r => r.uid === 't1'), b = rows.find(r => r.uid === 't2');
+    assert.equal(a.ownMin, true); assert.equal(a.baseMin, 120); assert.equal(a.todayPct, 50);
+    assert.equal(b.ownMin, false); assert.equal(b.baseMin, 180); assert.equal(b.todayPct, 33);
 });

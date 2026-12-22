@@ -9,9 +9,8 @@ import { Ico, ic } from '../Ico';
 
 const inr = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 
-const RecordPayment = ({ student, userProfile, balance = 0, nextDue = 0, amountRef }) => {
+const RecordPayment = ({ student, userProfile, balance = 0, nextDue = 0, amountRef, kind, setKind }) => {
     const toast = useToast();
-    const [kind, setKind] = useState('PAY');
     const [amount, setAmount] = useState('');
     const [mode, setMode] = useState('Cash');
     const [remarks, setRemarks] = useState('');
@@ -40,7 +39,7 @@ const RecordPayment = ({ student, userProfile, balance = 0, nextDue = 0, amountR
                 await recordPayment({ student, refund, amount, mode, remarks, proofFile: file, userProfile });
                 toast(refund ? '↩️' : '🧾', refund ? `Refund of ${inr(amount)} saved` : `${inr(amount)} received · receipt is in the list`);
             }
-            setAmount(''); setRemarks(''); setFile(null); setKind('PAY'); setWhy('');
+            setAmount(''); setRemarks(''); setFile(null); setKind(k => (k === kind ? 'PAY' : k)); setWhy('');
             if (fileRef.current) fileRef.current.value = '';
         } catch (e) {
             console.error(e);
@@ -51,7 +50,7 @@ const RecordPayment = ({ student, userProfile, balance = 0, nextDue = 0, amountR
 
     return (
         <Card title={drop ? '🚪 Student is leaving (dropout)' : refund ? '↩️ Give a refund' : '🧾 Record a payment'} sub={drop ? 'Give any refund here; leave the amount empty if there is none' : refund ? 'The amount comes off what the student has paid' : `Still to pay ${inr(balance)}`}
-            right={<Seg size="sm" label="Payment or refund" value={kind} onChange={(x) => { setKind(x); setErr(''); }} pillBg="var(--ink)" onInk="var(--on-ink)"
+            right={<Seg size="sm" label="Payment or refund" value={kind} onChange={(x) => { if (busy) return; setKind(x); setErr(''); }} pillBg="var(--ink)" onInk="var(--on-ink)"
                 options={[{ value: 'PAY', label: 'Payment' }, { value: 'REFUND', label: 'Refund' }, ...(left ? [] : [{ value: 'DROP', label: 'Dropout' }])]} />} delay={60}>
             <div className="flex flex-col gap-3">
                 {drop && (

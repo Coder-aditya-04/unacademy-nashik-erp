@@ -41,6 +41,39 @@ export const planDueDay = (a) => {
     return null;
 };
 
+// What to do with the reminder and the promise once a payment comes in. They
+// were set to chase this money, so leaving them would keep a parent who has
+// just paid on the late list. A promise stays while less than the promised
+// amount has come in, and a reminder more than a week away stays too.
+export const afterPayment = (a, amount, now = Date.now()) => {
+    const left = (Number(a.amount) || 0) - (Number(a.totalPaid) || 0) - (Number(amount) || 0);
+    const settled = left <= 100;
+    const promised = parseDay(a.promisedDate);
+    const kept = promised != null && (settled || !(Number(a.promisedAmount) > 0) || Number(amount) >= Number(a.promisedAmount) - 100);
+    const next = parseDay(a.nextPaymentDate);
+    const forPromise = next != null && next === promised;
+    const clearNext = next != null && (settled || (forPromise ? kept : next <= startOfDay(now) + 7 * DAY));
+    return {
+        ...(kept ? { promisedDate: null, promisedAmount: null } : {}),
+        ...(clearNext ? { nextPaymentDate: null, reminderSetBy: null } : {}),
+    };
+};
+
+// The next part to collect: its date (same as dueInfo) and how much of it is
+// left. Null without a saved plan or when nothing is due.
+export const nextPart = (a, now = Date.now()) => {
+    const plan = Array.isArray(a?.installments) ? a.installments : [];
+    const info = plan.length ? dueInfo(a, now) : null;
+    if (!info) return null;
+    const paid = Number(a.totalPaid) || 0;
+    let upTo = 0;
+    for (const p of plan) {
+        upTo += Number(p?.amount) || 0;
+        if (paid < upTo - 100) return { amount: Math.min(upTo - paid, info.balance), due: info.due };
+    }
+    return { amount: info.balance, due: info.due };
+};
+
 export const dueInfo = (a, now = Date.now()) => {
     if (!LIVE.has(a.status)) return null;
     if (a.status === 'REFUNDED' || Number(a.refundAmount) > 0) return null;

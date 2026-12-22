@@ -10,20 +10,21 @@ import { CENTRES, CENTRE_NAME, dateLabel, timeLabel, ago } from '../j/data';
 import { toMs, dayStart } from '../../components/j/util';
 import { normaliseRole } from '../../utils/navItems';
 import {
-    fetchKnownPhones, importLeads, subscribeUploads, fetchUnassigned, allocate, fetchTelecallers,
+    fetchKnownPhones, importLeads, subscribeUploads, fetchUnassigned, allocate, fetchTelecallers, subscribeTelecallers,
     countAssigned, fetchAssignedTo, subscribeCalls,
 } from '../../services/teleService';
 import { FIELDS, guessMapping, parseCsv, buildLeads, splitLeads } from './sheet';
 import { STAGE, STAGES, RESULT, resultOf } from './constants';
 import { TeleLeads, Campaigns } from './TeleCrm';
-import { subscribeCampaigns, createCampaign, AUTO_RULES, deleteUpload } from '../../services/teleService';
+import { subscribeCampaigns, createCampaign, AUTO_RULES, deleteUpload, handOver } from '../../services/teleService';
 import { Ico, ic } from '../../components/Ico';
 import LeadOptionsEditor from './LeadOptionsEditor';
 import HistoryImport from './HistoryImport';
 import CallerCheck from './CallerCheck';
+import Overview from './Overview';
+import { OFF, callTotals, groupByCaller, isMissed, talkLabel, teamOfCall } from './callTeams.js';
 
 const SAMPLE = 'data:text/csv;charset=utf-8,' + encodeURIComponent('Student name,Phone,Parent phone,Class,Course,School,Board,UNSAT score,Rank,Area,Lead source,Collected by\nRiya Patil,9876543210,9876500000,11,NEET 2 year,KN Kela School,State,142,15,College Road,School camp,Vivek Patil\n');
-const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
 
 /* ---------------- Upload ---------------- */
 const Upload = ({ centre, user, onDone, campaigns = [], people = [] }) => {
@@ -39,6 +40,8 @@ const Upload = ({ centre, user, onDone, campaigns = [], people = [] }) => {
     // Which campaign these leads go into. '' = keep in the pool and allocate later.
     const [into, setInto] = useState('');
     const [team, setTeam] = useState([]);
+    // Off by default (Aditya, 19 Dec 2026): Managers give leads out themselves.
+    const [shareNow, setShareNow] = useState(false);
 
     const read = async (f) => {
         setErr(''); setSheet(null); setFile(f); setName(f.name.replace(/\.(csv|xlsx)$/i, ''));
@@ -73,11 +76,12 @@ const Upload = ({ centre, user, onDone, campaigns = [], people = [] }) => {
                 const c = await createCampaign({ name: label, centerId: centre, team: crew, leads: [], user });
                 campaign = { id: c.id, name: label.slice(0, 80), team: crew, total: 0 };
             } else if (into) campaign = campaigns.find(c => c.id === into) || null;
-            const r = await importLeads({ leads: result.good, fileName: file.name, uploadName: label, centerId: centre, user, people: owners, campaign, skipped: { dupes: result.dupes.length, bad: result.bad.length } }, setSaved);
+            const r = await importLeads({ leads: result.good, fileName: file.name, uploadName: label, centerId: centre, user, people: owners, campaign, share: shareNow, skipped: { dupes: result.dupes.length, bad: result.bad.length } }, setSaved);
+            const waiting = r.saved - r.matched - r.shared;
             toast?.('📥', campaign
-                ? `${r.saved} leads added to ${campaign.name}${r.matched ? `: ${r.matched} kept their old telecaller,` : ','} ${r.shared} shared equally among ${campaign.team.length} callers.`
+                ? `${r.saved} leads added to ${campaign.name}.${r.matched ? ` ${r.matched} went to their TeleCRM caller.` : ''}${r.shared ? ` ${r.shared} shared equally.` : ''}${waiting ? ` ${waiting} wait for you in Allocate.` : ''}`
                 : r.matched ? `${r.saved} leads saved. ${r.matched} went straight to their old telecaller; allocate the rest.` : `${r.saved} leads saved. Allocate them next.`);
-            setSheet(null); setFile(null); onDone(r.id, campaign?.id || null);
+            setSheet(null); setFile(null); onDone(r.id, campaign?.id || null, waiting);
         } catch (e) { setErr(e.message); }
         setBusy(false);
     };
@@ -151,9 +155,12 @@ const Upload = ({ centre, user, onDone, campaigns = [], people = [] }) => {
                                 ))}
                             </div>
                         )}
-                        <p className="text-[12.5px] mt-1.5" style={{ color: 'var(--muted)' }}>{ic(into
-                            ? `They are shared out equally to the campaign's callers as soon as they are saved${map.owner != null ? ' (leads whose old TeleCRM caller matches a telecaller keep that caller)' : ''}. You can still move any of them later in Allocate.`
-                            : 'They wait in the pool until you allocate them or add them to a campaign.')}</p>
+                        {into && (
+                            <label className="flex items-center gap-2 text-[13px] mt-2"><input type="checkbox" checked={shareNow} onChange={e => setShareNow(e.target.checked)} /> Share them equally among the campaign's callers now</label>
+                        )}
+                        <p className="text-[12.5px] mt-1.5" style={{ color: 'var(--muted)' }}>{ic(`${map.owner != null ? 'A lead whose TeleCRM caller matches a caller here goes straight to that caller. ' : ''}${into && shareNow
+                            ? "The rest are shared out equally to the campaign's callers as soon as they are saved. You can still move any of them later in Allocate."
+                            : 'The rest wait in Allocate until you give them to the callers you choose.'}`)}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 mt-4">
                         <input value={name} onChange={e => setName(e.target.value)} placeholder="Name this upload, e.g. School camp Nov 26" maxLength={80}
@@ -170,9 +177,10 @@ const Upload = ({ centre, user, onDone, campaigns = [], people = [] }) => {
 };
 
 /* ---------------- Allocate ---------------- */
-const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
+const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people, campaigns = [] }) => {
     const toast = useToast();
     const [pool, setPool] = useState(null);
+    const [poolErr, setPoolErr] = useState('');
     const [stages, setStages] = useState(['NEW']);
     const [pick, setPick] = useState([]);
     const [mode, setMode] = useState('EQUAL');
@@ -184,10 +192,23 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
 
     useEffect(() => {
         let live = true;
-        setPool(null);
-        fetchUnassigned(centre, uploadId || null).then(p => live && setPool(p)).catch(() => live && setPool([]));
+        setPool(null); setPoolErr('');
+        fetchUnassigned(centre, uploadId || null).then(p => live && setPool(p)).catch(e => { if (live) { setPool([]); setPoolErr(e?.code || e?.message || 'error'); } });
         return () => { live = false; };
     }, [centre, uploadId, tick]);
+    // An upload that went into a campaign: tick that campaign's callers
+    // (Aditya, 20 Dec 2026: make upload to allocate smooth).
+    const upl = uploads.find(u => u.id === uploadId);
+    const camp = upl?.campaignId ? campaigns.find(c => c.id === upl.campaignId) : null;
+    useEffect(() => {
+        if (!camp) return;
+        setPick((camp.team || []).map(t => t.uid).filter(uid => people.some(p => p.uid === uid)));
+    }, [camp?.id, people]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Stages: start on New, or on every stage present when none are New.
+    useEffect(() => {
+        if (!pool || !pool.length) return;
+        if (!pool.some(l => (l.stage || 'NEW') === 'NEW')) setStages(STAGES.filter(s => s.open).map(s => s.id));
+    }, [pool]);
     useEffect(() => {
         let live = true;
         Promise.all(people.map(async p => [p.uid, await countAssigned(p.uid).catch(() => 0)])).then(r => live && setLoad(Object.fromEntries(r)));
@@ -205,6 +226,20 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
         setBusy(true);
         try { const done = await allocate(plan, names, user); toast?.('🎧', `${done} leads allocated`); setTick(t => t + 1); setPick([]); setCounts({}); }
         catch (e) { toast?.('⚠️', e.message); }
+        setBusy(false);
+    };
+    // A caller is absent: their uncalled leads go to someone else today.
+    const [giveFrom, setGiveFrom] = useState('');
+    const giveTo = async (p, toUid) => {
+        const q = people.find(x => x.uid === toUid);
+        if (!q) return;
+        setBusy(true);
+        try {
+            const mine = (await fetchAssignedTo(p.uid)).filter(l => !l.callCount && !l.archived && !l.promotedLeadId);
+            if (!mine.length) { toast?.('ℹ️', `${p.name} has no uncalled leads`); }
+            else { const k = await handOver(mine, { to: q }, user); toast?.('🔁', `${k} uncalled leads moved from ${p.name} to ${q.name}`); }
+            setGiveFrom(''); setTick(t => t + 1);
+        } catch (e) { toast?.('⚠️', e.message || 'Could not move the leads'); }
         setBusy(false);
     };
     const takeBack = async (p) => {
@@ -225,9 +260,13 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                             {uploads.map(u => <option key={u.id} value={u.id}>{ic(u.name)} ({ic(u.saved || u.total)})</option>)}
                         </select>
                         <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{ic(pool === null ? 'Counting…' : `${(pool || []).length.toLocaleString('en-IN')} waiting`)}</span>
+                        {camp && <span className="text-[12.5px] font-semibold">{ic(`· in campaign ${camp.name}`)}</span>}
+                        {poolErr && <span className="text-[12.5px] font-semibold" style={{ color: 'var(--late, #B4442A)' }}>{ic(`Could not load the waiting leads (${poolErr}). Refresh and try again.`)}</span>}
                     </div>
                     <div>
-                        <p className="text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>STAGES TO INCLUDE</p>
+                        <p className="text-[12px] font-bold mb-1.5 flex items-center gap-2" style={{ color: 'var(--muted)' }}>STAGES TO INCLUDE
+                            <button type="button" className="underline font-semibold" onClick={() => setStages(STAGES.filter(s => s.open).map(s => s.id))}>All</button>
+                            <button type="button" className="underline font-semibold" onClick={() => setStages(['NEW'])}>New only</button></p>
                         <div className="flex flex-wrap gap-1.5">
                             {STAGES.filter(s => s.open).map(s => {
                                 const on = stages.includes(s.id); const c = (pool || []).filter(l => (l.stage || 'NEW') === s.id).length;
@@ -236,7 +275,7 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                         </div>
                     </div>
                     <div>
-                        <p className="text-[12px] font-bold mb-1.5" style={{ color: 'var(--muted)' }}>TELECALLERS</p>
+                        <p className="text-[12px] font-bold mb-1.5" style={{ color: pick.length ? 'var(--muted)' : 'var(--late, #B4442A)' }}>{ic(pick.length ? `TELECALLERS · ${pick.length} picked` : 'TELECALLERS · tap the callers who should get these leads')}</p>
                         {people.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No callers yet. Add staff with the Telecaller or Counsellor role, then approve them.</p> : (
                             <div className="flex flex-wrap gap-1.5">
                                 {people.map(p => {
@@ -269,19 +308,33 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
                         </div>
                     )}
                     <button type="button" className="jb-act jb-act-ink" disabled={!planned || busy} onClick={go} style={{ opacity: planned && !busy ? 1 : 0.5 }}>
-                        {ic(busy ? 'Allocating…' : `Allocate ${planned.toLocaleString('en-IN')} leads`)}
+                        {ic(busy ? 'Allocating…' : !avail.length ? 'No leads in these stages' : !pick.length ? 'Pick callers first' : `Allocate ${planned.toLocaleString('en-IN')} leads`)}
                     </button>
                 </div>
             </Card>
-            <Card title="Current load" sub="Leads with each telecaller now">
+            <Card title="Current load" sub="Leads with each caller now. Someone absent? Give their uncalled leads to another caller.">
                 {people.length === 0 ? <Empty emoji="🎧">No telecallers yet.</Empty> : (
                     <div className="space-y-2">
                         {people.map(p => (
-                            <div key={p.uid} className="flex items-center gap-3 rounded-2xl px-3 py-2" style={{ background: 'var(--cream)' }}>
+                            // Name and count on one line, the buttons below, so a narrow
+                            // card never squeezes the name (Aditya, 19 Dec 2026).
+                            <div key={p.uid} className="rounded-2xl px-3 py-2" style={{ background: 'var(--cream)' }}>
+                                <div className="flex items-center gap-3">
                                 <Avatar name={p.name} size={32} />
-                                <span className="flex-1 min-w-0"><b className="block text-[13.5px] truncate">{ic(p.name)}</b><span className="text-[12px]" style={{ color: 'var(--muted)' }}>{ic(CENTRE_NAME[p.centerId] || p.centerId)}</span></span>
-                                <b className="tabular-nums">{ic(load[p.uid] ?? '…')}</b>
+                                <span className="flex-1 min-w-0"><b className="block text-[13.5px] truncate">{ic(p.name)}</b><span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{ic(CENTRE_NAME[p.centerId] || p.centerId)}</span></span>
+                                <span className="shrink-0 text-right"><b className="block tabular-nums text-[16px] leading-tight">{ic(load[p.uid] ?? '…')}</b><span className="text-[11px]" style={{ color: 'var(--muted)' }}>leads</span></span>
+                                </div>
+                                <div className="flex flex-wrap justify-end gap-2 mt-2">
+                                {giveFrom === p.uid ? (
+                                    <select autoFocus defaultValue="" disabled={busy} onChange={e => giveTo(p, e.target.value)} onBlur={() => !busy && setGiveFrom('')} className="jb-act jb-act-line" style={{ padding: '5px 9px', fontSize: 12 }} aria-label={`Give ${p.name}'s uncalled leads to`}>
+                                        <option value="" disabled>Give to…</option>
+                                        {people.filter(x => x.uid !== p.uid).map(x => <option key={x.uid} value={x.uid}>{ic(x.name)}</option>)}
+                                    </select>
+                                ) : (
+                                    <button type="button" className="jb-act jb-act-line" style={{ padding: '5px 9px', fontSize: 12 }} onClick={() => setGiveFrom(p.uid)}>Give uncalled to…</button>
+                                )}
                                 <button type="button" className="jb-act jb-act-line" style={{ padding: '5px 9px', fontSize: 12 }} onClick={() => takeBack(p)}>Take back uncalled</button>
+                                </div>
                             </div>
                         ))}
                     </div>
@@ -295,35 +348,30 @@ const Allocate = ({ centre, user, uploads, uploadId, setUploadId, people }) => {
 const DAYS = [{ value: 'TODAY', label: 'Today' }, { value: 'YESTERDAY', label: 'Yesterday' }, { value: 'WEEK', label: 'Last 7 days' }, { value: 'MONTH', label: '30 days' }];
 const TEAMS = [{ value: 'TELE', label: '🎧 Telecallers' }, { value: 'COUNSELLOR', label: '🧑‍🏫 Counsellors' }, { value: 'STAFF', label: '⏰ Recovery & others' }, { value: 'ALL', label: 'Everyone' }];
 const TEAM_SUB = { TELE: 'All telecallers', COUNSELLOR: 'All counsellors', STAFF: 'Recovery, front desk, BDE, managers', ALL: 'Everyone' };
-const teamOf = (c) => (c.kind === 'COUNSELLOR' ? 'COUNSELLOR' : c.kind === 'STAFF' ? 'STAFF' : 'TELE');
-const CallsToday = ({ centre, people, user }) => {
+const isHot = (stage) => STAGE[stage]?.hot;
+const CallsToday = ({ centre, people, staff, user, team, setTeam }) => {
     const [calls, setCalls] = useState(null);
     const [range, setRange] = useState('TODAY');
     const [who, setWho] = useState('');
     const [recOnly, setRecOnly] = useState(false);
     const [missedOnly, setMissedOnly] = useState(false);
-    const [team, setTeam] = useState('TELE');
     const [check, setCheck] = useState(''); // caller being checked one by one
     const since = useMemo(() => dayStart(Date.now()) - ({ TODAY: 0, YESTERDAY: 1, WEEK: 6, MONTH: 29 }[range]) * 864e5, [range]);
     const until = range === 'YESTERDAY' ? dayStart(Date.now()) : Infinity;
     useEffect(() => { setCalls(null); return subscribeCalls(centre, since, setCalls); }, [centre, since]);
     const v = useMemo(() => {
-        const inTeam = (c) => team === 'ALL' || teamOf(c) === team;
+        const inTeam = (c) => team === 'ALL' || teamOfCall(c, staff) === team;
         const list = (calls || []).filter(c => inTeam(c) && (toMs(c.startedAt) || 0) < until).slice().sort((a, b) => (toMs(b.startedAt) || 0) - (toMs(a.startedAt) || 0));
-        const by = {};
         // Everyone in the team shows, even with no calls yet, so a caller who
         // has not started stands out (counsellors too, Aditya 17 Dec 2026).
-        if (team !== 'STAFF') people.filter(p => team === 'ALL' || (team === 'COUNSELLOR') === (p.role === 'COUNSELLOR')).forEach(p => { by[p.uid] = { name: p.name, n: 0, conn: 0, talk: 0, warm: 0, first: null, last: null }; });
-        list.forEach(c => {
-            const r = by[c.byUid] || (by[c.byUid] = { name: c.by, n: 0, conn: 0, talk: 0, warm: 0, first: null, last: null });
-            const ms = toMs(c.startedAt);
-            r.n += 1; if (c.result === 'CONNECTED') r.conn += 1; r.talk += c.talkSeconds || 0; if (STAGE[c.stage]?.hot) r.warm += 1;
-            r.first = r.first == null ? ms : Math.min(r.first, ms); r.last = r.last == null ? ms : Math.max(r.last, ms);
-        });
+        const rows = groupByCaller(list, { people, staff, team }).map(g => {
+            const t = callTotals(g.list, isHot), w = workTime(g.list);
+            return [g.uid, { name: g.name, ...t, work: w.active, breaks: w.breaks, first: w.first, last: w.last }];
+        }).sort((a, b) => (a[0] === OFF) - (b[0] === OFF) || b[1].n - a[1].n);
         const hours = Array.from({ length: 13 }, (_, i) => ({ h: 8 + i, n: list.filter(c => new Date(toMs(c.startedAt)).getHours() === 8 + i).length }));
-        const shown = list.filter(c => (!who || c.byUid === who) && (!recOnly || c.recordingPath) && (!missedOnly || (c.direction === 'IN' && c.result === 'MISSED')));
-        return { list, shown, recs: list.filter(c => c.recordingPath).length, rows: Object.entries(by).sort((a, b) => b[1].n - a[1].n), hours, n: list.length, conn: list.filter(c => c.result === 'CONNECTED').length, talk: list.reduce((s, c) => s + (c.talkSeconds || 0), 0), warm: list.filter(c => STAGE[c.stage]?.hot).length };
-    }, [calls, people, until, who, recOnly, missedOnly, team]);
+        const shown = list.filter(c => (!who || c.byUid === who) && (!recOnly || c.recordingPath) && (!missedOnly || isMissed(c)));
+        return { list, shown, rows, hours, ...callTotals(list, isHot) };
+    }, [calls, people, staff, until, who, recOnly, missedOnly, team]);
     if (calls === null) return <div className="jb-sk h-[360px] rounded-3xl" />;
     const peak = Math.max(1, ...v.hours.map(h => h.n));
     return (
@@ -335,8 +383,8 @@ const CallsToday = ({ centre, people, user }) => {
             <div className="jb-grid4">
                 <Tile tone="blue" emoji="📞" title={range === 'TODAY' ? 'Calls today' : `Calls · ${DAYS.find(d => d.value === range)?.label}`} value={<Count value={v.n} />} sub={TEAM_SUB[team]} />
                 <Tile tone="sage" emoji="✅" title="Connected" value={<Count value={v.conn} />} sub={v.n ? `${Math.round((v.conn / v.n) * 100)}% of calls` : 'No calls yet'} delay={60} />
-                <Tile tone="butter" emoji="⏱️" title="Talk time" value={mins(v.talk)} sub={`🎙️ ${v.recs} call${v.recs === 1 ? '' : 's'} recorded`} delay={120} />
-                <Tile tone="coral" emoji="🔥" title="Interested" value={<Count value={v.warm} />} sub="Interested or visit booked or done" delay={180} />
+                <Tile tone="butter" emoji="⏱️" title="Talk time" value={talkLabel(v.talk)} sub={`🎙️ ${v.recorded} call${v.recorded === 1 ? '' : 's'} recorded`} delay={120} />
+                <Tile tone="coral" emoji="🔥" title="Interested" value={<Count value={v.interested} />} sub="Interested or visit booked or done" delay={180} />
             </div>
             <div className="jb-grid21">
                 <Card title="Leaderboard" sub="Tap a name to check that person one by one. Working time = calls with gaps under 15 min">
@@ -346,8 +394,8 @@ const CallsToday = ({ centre, people, user }) => {
                             <thead><tr className="text-left" style={{ color: 'var(--muted)' }}>{['#', team === 'TELE' ? 'Telecaller' : 'Caller', 'Calls', 'Connected', 'Talk', 'Working', 'Breaks', 'Interested', 'First – last call'].map(h => <th key={h} className="font-semibold py-1.5">{ic(h)}</th>)}</tr></thead>
                             <tbody>{v.rows.map(([uid, r], i) => (
                                 <tr key={uid} style={{ borderTop: '1px solid var(--line)' }}>
-                                    <td className="py-2">{ic(i === 0 && r.n ? '🏆' : i + 1)}</td><td className="font-bold"><button type="button" className="hover:underline text-left font-bold" onClick={() => setCheck(uid)} aria-pressed={check === uid}>{ic(r.name)} ›</button></td>
-                                    <td className="tabular-nums font-bold">{ic(r.n)}</td><td className="tabular-nums">{ic(r.conn)}</td><td className="tabular-nums">{mins(r.talk)}</td>{(() => { const w = workTime(v.list.filter(c => c.byUid === uid)); return <><td className="tabular-nums">{mins(w.active)}</td><td className="tabular-nums" style={{ color: w.breaks > 3600 ? 'var(--late)' : 'inherit' }}>{mins(w.breaks)}</td></>; })()}<td className="tabular-nums">{ic(r.warm)}</td>
+                                    <td className="py-2">{ic(i === 0 && r.n ? '🏆' : i + 1)}</td><td className="font-bold"><button type="button" className="hover:underline text-left font-bold" disabled={uid === OFF} onClick={() => setCheck(uid)} aria-pressed={check === uid}>{ic(r.name)} ›</button></td>
+                                    <td className="tabular-nums font-bold">{ic(r.n)}</td><td className="tabular-nums">{ic(r.conn)}</td><td className="tabular-nums">{talkLabel(r.talk)}</td><td className="tabular-nums">{talkLabel(r.work)}</td><td className="tabular-nums" style={{ color: r.breaks > 3600 ? 'var(--late)' : 'inherit' }}>{talkLabel(r.breaks)}</td><td className="tabular-nums">{ic(r.interested)}</td>
                                     <td style={{ color: 'var(--muted)' }}>{ic(r.first ? `${timeLabel(r.first)} – ${timeLabel(r.last)}` : 'Not started')}</td>
                                 </tr>))}</tbody>
                         </table>
@@ -367,9 +415,9 @@ const CallsToday = ({ centre, people, user }) => {
                 </Card>
             </div>
             {check && (() => {
-                const ids = v.rows.map(([uid]) => uid);
+                const ids = v.rows.map(([uid]) => uid).filter(uid => uid !== OFF);
                 const i = Math.max(0, ids.indexOf(check));
-                const p = people.find(x => x.uid === check) || { uid: check, name: v.rows[i]?.[1]?.name || 'Caller', role: team === 'COUNSELLOR' ? 'COUNSELLOR' : 'TELECALLER' };
+                const p = people.find(x => x.uid === check) || { uid: check, name: v.rows[i]?.[1]?.name || 'Caller', role: staff[check]?.role || 'TELECALLER' };
                 const go = (d) => setCheck(ids[(i + d + ids.length) % ids.length]);
                 return <CallerCheck key={check} person={p} calls={v.list} multiDay={range !== 'TODAY'} user={user} pos={`${i + 1} of ${ids.length}`}
                     onPrev={() => go(-1)} onNext={() => go(1)} onClose={() => setCheck('')} />;
@@ -392,7 +440,7 @@ const CallsToday = ({ centre, people, user }) => {
                                 <span className="text-[12px]">{ic(resultOf(c).e)} {ic(resultOf(c).label)}</span>
                                 <span className="jb-tag jb-tag-soft">{ic(STAGE[c.stage]?.label)}</span>
                                 {c.note && <span className="text-[12px] truncate max-w-[340px]" style={{ color: 'var(--sub)' }}>“{ic(c.note)}”</span>}
-                                <span className="ml-auto text-[12px]" style={{ color: 'var(--muted)' }}>{ic(c.by)} · {ic(c.talkSeconds ? mins(c.talkSeconds) : '0m')}</span>
+                                <span className="ml-auto text-[12px]" style={{ color: 'var(--muted)' }}>{ic(c.by)} · {ic(talkLabel(c.talkSeconds))}</span>
                                 {c.recordingPath ? <RecordingPlayer path={c.recordingPath} compact /> : c.result === 'CONNECTED' ? <span className="text-[11.5px] px-2 py-0.5 rounded-full" style={{ background: 'var(--cream2)', color: 'var(--muted)' }}><Ico e="🎙️" /> no recording</span> : null}
                             </div>
                         ))}
@@ -431,27 +479,30 @@ const UndoUpload = ({ u }) => {
 const TeleHome = ({ userProfile }) => {
     const role = normaliseRole(userProfile?.role);
     const isDir = role === 'DIRECTOR';
-    const [tab, setTab] = useState('LEADS');
-    const [centre, setCentre] = useState(isDir ? 'UN_COLLEGE' : (userProfile?.centerId || 'UN_COLLEGE'));
+    // Opens on the TeleCRM-style Overview (Aditya, 21 Dec 2026).
+    const [tab, setTab] = useState('OVERVIEW');
+    const [centre, setCentre] = useState(isDir ? 'UN_COLLEGE' : (String(userProfile?.centerId || '').trim().toUpperCase() || 'UN_COLLEGE'));
     const [uploads, setUploads] = useState([]);
     const [uploadId, setUploadId] = useState(null);
     const [people, setPeople] = useState([]);
+    const [staff, setStaff] = useState({}); // every login, on or off
+    const [team, setTeam] = useState('TELE'); // same choice in Overview and Calls, so both show the same numbers
     useEffect(() => subscribeUploads(centre, setUploads), [centre]);
     const [campaigns, setCampaigns] = useState([]);
     useEffect(() => subscribeCampaigns(centre, setCampaigns), [centre]);
-    useEffect(() => { fetchTelecallers(centre).then(setPeople).catch(() => setPeople([])); }, [centre]);
+    useEffect(() => subscribeTelecallers(centre, (list, all) => { setPeople(list); setStaff(all); }), [centre]);
 
     return (
         <div className="space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="jb-h text-[26px]">Telecalling</h1>
-                    <p className="jb-sub text-[14px]">Leads, campaigns, uploads and today's calls.</p>
+                    <p className="jb-sub text-[14px]">Overview, leads, campaigns, uploads and calls.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {isDir && <Seg size="sm" label="Centre" options={CENTRES.filter(c => c.value !== 'ALL')} value={centre} onChange={setCentre} />}
                     <Seg size="sm" label="View" value={tab} onChange={setTab} pillBg="var(--ink)" onInk="var(--on-ink)"
-                        options={[{ value: 'LEADS', label: '📋 Leads' }, { value: 'CAMPAIGNS', label: '📣 Campaigns' }, { value: 'UPLOAD', label: '📥 Upload' }, { value: 'ALLOCATE', label: '🎧 Allocate' }, { value: 'CALLS', label: '📞 Calls & recordings' }, { value: 'RULES', label: '⚙️ Automatic rules' }, { value: 'OPTIONS', label: '🏷️ Stages & ratings' }]} />
+                        options={[{ value: 'OVERVIEW', label: '📊 Overview' }, { value: 'LEADS', label: '📋 Leads' }, { value: 'CAMPAIGNS', label: '📣 Campaigns' }, { value: 'UPLOAD', label: '📥 Upload' }, { value: 'ALLOCATE', label: '🎧 Allocate' }, { value: 'CALLS', label: '📞 Calls & recordings' }, { value: 'RULES', label: '⚙️ Automatic rules' }, { value: 'OPTIONS', label: '🏷️ Stages & ratings' }]} />
                 </div>
             </div>
 
@@ -468,11 +519,12 @@ const TeleHome = ({ userProfile }) => {
                     </ul>
                 </Card>
             )}
+            {tab === 'OVERVIEW' && <Overview centre={centre} people={people} staff={staff} user={userProfile} team={team} setTeam={setTeam} onOpenLeads={() => setTab('LEADS')} />}
             {tab === 'LEADS' && <TeleLeads centre={centre} user={userProfile} people={people} campaigns={campaigns} />}
             {tab === 'CAMPAIGNS' && <Campaigns centre={centre} user={userProfile} people={people} uploads={uploads} />}
             {tab === 'UPLOAD' && (
                 <>
-                    <Upload centre={centre} user={userProfile} campaigns={campaigns} people={people} onDone={(id, cid) => { setUploadId(id); setTab(cid ? 'CAMPAIGNS' : 'ALLOCATE'); }} />
+                    <Upload centre={centre} user={userProfile} campaigns={campaigns} people={people} onDone={(id, cid, waiting) => { setUploadId(id); setTab(waiting > 0 || !cid ? 'ALLOCATE' : 'CAMPAIGNS'); }} />
                     <HistoryImport centre={centre} />
                     <Card title="Upload history" sub={`${uploads.length} files for ${CENTRE_NAME[centre]}`}>
                         {uploads.length === 0 ? <Empty emoji="🗂️">No uploads yet.</Empty> : (
@@ -493,8 +545,8 @@ const TeleHome = ({ userProfile }) => {
                     </Card>
                 </>
             )}
-            {tab === 'ALLOCATE' && <Allocate centre={centre} user={userProfile} uploads={uploads} uploadId={uploadId} setUploadId={setUploadId} people={people} />}
-            {tab === 'CALLS' && <CallsToday centre={centre} people={people} user={userProfile} />}
+            {tab === 'ALLOCATE' && <Allocate centre={centre} user={userProfile} uploads={uploads} uploadId={uploadId} setUploadId={setUploadId} people={people} campaigns={campaigns} />}
+            {tab === 'CALLS' && <CallsToday centre={centre} people={people} staff={staff} user={userProfile} team={team} setTeam={setTeam} />}
         </div>
     );
 };

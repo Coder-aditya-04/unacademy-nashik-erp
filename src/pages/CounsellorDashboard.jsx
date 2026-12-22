@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import AddLead from '../modules/crm/pages/AddLead';
 import { Layer } from '../components/j';
 import { useToast } from '../components/j/context';
+import { totalSeatsOf } from '../utils/seats';
 import DailyBriefing from '../modules/crm/components/DailyBriefing';
 import TargetCard from '../modules/perf/TargetCard';
 import { MonthGoalCard } from '../modules/perf/MonthGoal';
@@ -24,6 +25,11 @@ const CounsellorDashboard = ({ userProfile, center }) => {
     const [stats, setStats] = useState({ totalAdmissions: 0 });
     const [, setLoading] = useState(true);
     const [showAddLead, setShowAddLead] = useState(false);
+    // Rows drawn at once; the rest come with "Show more".
+    const [lim, setLim] = useState({ calls: 30, fees: 30 });
+    const more = (k, n) => n > lim[k] && (
+        <li className="p-3 text-center"><button type="button" onClick={() => setLim(x => ({ ...x, [k]: x[k] + 60 }))} className="text-xs font-semibold text-blue-600 hover:text-blue-700">Show more ({n - lim[k]} left)</button></li>
+    );
     const toast = useToast();
     const navigate = useNavigate();
     // "My day" links here with ?plan=1 to open today's plan.
@@ -140,7 +146,7 @@ const CounsellorDashboard = ({ userProfile, center }) => {
                                 </div>
                             ) : (
                                 <ul className="divide-y divide-slate-100 max-h-[420px] overflow-y-auto">
-                                    {priorityCalls.map(task => {
+                                    {priorityCalls.slice(0, lim.calls).map(task => {
                                         const isOverdue = task.nextFollowUp < todayStr;
                                         return (
                                             <li key={task.id}>
@@ -161,6 +167,7 @@ const CounsellorDashboard = ({ userProfile, center }) => {
                                             </li>
                                         );
                                     })}
+                                    {more('calls', priorityCalls.length)}
                                 </ul>
                             )}
                         </Card>
@@ -176,7 +183,7 @@ const CounsellorDashboard = ({ userProfile, center }) => {
                                 </div>
                             ) : (
                                 <ul className="divide-y divide-slate-100 max-h-[420px] overflow-y-auto">
-                                    {installments.map(inst => (
+                                    {installments.slice(0, lim.fees).map(inst => (
                                         <li key={inst.id}>
                                             <button type="button" onClick={() => navigate('/staff/my-admissions', { state: { openAdmissionId: inst.id } })}
                                                 className="w-full text-left px-5 py-3 flex items-center gap-3 hover:bg-slate-50 transition-colors">
@@ -191,6 +198,7 @@ const CounsellorDashboard = ({ userProfile, center }) => {
                                             </button>
                                         </li>
                                     ))}
+                                    {more('fees', installments.length)}
                                 </ul>
                             )}
                         </Card>
@@ -208,7 +216,7 @@ const CounsellorDashboard = ({ userProfile, center }) => {
                             ) : (
                                 <ul className="divide-y divide-slate-100">
                                     {batches.map(batch => {
-                                        const cap = batch.capacity || 60;
+                                        const cap = totalSeatsOf(batch);
                                         const taken = enrollmentCounts[batch.name] || 0;
                                         const left = Math.max(0, cap - taken);
                                         const start = batch.startDate ? new Date(batch.startDate) : null;

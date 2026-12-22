@@ -2,6 +2,7 @@
 // Checking a payment and giving the roll number still happens on the
 // admission page (FinalizeAdmission), so roll numbers keep one code path.
 import React, { useEffect, useMemo, useState } from 'react';
+import { useMinute } from '../../components/j/useMinute';
 import { Link, useNavigate } from 'react-router-dom';
 import { subscribeAdmissions } from '../../services/cacheService';
 import { hasProof, proofUrlFor } from '../../services/proofService';
@@ -241,7 +242,7 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
     const [sel, setSel] = useState(null);
     const [month, setMonth] = useState(5);
     const [list, setList] = useState(null);
-    const now = Date.now();
+    const now = useMinute();
 
     useEffect(() => subscribeAdmissions('ALL', (d) => setAdmissions(d || [])), []);
     // The "To verify" queue spans every session: a token taken before 1 Dec
@@ -277,10 +278,11 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
         // Most older admissions have neither, and their balance is owed all the
         // same, so it counts once the window runs past today. Before, those
         // were left out and "Collected so far" read 100% for All years.
-        const dueInRange = live.filter(a => {
+        const isDueIn = (a) => {
             const d = parseDay(a.nextPaymentDate) ?? planDueDay(a);
             return d != null ? d < range[1] : range[1] > now;
-        }).reduce((x, a) => x + balanceOf(a), 0);
+        };
+        const dueInRange = live.filter(isDueIn).reduce((x, a) => x + balanceOf(a), 0);
         const promised = live.filter(a => { const d = parseDay(a.promisedDate); return d != null && d >= dayStart(now); }).reduce((x, a) => x + balanceOf(a), 0);
         const pays = inflow.flatMap(a => paymentsOf(a).filter(p => inRange(p.ms, range)).map(p => ({ ...p, a })));
         const buckets = sparkBuckets(period, now);
@@ -307,7 +309,7 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
         });
 
         return {
-            pays, live, liveEvery, inflow, range, queue, cheques, refunds, collected, outstanding, dueInRange, promised, coun, accts, months, payCount: pays.length,
+            pays, live, liveEvery, inflow, range, queue, cheques, refunds, collected, outstanding, dueInRange, isDueIn, promised, coun, accts, months, payCount: pays.length,
             spark: buckets.map(b => moneyIn(inflow, b)),
             todayIn: moneyIn(inflow, rangeFor('TODAY', now)),
         };
@@ -413,7 +415,7 @@ const AccountsHome = ({ onFullTools, userProfile }) => {
                             </div>
                             <div className="grid grid-cols-3 gap-2 mt-1">
                                 <button type="button" onClick={() => openPays(`Collected ${periodWord}`, () => true)} className="jb-lift text-left rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-sage)' }}><p className="text-[11.5px] font-bold">Collected</p><b className="text-[14px]">{lakh(v.collected)}</b></button>
-                                <button type="button" onClick={() => openDue(`Due ${periodWord}`, (a) => { const d = parseDay(a.nextPaymentDate); return d != null && d < v.range[1]; })} className="jb-lift text-left rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-coral)' }}><p className="text-[11.5px] font-bold">Still due</p><b className="text-[14px]">{lakh(v.dueInRange)}</b></button>
+                                <button type="button" onClick={() => openDue(`Due ${periodWord}`, v.isDueIn)} className="jb-lift text-left rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-coral)' }}><p className="text-[11.5px] font-bold">Still due</p><b className="text-[14px]">{lakh(v.dueInRange)}</b></button>
                                 <button type="button" onClick={() => openDue('Promised to pay', (a) => { const d = parseDay(a.promisedDate); return d != null && d >= dayStart(now); })} className="jb-lift text-left rounded-[14px] px-2.5 py-2" style={{ background: 'var(--t-butter)' }}><p className="text-[11.5px] font-bold">Promised</p><b className="text-[14px]">{lakh(v.promised)}</b></button>
                             </div>
                         </Card>

@@ -65,7 +65,7 @@ const TargetCard = ({ userProfile, compact = false, hideBehind = false }) => {
                     </p>
                     {counsellor && (
                         <p className="text-[12.5px] mt-1" style={{ color: 'var(--muted)' }}>
-                            <Ico e="🧑‍🏫" /> {ic(me.todaySessions)} parent{ic(me.todaySessions === 1 ? '' : 's')} counselled today · each saved fee quote takes {ic(targets.sessionMin)} min off the {dur(targets.counsellorMin * 60)} target
+                            <Ico e="🧑‍🏫" /> {ic(me.todaySessions)} parent{ic(me.todaySessions === 1 ? '' : 's')} counselled today · each saved fee quote takes {ic(targets.sessionMin)} min off the {dur((me.baseMin ?? targets.counsellorMin) * 60)} target
                         </p>
                     )}
                 </div>

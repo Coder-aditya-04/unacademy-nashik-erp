@@ -16,6 +16,7 @@ import { useHostelFees } from '../services/hostelService';
 import { dueInfo } from '../utils/recovery';
 import { Card, Tile, Count, Avatar, Contact, Empty } from '../components/j';
 import { useToast } from '../components/j/context';
+import { cleanPhone } from '../components/j/util';
 import { CENTRE_NAME, programLabel, phoneOf } from '../modules/j/data';
 import TakePayment from '../components/j/TakePayment';
 import { subscribeMyIntakes, intakeMs } from '../services/paymentIntake';
@@ -109,9 +110,10 @@ const FrontDeskDashboard = ({ userProfile, center }) => {
 
     // Any student with a balance, by name, phone or roll number.
     const q = find.trim().toLowerCase();
-    const qDigits = q.replace(/\D/g, '');
+    // A full number may be typed as +91… or 0…; both the parent's and the student's number count.
+    const qDigits = cleanPhone(q) || q.replace(/\D/g, '');
     const found = q.length < 2 ? [] : allAdm.filter(a => String(a.studentName || '').toLowerCase().includes(q)
-        || (qDigits.length >= 3 && (String(phoneOf(a) || '').includes(qDigits) || String(a.rollNumber || '').includes(qDigits)))).slice(0, 5);
+        || (qDigits.length >= 3 && [a.parentPhone, a.fatherPhone, a.phone, a.studentPhone, a.rollNumber].some(n => String(n || '').replace(/\D/g, '').includes(qDigits)))).slice(0, 5);
 
     // Check the number as soon as it has 10 digits.
     const digits = phone.replace(/\D/g, '').slice(-10);

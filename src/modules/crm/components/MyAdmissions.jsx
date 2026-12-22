@@ -1,13 +1,18 @@
-import React, { useState, useEffect } from 'react';
-import { useAcademicYear } from '../../../components/AcademicYear';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { fetchMyAdmissions } from '../../../services/leadService';
+import { subscribeAdmissions } from '../../../services/cacheService';
+import { isMine, sameCentre } from '../../../utils/upcomingDues';
+import { nextPart, parseDay } from '../../../utils/recovery';
 import { Card, Tile, Count, Empty, Avatar, Contact, Seg } from '../../../components/j';
 import { Money } from '../../../components/Money';
-import { phoneOf, programLabel } from '../../j/data';
+import { phoneOf, programLabel, dateLabel } from '../../j/data';
 import { Ico, ic } from '../../../components/Ico';
 import { useFeeStructure } from '../../../hooks/useFeeStructure'; // Import Hook
 import { calculateInstallments } from '../../../utils/calculations'; // Import Logic
+
+// Cards drawn at once; the rest come with "Show more".
+const PAGE = 30;
+const isRefunded = (a) => a.status === 'REFUNDED' || Number(a.refundAmount) > 0;
 
 const MyAdmissions = ({ userProfile }) => {
     const navigate = useNavigate();
@@ -19,30 +24,31 @@ const MyAdmissions = ({ userProfile }) => {
     const [periodFilter, setPeriodFilter] = useState("ALL TIME"); // Default to All Time
     const [filterYear, setFilterYear] = useState(new Date().getFullYear()); // Default to Current Year
 
-    const { session } = useAcademicYear();
-    useEffect(() => {
-        loadData();
-    }, [userProfile, session]);
+    const [failed, setFailed] = useState(false);
+    const [shown, setShown] = useState(PAGE);
+    // Live, from the list the app already keeps open: opens at once and shows
+    // Accounts' changes without a refresh. The header year is applied by it.
+    useEffect(() => subscribeAdmissions(userProfile?.centerId, (list, meta) => {
+        const mine = (list || []).filter(a => sameCentre(a, userProfile?.centerId) && isMine(a, userProfile));
+        setFailed(!!meta?.error);
+        setAdmissions(mine);
+        // The browser's own copy may be empty; wait for the server before saying "none".
+        if (mine.length || !meta?.fromCache || meta?.error) setLoading(false);
+    }), [userProfile]);
 
     // From the counsellor home: open that student's fee plan in the profile.
     useEffect(() => {
         if (location.state?.openAdmissionId) navigate(`/staff/student/${location.state.openAdmissionId}`, { replace: true, state: { tab: 'fees' } });
     }, [location.state, navigate]);
 
-    const loadData = async () => {
-        setLoading(true);
-        const data = await fetchMyAdmissions(userProfile);
-        setAdmissions(data);
-        setLoading(false);
-    };
-
+    const query = useDeferredValue(searchTerm.trim().toLowerCase());
+    useEffect(() => setShown(PAGE), [query, periodFilter, filterYear]);
     // Not verified by Accounts yet: shown apart, not counted as admissions.
     const waitingStates = ['PENDING_APPROVAL', 'UNDER_VERIFICATION'];
     const waiting = admissions.filter(adm => waitingStates.includes(adm.status));
-    const filteredAdmissions = admissions.filter(adm => !waitingStates.includes(adm.status) && adm.status !== 'REJECTED').filter(adm => {
+    const filteredAdmissions = useMemo(() => admissions.filter(adm => !waitingStates.includes(adm.status) && adm.status !== 'REJECTED').filter(adm => {
         // 1. Search Query
-        const matchesSearch = (adm.studentName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-            String(adm.phone || "").includes(searchTerm);
+        const matchesSearch = !query || [adm.studentName, adm.phone, adm.parentPhone, adm.rollNumber].some(x => String(x || "").toLowerCase().includes(query));
 
         // 2. Period Filter
         let matchesPeriod = true;
@@ -72,11 +78,9 @@ const MyAdmissions = ({ userProfile }) => {
         }
 
         return matchesSearch && matchesPeriod;
-    });
+    }), [admissions, query, periodFilter, filterYear]);
 
-    // Helper: Normalize
-    
-
+    // Older admissions have no saved instalment plan: work one out.
     const getRealSchedule = (adm) => {
         const total = adm.amount || 0;
         const paid = adm.totalPaid || 0;
@@ -171,16 +175,23 @@ const MyAdmissions = ({ userProfile }) => {
         return finalSchedule;
     };
 
-    const isRefunded = (a) => a.status === 'REFUNDED' || Number(a.refundAmount) > 0;
-    const rows = filteredAdmissions.map(adm => {
+    const rows = useMemo(() => filteredAdmissions.map(adm => {
         const fee = Number(adm.amount) || 0;
         const paid = Number(adm.totalPaid) || 0;
         const due = isRefunded(adm) ? 0 : Math.max(0, fee - paid);
         const pct = fee > 0 ? Math.min(100, Math.round((paid / fee) * 100)) : 0;
-        const next = due > 0 ? getRealSchedule(adm).find(i => !i.isPaid) : null;
         const ms = adm.createdAt?.seconds ? adm.createdAt.seconds * 1000 : (adm.admissionDate ? new Date(adm.admissionDate).getTime() : null);
-        return { adm, fee, paid, due, pct, next, ms };
-    });
+        return { adm, fee, paid, due, pct, ms };
+    }), [filteredAdmissions]);
+    // The saved plan and reminder date, as on the profile and the Recovery desk.
+    const nextOf = (r) => {
+        if (r.due <= 0) return null;
+        const saved = nextPart(r.adm);
+        if (saved) return { amount: saved.amount, dueDate: dateLabel(saved.due, { day: 'numeric', month: 'short', year: 'numeric' }) };
+        const part = getRealSchedule(r.adm).find(i => !i.isPaid);
+        const reminder = parseDay(r.adm.nextPaymentDate);
+        return part && reminder ? { ...part, dueDate: dateLabel(reminder, { day: 'numeric', month: 'short', year: 'numeric' }) } : part;
+    };
     const totals = rows.reduce((t, r) => ({ paid: t.paid + r.paid, due: t.due + r.due, clear: t.clear + (r.due === 0 && !isRefunded(r.adm) ? 1 : 0) }), { paid: 0, due: 0, clear: 0 });
     const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
     const monthPicked = MONTHS.includes(periodFilter);
@@ -247,14 +258,16 @@ const MyAdmissions = ({ userProfile }) => {
                 </label>
             </Card>
 
+            {failed && <p role="alert" className="rounded-2xl p-3 text-[13.5px] font-semibold" style={{ background: 'var(--latebg)' }}>Could not load everything. Check the internet and open this page again.</p>}
             {loading ? (
                 <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">{[0, 1, 2].map(i => <div key={i} className="j-sk h-[220px]" />)}</div>
             ) : rows.length === 0 ? (
                 <Card><Empty emoji="🔍">{ic(admissions.length ? 'No admissions match this search or period.' : 'Your admissions show here once you send one.')}</Empty></Card>
             ) : (
                 <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {rows.map((r, i) => {
+                    {rows.slice(0, shown).map((r, i) => {
                         const c = chip(r);
+                        const next = nextOf(r);
                         return (
                             <div key={r.adm.id} role="link" tabIndex={0} onClick={() => open(r.adm)} onKeyDown={(e) => { if (e.key === 'Enter') open(r.adm); }}
                                 className="jb-card jb-rise jb-lift cursor-pointer flex flex-col gap-3.5" style={{ padding: 18, animationDelay: `${Math.min(i, 8) * 40}ms` }}>
@@ -275,10 +288,10 @@ const MyAdmissions = ({ userProfile }) => {
                                         <span>To pay <b style={{ color: 'var(--ink)' }}><Money value={r.due} /></b></span>
                                     </div>
                                 </div>
-                                {r.next ? (
+                                {next ? (
                                     <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-2xl" style={{ background: 'var(--nextbg, var(--cream))' }}>
                                         <span aria-hidden="true"><Ico e="⏰" /></span>
-                                        <span className="flex-1 text-[13px]"><b>Next part <Money value={r.next.amount} /></b><span style={{ color: 'var(--muted)' }}> · by {nice(r.next.dueDate)}</span></span>
+                                        <span className="flex-1 text-[13px]"><b>Next part <Money value={next.amount} /></b><span style={{ color: 'var(--muted)' }}> · by {nice(next.dueDate)}</span></span>
                                     </div>
                                 ) : <div className="h-[2px]" />}
                                 <div className="flex items-center justify-between gap-2 mt-auto" onClick={(e) => e.stopPropagation()}>
@@ -289,6 +302,9 @@ const MyAdmissions = ({ userProfile }) => {
                         );
                     })}
                 </div>
+            )}
+            {!loading && rows.length > shown && (
+                <div className="text-center"><button type="button" onClick={() => setShown(n => n + PAGE * 2)} className="jb-act jb-act-line">Show more ({rows.length - shown} left)</button></div>
             )}
         </div>
     );

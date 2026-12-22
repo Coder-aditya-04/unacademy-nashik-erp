@@ -235,7 +235,7 @@ const FeeRecovery = ({ userProfile }) => {
 
     const filtered = defaulters.filter(s => {
         // 1. Text Search
-        const matchesSearch = s.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || s.phone.includes(searchTerm);
+        const matchesSearch = String(s.studentName || '').toLowerCase().includes(searchTerm.toLowerCase()) || String(s.phone || '').includes(searchTerm);
 
         // 2. Reminder Filter (User Request: "early 7 days")
         // Show if Overdue OR Due in next 7 days

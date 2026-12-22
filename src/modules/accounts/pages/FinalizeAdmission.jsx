@@ -12,6 +12,7 @@ import { Money } from '../../../components/Money';
 import { Ico, ic } from '../../../components/Ico';
 import { CENTERS } from '../../../utils/centers'; // Import centers
 import { shrinkImage } from '../../../utils/shrinkImage';
+import { cleanPhone } from '../../../components/j/util';
 import { uploadProofDataUrl, newPaymentId, tokenProofUrl, hasTokenProof } from '../../../services/proofService';
 
 // Same list as the admission form (Aditya, 5 Dec 2026), so the picked caste shows here.
@@ -22,6 +23,7 @@ const FinalizeAdmission = ({ userProfile }) => {
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
+    const [loadError, setLoadError] = useState('');
     const [fullData, setFullData] = useState(null); // Store full doc for receipt
 
     // Form State
@@ -87,10 +89,14 @@ const FinalizeAdmission = ({ userProfile }) => {
                 if (data.rollNumber) {
                     setFormData(prev => ({ ...prev, rollNumber: data.rollNumber }));
                 }
-            }
+            } else setLoadError('This admission was not found. It may have been deleted.');
             setLoading(false);
         };
-        fetchData();
+        fetchData().catch(err => {
+            console.error('admission', err);
+            setLoadError(err?.code === 'permission-denied' ? 'This admission belongs to another centre, or your login cannot open it.' : 'Could not load this admission. Check the internet and try again.');
+            setLoading(false);
+        });
     }, [id]);
 
     const handleChange = (e) => {
@@ -153,6 +159,10 @@ const FinalizeAdmission = ({ userProfile }) => {
                     // Save bio-data updates (includes paymentMode). Not the proof
                     // photo: it is saved as a file when picked (proofPath).
                     ...Object.fromEntries(Object.entries(formData).filter(([k]) => k !== 'proofImage')),
+                    // The box shows the parent's phone, which every other screen
+                    // calls and messages, so the correction goes there too.
+                    parentPhone: cleanPhone(formData.fatherPhone) || formData.fatherPhone,
+                    fatherPhone: cleanPhone(formData.fatherPhone) || formData.fatherPhone,
                     // Note: Batch is NOT assigned here.
                     status: "ACTIVE", // Confirmed Admission
                     verifiedBy: userProfile?.name || "Accounts",
@@ -226,11 +236,19 @@ const FinalizeAdmission = ({ userProfile }) => {
         </div>
     );
 
+    if (loadError) return (
+        <div className="max-w-md mx-auto mt-10 jb-card text-center" style={{ padding: 28 }} role="alert">
+            <h1 className="jb-h text-[20px]">Can't open this admission</h1>
+            <p className="text-[14px] mt-1.5" style={{ color: 'var(--muted)' }}>{loadError}</p>
+            <button type="button" onClick={() => navigate('/staff/accounts')} className="jb-act jb-act-ink mt-5">← Accounts</button>
+        </div>
+    );
+
     const onProof = (e) => {
         const file = e.target.files[0];
         if (!file) return;
         shrinkImage(file).then(async (base64Img) => {
-            setFormData({ ...formData, proofImage: base64Img });
+            setFormData(prev => ({ ...prev, proofImage: base64Img }));
             // Save straight away so it isn't lost on refresh. As a file, not
             // inside the record (Firebase bill, 17 Dec 2026).
             try {

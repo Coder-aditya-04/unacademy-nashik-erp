@@ -7,6 +7,7 @@ import { isCounsellor, ymdLocal } from '../utils/targets';
 import { addSession } from './perfService';
 import { phoneVariants, describeMatches } from '../utils/dupInfo';
 import { isClosedStatus, closeLabel } from '../utils/leadOptions';
+import { sameCentre } from '../utils/upcomingDues';
 import { STAGE as TELE_STAGE } from '../modules/tele/constants';
 
 
@@ -848,10 +849,9 @@ export const fetchTodaysTasks = async (userProfile) => {
             })
             // Filter: Has follow-up AND is due today or past AND is NOT converted/closed
             .filter(lead => {
-                // Expanded Converted Statuses (Includes REJECTED now)
-                const isConverted = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN', 'CLOSED', 'LOST', 'REJECTED'].includes(lead.status);
-                // "Pending" means: Not Converted AND (Due Today OR Overdue)
-                return lead.nextFollowUp && lead.nextFollowUp <= todayStr && !isConverted;
+                // Joined (or waiting for Accounts) or ended for any reason: no call to make.
+                const done = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN', 'UNDER_VERIFICATION'].includes(lead.status) || isClosedStatus(lead.status);
+                return lead.nextFollowUp && lead.nextFollowUp <= todayStr && !done;
             });
     } catch (error) {
         console.error("Error fetching tasks:", error);
@@ -867,11 +867,11 @@ export const fetchCounsellorStats = async (userProfile) => {
         // Robust Client Filter
         const counsellorDocs = admissions.filter(data => {
             // Match centerId if present
-            if (userProfile.centerId && data.centerId !== userProfile.centerId) {
+            if (!sameCentre(data, userProfile.centerId)) {
                 return false;
             }
 
-            // Match fetchMyAdmissions logic: BookedBy OR AssignedTo OR Name Match
+            // Same rule as My admissions: BookedBy OR AssignedTo OR Name Match
             return data.bookedById === userProfile.uid ||
                 data.counsellorId === userProfile.uid ||
                 data.counsellorName === userProfile.name;
@@ -976,43 +976,6 @@ export const saveQuoteToHistory = async (leadId, quoteData, userProfile) => {
 export const hasSavedQuote = (lead) =>
     !!lead && (!!lead.lastQuote || Number(lead.budgetQuoted) > 0
         || (Array.isArray(lead.timeline) && lead.timeline.some(t => String(t?.type).toUpperCase() === 'QUOTE')));
-
-// 9. FETCH MY ADMISSIONS (From Admissions Collection) - ROBUST UPDATE
-export const fetchMyAdmissions = async (userProfile) => {
-    try {
-        const admissions = await getCachedAdmissions(userProfile.centerId);
-
-        const results = admissions.filter(adm => {
-            // Match centerId if present
-            if (userProfile.centerId && adm.centerId !== userProfile.centerId) {
-                return false;
-            }
-
-            // Strict Filter: Must be linked to this user
-            // Check 1: Booked By Me
-            if (adm.bookedById === userProfile.uid) return true;
-            // Check 2: Assigned Counsellor is Me
-            if (adm.counsellorId === userProfile.uid) return true;
-            // Check 3: Legacy Name Match
-            if (adm.counsellorName === userProfile.name) return true;
-
-            return false;
-        });
-
-        // Client-side Sort (Newest First)
-        return results.sort((a, b) => {
-            const dateA = a.createdAt?.seconds || 0;
-            const dateB = b.createdAt?.seconds || 0;
-            return dateB - dateA;
-        });
-
-    } catch (error) {
-        console.error("Error fetching my admissions:", error);
-        return [];
-    }
-};
-
-// Stray code removed
 
 // 11. DELETE LEAD (Manager/Director Only)
 export const deleteLead = async (leadId) => {

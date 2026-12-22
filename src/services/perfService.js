@@ -141,11 +141,12 @@ export const subscribeWalkIns = (from, to, cb) => share(`walk:${from}:${to}`, (e
     (s) => emit(rows(s).map(l => ({ id: l.id, walkInDay: l.walkInDay, walkIn: l.walkIn, centerId: l.centerId }))), (e) => { console.error('walk-ins', e); emit([]); }), cb);
 
 // Telecallers and counsellors (the people who have a talk-time target).
-export const fetchCallers = async () => {
-    const s = await getDocs(query(collection(db, 'users'), where('role', 'in', ['TELECALLER', 'Telecaller', 'telecaller', 'COUNSELLOR', 'Counsellor', 'COUNSELOR', 'Counselor', 'STAFF', 'Staff'])));
-    return rows(s).filter(u => u.verified !== false && u.isActive !== false)
-        .map(u => ({ uid: u.uid || u.id, name: u.name || u.email || 'Staff', role: String(u.role || '').toUpperCase().replace('COUNSELOR', 'COUNSELLOR').replace('STAFF', 'COUNSELLOR'), centerId: String(u.centerId || '').trim().toUpperCase() }));
-};
+// Live, so a login that is switched off leaves the leaderboard at once.
+export const subscribeCallers = (cb) => share('callers', (emit) => onSnapshot(
+    query(collection(db, 'users'), where('role', 'in', ['TELECALLER', 'Telecaller', 'telecaller', 'COUNSELLOR', 'Counsellor', 'counsellor', 'COUNSELOR', 'Counselor', 'STAFF', 'Staff'])),
+    (s) => emit(rows(s).filter(u => u.verified !== false && u.isActive !== false)
+        .map(u => ({ uid: u.uid || u.id, name: u.name || u.email || 'Staff', role: String(u.role || '').toUpperCase().replace('COUNSELOR', 'COUNSELLOR').replace('STAFF', 'COUNSELLOR'), centerId: String(u.centerId || '').trim().toUpperCase() }))),
+    (e) => { console.error('callers', e); emit([]); }), cb);
 
 // New enquiries given to me today that nobody has followed up yet.
 export const subscribeMyNewLeads = (uid, cb) => share(`new:${uid}`, (emit) => onSnapshot(

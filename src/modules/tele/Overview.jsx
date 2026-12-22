@@ -13,32 +13,17 @@ import { STAGES, STAGE, GROUPS, groupOf, RESULTS } from './constants';
 import { workTime } from './workTime.js';
 import { Ico, ic } from '../../components/Ico';
 import CallerCheck from './CallerCheck';
+import { OFF, callTotals, groupByCaller, talkLabel, teamOfCall, teamOfRole } from './callTeams.js';
 import './tele.css';
 
 const RANGES = [{ value: 'TODAY', label: 'Today', days: 1, back: 0 }, { value: 'YESTERDAY', label: 'Yesterday', days: 1, back: 1 }, { value: 'WEEK', label: '7 days', days: 7, back: 0 }, { value: 'MONTH', label: '30 days', days: 30, back: 0 }];
 // The change from the period before is shown only for one day: comparing
 // 7 or 30 days would read twice as many calls (Firebase bill).
 const PREV = { TODAY: 'vs yesterday', YESTERDAY: 'vs the day before' };
-const TEAMS = [{ value: 'TELE', label: 'Telecallers' }, { value: 'COUNSELLOR', label: 'Counsellors' }, { value: 'ALL', label: 'Everyone' }];
-const teamOf = (c) => (c.kind === 'COUNSELLOR' ? 'COUNSELLOR' : c.kind === 'STAFF' ? 'STAFF' : 'TELE');
-const dur = (s) => { s = Math.round(s || 0); if (s < 60) return `${s}s`; const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h}h ${m}m` : `${m}m`; };
+const TEAMS = [{ value: 'TELE', label: 'Telecallers' }, { value: 'COUNSELLOR', label: 'Counsellors' }, { value: 'STAFF', label: 'Recovery & others' }, { value: 'ALL', label: 'Everyone' }];
+const dur = talkLabel;
 const isOut = (c) => c.direction !== 'IN';
-const connected = (c) => c.result === 'CONNECTED' || (c.direction === 'IN' && c.result !== 'MISSED');
-
-// Numbers for one list of calls (unit-free, so the strip and the report share it).
-const sum = (list) => {
-    const out = list.filter(isOut);
-    const conn = list.filter(connected);
-    const talk = list.reduce((s, c) => s + (c.talkSeconds || 0), 0);
-    return {
-        n: list.length, conn: conn.length, notConn: out.filter(c => c.result !== 'CONNECTED').length,
-        unique: new Set(list.map(c => c.teleLeadId || c.leadId || c.phone || c.studentName).filter(Boolean)).size,
-        talk, avg: conn.length ? talk / conn.length : 0,
-        missed: list.filter(c => c.direction === 'IN' && c.result === 'MISSED').length,
-        incoming: list.filter(c => c.direction === 'IN').length,
-        interested: list.filter(c => STAGE[c.stage]?.hot).length,
-    };
-};
+const sum = (list) => callTotals(list, (stage) => STAGE[stage]?.hot);
 
 const Delta = ({ now, before, good = 'up', fmt = (x) => x }) => {
     if (before == null) return null;
@@ -53,9 +38,8 @@ const COLS = [
     ['talk', 'Talk time'], ['avg', 'Avg. call'], ['missed', 'Missed'], ['work', 'Working'], ['breaks', 'Breaks'], ['interested', 'Interested'], ['first', 'First call'], ['last', 'Last call'],
 ];
 
-const Overview = ({ centre, people, user, onOpenLeads }) => {
+const Overview = ({ centre, people, staff, user, team, setTeam, onOpenLeads }) => {
     const [range, setRange] = useState('TODAY');
-    const [team, setTeam] = useState('TELE');
     const [who, setWho] = useState('');
     const [sort, setSort] = useState(['n', -1]);
     const [check, setCheck] = useState('');
@@ -76,23 +60,20 @@ const Overview = ({ centre, people, user, onOpenLeads }) => {
     }, [centre, tick]);
 
     const v = useMemo(() => {
-        const inTeam = (c) => (team === 'ALL' ? true : teamOf(c) === team) && (!who || c.byUid === who);
+        const inTeam = (c) => (team === 'ALL' ? true : teamOfCall(c, staff) === team) && (!who || c.byUid === who);
         const all = (calls || []).filter(inTeam);
         const cur = all.filter(c => { const t = toMs(c.startedAt) || 0; return t >= start && t < end; });
         const prev = all.filter(c => { const t = toMs(c.startedAt) || 0; return t >= prevStart && t < start; });
         // Every caller of the team shows, so one who has not started stands out.
-        const by = {};
-        if (!who) people.filter(p => team === 'ALL' || (team === 'COUNSELLOR') === (p.role === 'COUNSELLOR')).forEach(p => { by[p.uid] = { uid: p.uid, name: p.name, list: [] }; });
-        cur.forEach(c => { (by[c.byUid] || (by[c.byUid] = { uid: c.byUid, name: c.by || 'Caller', list: [] })).list.push(c); });
-        const rows = Object.values(by).map(x => { const s = sum(x.list); const w = workTime(x.list); return { ...x, ...s, work: w.active, breaks: w.breaks, first: w.first, last: w.last }; });
+        const rows = groupByCaller(cur, { people: who ? [] : people, staff, team }).map(x => { const s = sum(x.list); const w = workTime(x.list); return { ...x, ...s, work: w.active, breaks: w.breaks, first: w.first, last: w.last }; });
         const [k, dir] = sort;
-        rows.sort((a, b) => (k === 'name' ? dir * String(a.name).localeCompare(String(b.name)) : dir * ((a[k] ?? -1) - (b[k] ?? -1))) || String(a.name).localeCompare(String(b.name)));
+        rows.sort((a, b) => (a.uid === OFF) - (b.uid === OFF) || (k === 'name' ? dir * String(a.name).localeCompare(String(b.name)) : dir * ((a[k] ?? -1) - (b[k] ?? -1))) || String(a.name).localeCompare(String(b.name)));
         const hours = Array.from({ length: 13 }, (_, i) => ({ h: 8 + i, n: cur.filter(c => new Date(toMs(c.startedAt)).getHours() === 8 + i).length }));
         const outcomes = RESULTS.map(x => ({ ...x, n: cur.filter(c => isOut(c) && c.result === x.id).length })).filter(x => x.n);
         const missed = cur.filter(c => c.direction === 'IN' && c.result === 'MISSED').length;
         if (missed) outcomes.push({ id: 'MISSED', label: 'Missed call from them', n: missed });
         return { cur, now: sum(cur), before: compare && calls ? sum(prev) : null, rows, hours, outcomes };
-    }, [calls, people, team, who, start, end, prevStart, compare, sort]);
+    }, [calls, people, staff, team, who, start, end, prevStart, compare, sort]);
 
     const groups = useMemo(() => {
         if (!counts) return null;
@@ -101,7 +82,7 @@ const Overview = ({ centre, people, user, onOpenLeads }) => {
         return g;
     }, [counts]);
     const totalLeads = groups ? Object.values(groups).reduce((a, b) => a + b, 0) : 0;
-    const callers = people.filter(p => team === 'ALL' || (team === 'COUNSELLOR') === (p.role === 'COUNSELLOR'));
+    const callers = people.filter(p => team === 'ALL' || teamOfRole(p.role) === team);
 
     const s = v.now, b = v.before;
     const KPIS = [
@@ -137,7 +118,7 @@ const Overview = ({ centre, people, user, onOpenLeads }) => {
             </section>
 
             <Card title="Call report" sub="TeleCRM columns, one row per caller. Tap a column to sort, tap a name to check that person call by call."
-                right={<span className="text-[12.5px] font-semibold" style={{ color: 'var(--muted)' }}>{ic(`${v.rows.length} callers`)}</span>}>
+                right={<span className="text-[12.5px] font-semibold" style={{ color: 'var(--muted)' }}>{ic(`${v.rows.filter(x => x.uid !== OFF).length} callers`)}</span>}>
                 {calls === null ? <div className="jb-sk h-[220px] rounded-2xl" /> : v.rows.length === 0 ? <Empty emoji="🎧">No callers or calls for this choice.</Empty> : (
                     <div className="overflow-x-auto -mx-1 px-1">
                         <table className="tc-table" style={{ minWidth: 1040 }}>
@@ -148,7 +129,7 @@ const Overview = ({ centre, people, user, onOpenLeads }) => {
                             <tbody>
                                 {v.rows.map(x => (
                                     <tr key={x.uid} aria-selected={check === x.uid}>
-                                        <td><button type="button" className="tc-name" onClick={() => setCheck(c => (c === x.uid ? '' : x.uid))}><Avatar name={x.name} size={28} /><span>{ic(x.name)}</span></button></td>
+                                        <td><button type="button" className="tc-name" disabled={x.uid === OFF} onClick={() => setCheck(c => (c === x.uid ? '' : x.uid))}><Avatar name={x.name} size={28} /><span>{ic(x.name)}</span></button></td>
                                         <td className="tc-num tc-strong">{x.n}</td>
                                         <td className="tc-num" style={{ color: 'var(--ok)' }}>{x.conn}</td>
                                         <td className="tc-num">{x.notConn}</td>
@@ -176,9 +157,9 @@ const Overview = ({ centre, people, user, onOpenLeads }) => {
             </Card>
 
             {check && (() => {
-                const ids = v.rows.map(x => x.uid);
+                const ids = v.rows.map(x => x.uid).filter(uid => uid !== OFF);
                 const i = Math.max(0, ids.indexOf(check));
-                const p = people.find(x => x.uid === check) || { uid: check, name: v.rows[i]?.name || 'Caller', role: team === 'COUNSELLOR' ? 'COUNSELLOR' : 'TELECALLER' };
+                const p = people.find(x => x.uid === check) || { uid: check, name: v.rows[i]?.name || 'Caller', role: staff[check]?.role || 'TELECALLER' };
                 const go = (d) => setCheck(ids[(i + d + ids.length) % ids.length]);
                 return <CallerCheck key={check} person={p} calls={v.cur} multiDay={range !== 'TODAY'} user={user} pos={`${i + 1} of ${ids.length}`}
                     onPrev={() => go(-1)} onNext={() => go(1)} onClose={() => setCheck('')} />;

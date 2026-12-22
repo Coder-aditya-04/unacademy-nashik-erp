@@ -190,6 +190,19 @@ export const FOLDER_TIPS = [
 ];
 
 // Incoming and missed calls from the phone's call log since `since` (ms).
+// The newest call this phone made to one of these numbers since `since`
+// (ms), from the call log: { at, talkSeconds, number } or null. Used when a
+// call is logged by hand, so it still gets its real talk time and recording.
+export const lastOutgoingTo = async (numbers, since) => {
+    if (!inApp()) return null;
+    const want = new Set((numbers || []).map(tenDigits).filter(n => n.length === 10));
+    if (!want.size) return null;
+    try {
+        const list = (await KapPhone.recentCalls({ since, outgoing: true })).calls || [];
+        return list.filter(c => c.type === 'OUTGOING' && want.has(c.number)).sort((a, b) => b.at - a.at)[0] || null;
+    } catch (e) { console.warn('call log', e); return null; }
+};
+
 // With outgoing, also calls dialled straight from the phone's own dialer.
 export const recentIncoming = async (since, { outgoing = false } = {}) => {
     if (!inApp()) return [];

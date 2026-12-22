@@ -11,6 +11,7 @@ import { Seg, Card, Empty, Contact, Avatar, Tile, Count } from '../../components
 import { CENTRES, CENTRE_NAME, centreOf, isLive, phoneOf, programLabel, dateLabel, balanceOf } from '../j/data';
 import { toMs, inr } from '../../components/j/util';
 import { dueInfo } from '../../utils/recovery';
+import { totalSeatsOf } from '../../utils/seats';
 import { Ico, ic } from '../../components/Ico';
 
 const fillTone = (pct) => (pct >= 90 ? 'var(--late)' : pct >= 60 ? 'var(--ok)' : '#C9A646');
@@ -58,6 +59,7 @@ const BatchesHome = ({ userProfile, onManage }) => {
     const [centre, setCentre] = useState('ALL');
     const [selId, setSelId] = useState(null);
     const [search, setSearch] = useState('');
+    const [shown, setShown] = useState(40); // student rows drawn at once
     const [lens, setLens] = useState('FEES');
     const [now] = useState(() => Date.now());
 
@@ -73,7 +75,7 @@ const BatchesHome = ({ userProfile, onManage }) => {
             .filter(b => centre === 'ALL' || centreOf({ centerId: b.centerId }) === centre)
             .map(b => {
                 const students = live.filter(a => a.batchAssigned === b.name);
-                const capacity = Number(b.capacity || b.totalSeats) || 60;
+                const capacity = totalSeatsOf(b);
                 return { ...b, students, capacity, filled: students.length, pct: Math.round((students.length / capacity) * 100) };
             })
             .sort((a, b) => (a.status === 'ACTIVE' ? 0 : 1) - (b.status === 'ACTIVE' ? 0 : 1) || b.pct - a.pct);
@@ -124,7 +126,7 @@ const BatchesHome = ({ userProfile, onManage }) => {
                         <Card title="All batches" sub="Tap a batch to see its seats and students" delay={80}>
                             <div className="space-y-2">
                                 {v.rows.map((r, i) => (
-                                    <button key={r.id} type="button" onClick={() => setSelId(r.id)}
+                                    <button key={r.id} type="button" onClick={() => { setSelId(r.id); setShown(40); }}
                                         className="jb-row w-full text-left jb-rise" style={{ animationDelay: `${i * 40}ms`, background: sel?.id === r.id ? 'var(--sage2)' : undefined, borderRadius: 16, padding: '12px 14px' }}>
                                         <div className="flex items-center justify-between gap-3">
                                             <div className="min-w-0">
@@ -149,7 +151,7 @@ const BatchesHome = ({ userProfile, onManage }) => {
                                 right={<input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name or roll no" className="jb-seg text-[13px] px-3 py-2 rounded-xl" style={{ border: '1px solid var(--line)', background: 'var(--panel)', width: 190 }} />}>
                                 {list.length === 0 ? <Empty emoji="🙂">No students here yet.</Empty> : (
                                     <div className="max-h-[560px] overflow-y-auto pr-1">
-                                        {list.map(a => (
+                                        {list.slice(0, shown).map(a => (
                                             <div key={a.id} className="flex items-center gap-3 py-2.5" style={{ borderTop: "1px solid var(--line)" }}>
                                                 <Avatar name={a.studentName} size={34} />
                                                 <Link to={`/staff/student/${a.id}`} className="min-w-0 flex-1">
@@ -159,6 +161,7 @@ const BatchesHome = ({ userProfile, onManage }) => {
                                                 <Contact name={a.studentName} phone={phoneOf(a)} size="sm" message={`Hello, this is Unacademy Nashik about ${a.studentName} (${sel.name}).`} />
                                             </div>
                                         ))}
+                                        {list.length > shown && <div className="text-center py-2"><button type="button" onClick={() => setShown(n => n + 100)} className="jb-act jb-act-line !py-1.5 text-[12.5px]">Show more ({list.length - shown} left)</button></div>}
                                     </div>
                                 )}
                             </Card>

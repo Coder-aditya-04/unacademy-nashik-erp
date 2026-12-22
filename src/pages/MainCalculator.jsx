@@ -15,6 +15,7 @@ import { fetchBatches, fetchRealBatchEnrollments } from '../services/batchServic
 import { courseOptions, batchCodeFor, optionFor, COURSE_GROUPS } from '../utils/courseOptions';
 import { Card, Seg, Count, Avatar } from '../components/j';
 import { useToast } from '../components/j/context';
+import { totalSeatsOf } from '../utils/seats';
 import { CENTRE_NAME } from '../modules/j/data';
 import unacademyLogo from '../assets/unacademy-logo.png';
 import { Ico, ic } from '../components/Ico';
@@ -370,7 +371,7 @@ const MainCalculator = ({ center, userProfile }) => {
                                 {matching.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--muted)' }}>No batch made for this course yet at this centre.</p> : (
                                     <div className="grid sm:grid-cols-2 gap-2">
                                         {matching.map(b => {
-                                            const cap = Number(b.capacity || b.totalSeats) || 0, taken = enrolled[b.name] || 0, left = cap ? cap - taken : null, full = left !== null && left <= 0, on = b.id === batchId;
+                                            const cap = totalSeatsOf(b, 0), taken = enrolled[b.name] || 0, left = cap ? cap - taken : null, full = left !== null && left <= 0, on = b.id === batchId;
                                             return (
                                                 <button key={b.id} type="button" disabled={full} onClick={() => setBatchId(on ? '' : b.id)} aria-pressed={on}
                                                     className="text-left px-3.5 py-3 rounded-2xl disabled:opacity-55 disabled:cursor-not-allowed"

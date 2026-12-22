@@ -4,6 +4,7 @@ import { db } from '../firebase';
 import { doc, arrayUnion, Timestamp, runTransaction, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { clearAdmissionsCache } from './cacheService';
 import { uploadProof, checkProofFile, newPaymentId } from './proofService';
+import { afterPayment } from '../utils/recovery';
 
 // Same accounts as the receipt and the Accounts screens.
 export const PAY_MODES = ['KAP Online (RTGS/NEFT)', 'Cash', 'Cheque', 'KAP QR (AXIS)', 'Ujjivan QR', 'POS - SHS', 'SHS Online (RTGS/NEFT)'];
@@ -53,6 +54,7 @@ export const recordPayment = async ({ student, refund = false, amount, mode = 'C
             update.status = (freshPaid - amountVal) <= 0 ? 'REFUNDED' : (fresh.status || student.status);
         } else {
             update.totalPaid = freshPaid + amountVal;
+            Object.assign(update, afterPayment(fresh, amountVal));
         }
         tx.update(studentRef, update);
         if (intakeRef) tx.update(intakeRef, { status: 'VERIFIED', paymentId, settledById: userProfile?.uid || '', settledByName: userProfile?.name || 'Accounts', settledAt: serverTimestamp() });

@@ -187,13 +187,13 @@ const LeftCard = ({ a, userProfile, toast, isDirector, hideForm = false }) => {
     );
     if (hideForm) return null; // Dropout is in the payment card above
     return (
-        <Card title="Student left?" sub="Give any refund above first, then mark the dropout" delay={70}>
+        <div id="student-left"><Card title="Student left?" sub="Give any refund above first, then mark the dropout" delay={70}>
             <div className="flex flex-wrap gap-1.5">
                 {LEFT_REASONS.map(r => <button key={r} type="button" aria-pressed={why === r} onClick={() => setWhy(r)} className={`jb-act ${why === r ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 10px', fontSize: 12.5 }}>{ic(r)}</button>)}
             </div>
             <input className="jb-input mt-2" placeholder="Note, e.g. moved to Pune with family" value={note} maxLength={160} onChange={e => setNote(e.target.value)} aria-label="Note" />
             <button type="button" disabled={busy || !why} onClick={() => save(false)} className="jb-act jb-act-ink mt-2 disabled:opacity-50">{ic(busy ? 'Saving…' : 'Mark as left')}</button>
-        </Card>
+        </Card></div>
     );
 };
 
@@ -248,7 +248,8 @@ const StudentProfile = ({ userProfile }) => {
     const [collect, setCollect] = useState(false);
     const amountRef = useRef(null);
     const canPay = canRecordPayment(userProfile?.role);
-    const goCollect = () => { setTab('fees'); setTimeout(() => { amountRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); amountRef.current?.focus({ preventScroll: true }); }, 450); };
+    const [payKind, setPayKind] = useState('PAY'); // Payment, Refund or Dropout in the Fees tab
+    const goCollect = (kind = 'PAY') => { setPayKind(kind); setTab('fees'); setTimeout(() => { (amountRef.current || document.getElementById('student-left'))?.scrollIntoView({ behavior: 'smooth', block: 'center' }); amountRef.current?.focus({ preventScroll: true }); }, 450); };
     const location = useLocation();
     const [tab, setTab] = useState(location.state?.tab || new URLSearchParams(location.search).get('tab') || 'over');
     const [err, setErr] = useState('');
@@ -276,7 +277,7 @@ const StudentProfile = ({ userProfile }) => {
             ? a.installments.map((x, i) => ({ n: i + 1, amount: Number(x.amount) || 0, due: parseDay(x.dueDate || x.date) }))
             : null;
         let cum = 0;
-        const parts = plan?.map(p => { cum += p.amount; return { ...p, done: paid >= cum - 500 }; });
+        const parts = plan?.map(p => { cum += p.amount; return { ...p, done: paid >= cum - 500, left: Math.min(p.amount, Math.max(0, cum - paid)) }; });
         const events = buildTimeline({ lead, admission: a });
         const tl = lead?.timeline || [];
         const firstOf = (re) => { const t = tl.filter(x => re.test(String(x.type || '') + ' ' + String(x.result || ''))).map(x => toMs(x.date)).filter(Boolean).sort((p, q) => p - q)[0]; return t || null; };
@@ -295,6 +296,7 @@ const StudentProfile = ({ userProfile }) => {
     if (!a) return <Card><Empty emoji="🔎">{ic(err || 'This student was not found.')}</Empty><div className="text-center"><button type="button" className="jb-act jb-act-line" onClick={() => navigate(-1)}>← Back</button></div></Card>;
 
     const active = ['ACTIVE', 'COMPLETED'].includes(a.status);
+    const canDrop = ['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'ADMIN'].includes(role) && ['ACTIVE', 'COMPLETED', 'TOKEN_PAID', 'REFUNDED'].includes(String(a.status || '').toUpperCase());
     const statusTag = ['DROPPED', 'DROPOUT', 'LEFT'].includes(String(a.status || '').toUpperCase()) ? ['jb-tag-late', 'Left']
         : a.status === 'REFUNDED' || Number(a.refundAmount) > 0 ? ['jb-tag-late', 'Refunded']
         : active ? ['jb-tag-ok', '● Active'] : ['jb-tag-next', 'Waiting for Accounts'];
@@ -336,7 +338,9 @@ const StudentProfile = ({ userProfile }) => {
                     <div className="flex flex-wrap items-center gap-2 lg:justify-end">
                         <Contact name={a.studentName} phone={phoneOf(a)} labelled message={reminder} />
                         {studentPhone(a) && studentPhone(a) !== phoneOf(a) && <Contact name={a.studentName} phone={studentPhone(a)} who="student" />}
-                        {canPay && <button type="button" className="jb-act jb-act-ink !py-3" onClick={goCollect}><Ico e="🧾" /> Collect fee</button>}
+                        {canPay && <button type="button" className="jb-act jb-act-ink !py-3" onClick={() => goCollect()}><Ico e="🧾" /> Collect fee</button>}
+                        {/* Was only a small switch inside the Fees tab; Accounts could not find it (Aditya, 22 Dec 2026). */}
+                        {canDrop && <button type="button" className="jb-act jb-act-soft !py-3" onClick={() => goCollect('DROP')}><Ico e="🚪" /> Dropout</button>}
                         {role === 'DIRECTOR' && <button type="button" className="jb-act jb-act-soft !py-3" onClick={() => setCollect(true)}><Ico e="✏️" /> Edit fee, course, batch</button>}
                     </div>
                 </div>
@@ -405,7 +409,7 @@ const StudentProfile = ({ userProfile }) => {
                     </Card>
                     <div className="flex flex-col gap-4 min-w-0">
                     {v.bal > 0 && !(a.status === 'REFUNDED' || Number(a.refundAmount) > 0) && ['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'ADMIN', 'COUNSELLOR', 'BDE'].includes(role) && <ReminderCard a={a} userProfile={userProfile} toast={toast} />}
-                    {canPay && <RecordPayment student={a} userProfile={userProfile} balance={v.bal} nextDue={(v.parts || []).find(p => !p.done)?.amount || 0} amountRef={amountRef} />}
+                    {canPay && <RecordPayment student={a} userProfile={userProfile} balance={v.bal} nextDue={(v.parts || []).find(p => !p.done)?.left || 0} amountRef={amountRef} kind={payKind} setKind={setPayKind} />}
                     {['DIRECTOR', 'MANAGER', 'ACCOUNTANT', 'ADMIN'].includes(role) && ['ACTIVE', 'COMPLETED', 'TOKEN_PAID', 'REFUNDED', 'DROPPED', 'DROPOUT', 'LEFT', 'CANCELLED'].includes(String(a.status || '').toUpperCase()) && <LeftCard a={a} userProfile={userProfile} toast={toast} isDirector={role === 'DIRECTOR'} hideForm={canPay} />}
                     <Card title="Receipts" sub="Open, download or send on WhatsApp" delay={80}>
                         {v.pays.length === 0 && <Empty emoji="🌱">No payments yet.</Empty>}

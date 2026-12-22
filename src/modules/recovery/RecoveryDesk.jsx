@@ -3,6 +3,7 @@
 // Recovery logs calls and promises only: it cannot record payments or change
 // fees (Firestore rules allow just the recovery fields).
 import React, { useEffect, useMemo, useState } from 'react';
+import { useMinute } from '../../components/j/useMinute';
 import { Link } from 'react-router-dom';
 import { doc, updateDoc, arrayUnion, Timestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
@@ -187,7 +188,7 @@ const RecoveryDesk = ({ userProfile }) => {
     const [age, setAge] = useState('ALL');
     const [search, setSearch] = useState('');
     const [selId, setSelId] = useState(null);
-    const now = Date.now();
+    const now = useMinute();
 
     useEffect(() => {
         if (!scope) { setAdmissions([]); return undefined; }

@@ -1,6 +1,7 @@
 // L1 · Director home (design canvas board, approved 20 Nov 2026).
 // Same screen for the Manager, fixed to their own centre.
 import React, { useEffect, useMemo, useState } from 'react';
+import { useMinute } from '../../components/j/useMinute';
 import { Link, useNavigate } from 'react-router-dom';
 import { collection, doc, onSnapshot, query, where, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
@@ -78,7 +79,7 @@ const DirectorHome = ({ userProfile, isManager, center, onTab }) => {
     const [pendingUsers, setPendingUsers] = useState([]);
     const [targets, setTargets] = useState({});
     const [editTarget, setEditTarget] = useState(false);
-    const now = Date.now();
+    const now = useMinute();
 
     useEffect(() => { if (isManager && center?.id) setCentre(center.id); }, [isManager, center?.id]);
 

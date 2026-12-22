@@ -8,6 +8,7 @@ import { db } from '../../../firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import { isCounsellor, ymdLocal } from '../../../utils/targets';
 import { Card, Empty, Contact, Layer } from '../../../components/j';
+import { cleanPhone } from '../../../components/j/util';
 import { CENTRE_NAME, centreOf, programLabel } from '../../j/data';
 import { Ico, ic } from '../../../components/Ico';
 import AddLead from './AddLead'; // Import logic-rich form
@@ -97,14 +98,13 @@ const LeadDetails = ({ userProfile }) => {
             // WHATSAPP REDIRECTION LOGIC
             if (logType === 'WHATSAPP') {
                 // 1. Clean Phone Number (Remove spaces, dashes, +91 check)
-                let phone = lead.phone.replace(/\D/g, ''); // Remove non-digits
-                if (phone.length === 10) phone = '91' + phone; // Add India code if missing
+                const phone = cleanPhone(lead.phone || lead.parentPhone);
 
                 // 2. Prepare Message (Use note or default)
                 const text = encodeURIComponent(logNote || `Hello ${lead.studentName}, sending you the brochure as requested.`);
 
                 // 3. Open WhatsApp
-                window.open(`https://wa.me/${phone}?text=${text}`, '_blank');
+                if (phone) window.open(`https://wa.me/91${phone}?text=${text}`, '_blank');
             }
 
             // Reset Form and Refresh Data

@@ -1,6 +1,7 @@
 // Profile (Android app only): shows what the app can see of the phone's call
 // recordings, so a phone whose recordings don't reach the ERP can be fixed.
 import React, { useEffect, useState } from 'react';
+import { App } from '@capacitor/app';
 import { ensurePermissions, inApp, pickRecordingsFolder, recordingsFolder, scanRecordings } from '../../services/phone';
 import { FolderTips } from './AllFilesPrompt';
 import { Ico, ic } from '../Ico';
@@ -15,7 +16,10 @@ const RecordingCheck = () => {
     const [r, setR] = useState(null);
     const [busy, setBusy] = useState(false);
     const [folder, setFolder] = useState(null);
+    const [ver, setVer] = useState('');
     useEffect(() => { if (inApp()) recordingsFolder().then(setFolder); }, []);
+    // Which app build this phone runs, to tell an old install from a new one.
+    useEffect(() => { if (inApp()) App.getInfo().then(i => setVer(`${i.version} (${i.build})`)).catch(() => {}); }, []);
     if (!inApp()) return null;
     const choose = async () => {
         const x = await pickRecordingsFolder().catch(() => null);
@@ -31,6 +35,7 @@ const RecordingCheck = () => {
     return (
         <section className="jb-card jb-rise" style={{ padding: 20 }}>
             <h2 className="jb-h text-[18px] leading-tight"><Ico e="🎙️" /> Call recordings</h2>
+            {ver && <p className="text-[12.5px] mt-0.5" style={{ color: 'var(--muted)' }}>App version {ic(ver)}</p>}
             <div className="rounded-2xl p-3 mt-2" style={{ background: folder?.set ? 'var(--t-sage)' : 'var(--t-butter)' }}>
                 <p className="text-[12.5px] font-bold">RECORDINGS FOLDER</p>
                 <p className="text-[14px] font-bold break-all">{ic(folder?.set ? folder.path : 'Not chosen yet')}</p>

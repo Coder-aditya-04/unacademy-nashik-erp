@@ -120,6 +120,7 @@ const saveRecording = async ({ callId, uid, base64 = null, file = null, name }) 
     if (file) await uploadBytes(ref(storage, path), file, meta);
     else await uploadString(ref(storage, path), base64, 'base64', meta);
     await updateDoc(doc(db, 'calls', callId), { recordingPath: path });
+    dropJob(callId); // shared or picked by hand: no need to look again
     return path;
 };
 
@@ -127,8 +128,37 @@ const saveRecording = async ({ callId, uid, base64 = null, file = null, name }) 
 // call_recordings/{uid}/{callId}.{ext}; saves the path on the call.
 // The recorder often finishes writing a few seconds after the call ends,
 // so it looks again after 4 s and 12 s before giving up.
-export const uploadRecording = async ({ callId, number, since, uid, talkSeconds = 0, quick = false }) => {
-    if (!inApp() || !callId || !uid) return { uploaded: false, reason: 'not in app' };
+// Recordings still to upload, kept on the phone (22 Dec 2026). The phone's
+// recorder can finish its file late, and the app can be sent to the back (the
+// next auto-dial) or closed before the upload ends: such calls lost their
+// recording for good. Now each one is tried again on every call-log sync
+// (app open, and every 3 minutes) for 6 hours.
+const REC_JOBS = 'kap_rec_jobs';
+const readJobs = () => { try { return JSON.parse(localStorage.getItem(REC_JOBS) || '[]'); } catch { return []; } };
+const writeJobs = (list) => { try { localStorage.setItem(REC_JOBS, JSON.stringify(list.slice(-60))); } catch { /* storage blocked */ } };
+const keepJob = (job) => writeJobs([...readJobs().filter(j => j.callId !== job.callId), { ...job, tries: 0 }]);
+const dropJob = (callId) => writeJobs(readJobs().filter(j => j.callId !== callId));
+let retrying = false;
+export const retryRecordings = async () => {
+    if (!inApp() || retrying) return;
+    retrying = true;
+    try {
+        const keep = Date.now() - 6 * 3600000;
+        for (const j of readJobs()) {
+            if (j.since < keep || j.tries >= 12) { dropJob(j.callId); continue; }
+            writeJobs(readJobs().map(x => (x.callId === j.callId ? { ...x, tries: (x.tries || 0) + 1 } : x)));
+            await findAndUpload({ ...j, quick: true }).catch(e => console.warn('recording retry', e));
+        }
+    } finally { retrying = false; }
+};
+
+export const uploadRecording = async (job) => {
+    if (!inApp() || !job?.callId || !job?.uid) return { uploaded: false, reason: 'not in app' };
+    keepJob({ callId: job.callId, number: job.number, since: job.since, uid: job.uid, talkSeconds: job.talkSeconds || 0 });
+    return findAndUpload(job);
+};
+
+const findAndUpload = async ({ callId, number, since, uid, talkSeconds = 0, quick = false }) => {
     let f = null;
     for (const delay of (quick ? [0] : [0, 4000, 8000, 15000])) {
         if (delay) await wait(delay);

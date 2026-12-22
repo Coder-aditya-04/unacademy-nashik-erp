@@ -214,6 +214,10 @@ public class KapPhonePlugin extends Plugin {
 
     /** Audio files in the chosen folder (and 3 levels below) changed since `since`; best match wins. */
     private DocHit walkTree(Uri tree, String parentId, int depth, long since, String want, DocHit best, int[] count) {
+        return walkTree(tree, parentId, depth, since, want, best, count, null);
+    }
+
+    private DocHit walkTree(Uri tree, String parentId, int depth, long since, String want, DocHit best, int[] count, java.util.List<DocHit> all) {
         Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
         String[] cols = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_SIZE };
@@ -224,7 +228,7 @@ public class KapPhonePlugin extends Plugin {
                 String mime = c.getString(2) == null ? "" : c.getString(2);
                 long mod = c.isNull(3) ? 0 : c.getLong(3);
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                    if (depth < 3 && !name.startsWith(".")) best = walkTree(tree, id, depth + 1, since, want, best, count);
+                    if (depth < 3 && !name.startsWith(".")) best = walkTree(tree, id, depth + 1, since, want, best, count, all);
                     continue;
                 }
                 String lower = name.toLowerCase();
@@ -233,6 +237,12 @@ public class KapPhonePlugin extends Plugin {
                 if (mod < since - 30000) continue;
                 int score = 1;
                 if (want.length() == 10 && lower.replaceAll("[^0-9]", "").contains(want)) score += 4;
+                if (all != null) {
+                    DocHit a = new DocHit();
+                    a.uri = DocumentsContract.buildDocumentUriUsingTree(tree, id);
+                    a.name = name; a.modified = mod; a.size = c.isNull(4) ? 0 : c.getLong(4); a.score = score;
+                    all.add(a);
+                }
                 if (best == null || score > best.score || (score == best.score && mod > best.modified)) {
                     DocHit h = new DocHit();
                     h.uri = DocumentsContract.buildDocumentUriUsingTree(tree, id);
@@ -258,17 +268,39 @@ public class KapPhonePlugin extends Plugin {
         }
     }
 
-    /** The recording for this call in the chosen folder: newest since the call, or one whose length matches. */
+    /**
+     * The recording for this call in the chosen folder. A file whose name has
+     * the number wins. Otherwise, among the files saved from the call's start
+     * until 10 minutes after it ended, the one whose length is closest to the
+     * talk time (22 Dec 2026: before, only the newest file was tried, so a
+     * later call's recording hid this one when the upload ran late).
+     */
     private JSObject fromChosenFolder(long since, String want, long talk) {
         Uri tree = savedTree();
         if (tree == null) return null;
-        DocHit best = walkTree(tree, DocumentsContract.getTreeDocumentId(tree), 0, since, want, null, new int[] { 0 });
-        if (best == null) return null;
-        if (talk > 0 && best.score < 5) {
-            long d = durationOf(best.uri);
-            // A file of a very different length is another call's recording.
-            if (d >= 0 && Math.abs(d - talk) > Math.max(15, talk / 4)) return null;
+        java.util.List<DocHit> all = new java.util.ArrayList<>();
+        walkTree(tree, DocumentsContract.getTreeDocumentId(tree), 0, since, want, null, new int[] { 0 }, all);
+        long until = since + (talk > 0 ? talk * 1000 : 3600000L) + 10 * 60000L;
+        DocHit best = null;
+        long bestGap = Long.MAX_VALUE;
+        for (DocHit h : all) {
+            if (h.modified < since - 30000 || h.modified > until) continue;
+            if (h.score >= 5) {
+                if (best == null || best.score < 5 || Math.abs(h.modified - since) < Math.abs(best.modified - since)) { best = h; bestGap = 0; }
+                continue;
+            }
+            if (best != null && best.score >= 5) continue;
+            long gap;
+            if (talk > 0) {
+                long d = durationOf(h.uri);
+                if (d >= 0 && Math.abs(d - talk) > Math.max(15, talk / 4)) continue; // another call's recording
+                gap = d >= 0 ? Math.abs(d - talk) * 1000 + Math.abs(h.modified - since) / 1000 : Long.MAX_VALUE / 2;
+            } else {
+                gap = Math.abs(h.modified - since);
+            }
+            if (gap < bestGap) { bestGap = gap; best = h; }
         }
+        if (best == null) return null;
         JSObject r = new JSObject();
         r.put("found", true);
         r.put("uri", best.uri.toString());
@@ -739,6 +771,9 @@ public class KapPhonePlugin extends Plugin {
                 String where = c.getString(4) == null ? "" : c.getString(4).toLowerCase();
                 String lower = name.toLowerCase();
                 long durSec = c.isNull(5) ? -1 : c.getLong(5) / 1000;
+                // Saved long after this call ended: a later call's recording.
+                long addedMs = c.isNull(3) ? 0 : c.getLong(3) * 1000;
+                if (talk > 0 && addedMs > since + talk * 1000 + 10 * 60000L) continue;
                 if (seen.length() < 8) seen.put(where + name + " (" + durSec + "s)");
                 int score = 0;
                 if (where.contains("call") || lower.contains("call")) score += 2;

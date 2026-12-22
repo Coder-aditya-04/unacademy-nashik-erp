@@ -7,7 +7,8 @@ import { fetchStaffList } from '../../../services/userService';
 import { CENTERS } from '../../../utils/centers'; // Import CENTERS
 import { Download } from 'lucide-react';
 import { Card, Tile, Count, Empty, Avatar, Contact, Seg, Layer } from '../../../components/j';
-import { programLabel } from '../../j/data';
+import { programLabel, createdMs } from '../../j/data';
+import { statusBg, statusText, filledOn } from '../../../utils/leadStatus';
 import { Ico, ic } from '../../../components/Ico';
 import AddLead from './AddLead'; // Import logic-rich form
 import { isClosedStatus } from '../../../utils/leadOptions';
@@ -481,8 +482,6 @@ const LeadDashboard = ({ userProfile }) => {
         underVerification: filteredLeads.filter(l => l.status === 'UNDER_VERIFICATION').length
     };
 
-    const STATUS_BG = { REJECTED: 'var(--t-coral)', REFUNDED: 'var(--t-coral)', NEW: 'var(--t-lilac)', UNDER_VERIFICATION: 'var(--t-butter)', FOLLOW_UP: 'var(--t-butter)', ASSIGNED: 'var(--t-blue)' };
-    const statusText = (st) => String(st || 'NEW').replace(/_/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase());
     const sel = 'jb-input !w-auto !py-2 !rounded-full text-[13px] font-semibold';
     const dupPhones = {};
     safeLeads.forEach(l => { const ph = String(l.phone || '').trim(); if (ph.length > 5) dupPhones[ph] = (dupPhones[ph] || 0) + 1; });
@@ -495,8 +494,8 @@ const LeadDashboard = ({ userProfile }) => {
         ['UNDER_VERIFICATION', 'coral', '🧾', 'With Accounts', stats.underVerification],
     ];
     const cols = canManageLeads
-        ? 'grid-cols-[24px_minmax(0,1fr)_auto] lg:grid-cols-[24px_minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_120px_minmax(0,1.5fr)_150px]'
-        : 'grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_120px_minmax(0,1.3fr)_88px]';
+        ? 'grid-cols-[24px_minmax(0,1fr)_auto] xl:grid-cols-[24px_92px_minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_120px_minmax(0,1.5fr)_150px]'
+        : 'grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[92px_minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_120px_minmax(0,1.3fr)_88px]';
 
     return (
         <div className="flex flex-col gap-4">
@@ -596,13 +595,13 @@ const LeadDashboard = ({ userProfile }) => {
                 <Card><Empty emoji="🔍">No enquiries match these filters.</Empty></Card>
             ) : (
                 <Card pad={8}>
-                    <div className={`hidden lg:grid gap-3 px-4 py-2 text-[12px] font-bold items-center ${cols}`} style={{ color: 'var(--muted)' }}>
+                    <div className={`hidden xl:grid gap-3 px-4 py-2 text-[12px] font-bold items-center ${cols}`} style={{ color: 'var(--muted)' }}>
                         {canManageLeads && <input type="checkbox" aria-label="Select all" checked={selectedLeads.length > 0 && selectedLeads.length === filteredLeads.length} onChange={handleSelectAll} className="w-4 h-4" />}
-                        <span>Student</span><span>Course</span><span>Source</span><span>Status</span><span>Counsellor</span><span />
+                        <span>Date</span><span>Student</span><span>Course</span><span>Source</span><span>Status</span><span>Counsellor</span><span />
                     </div>
                     <ul className="flex flex-col">
                         {filteredLeads.slice(0, visibleCount).map((lead, k) => {
-                            const ms = lead.createdAt?.seconds ? lead.createdAt.seconds * 1000 : null;
+                            const on = filledOn(createdMs(lead));
                             const dup = (dupPhones[String(lead.phone || '').trim()] || 0) > 1;
                             const src = lead.bdeName || (typeof lead.sourceDetails === 'string' ? lead.sourceDetails : (lead.sourceDetails?.enteredBy || ''));
                             const open = () => navigate(`/staff/leads/${lead.id}`);
@@ -611,18 +610,19 @@ const LeadDashboard = ({ userProfile }) => {
                                     className={`jb-rise cursor-pointer grid gap-x-3 gap-y-2 items-center px-4 py-3 rounded-2xl hover:bg-[var(--cream)] ${cols}`}
                                     style={{ borderTop: k ? '1px solid var(--track)' : 'none', animationDelay: `${Math.min(k, 8) * 30}ms` }}>
                                     {canManageLeads && <span onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${lead.studentName}`} checked={selectedLeads.includes(lead.id)} onChange={(e) => handleSelectRow(e, lead.id)} className="w-4 h-4" /></span>}
+                                    <span className="hidden xl:block text-[12.5px] whitespace-nowrap"><b className="block">{on?.day || '—'}</b><span className="block" style={{ color: 'var(--muted)' }}>{on?.time}</span></span>
                                     <div className="flex items-center gap-3 min-w-0">
                                         <Avatar name={lead.studentName} size={38} />
                                         <div className="min-w-0">
                                             <b className="block text-[14.5px] truncate">{ic(lead.studentName || 'No name')}</b>
-                                            <span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{[lead.phone || 'No phone', ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''].filter(Boolean).join(' · ')}
+                                            <span className="block text-[12px] truncate" style={{ color: 'var(--muted)' }}>{lead.phone || 'No phone'}{on && <span className="block sm:inline xl:hidden"><span className="hidden sm:inline"> · </span>{on.short}</span>}
                                                 {dup && <span className="ml-1.5 text-[11px] font-bold px-1.5 py-0.5 rounded-full" style={{ background: 'var(--t-coral)', color: 'var(--ink)' }}>Duplicate</span>}</span>
                                         </div>
                                     </div>
-                                    <span className="hidden lg:block text-[13px] font-semibold truncate">{ic(programLabel(lead.courseInterest) || '—')}</span>
-                                    <span className="hidden lg:block text-[12.5px] min-w-0"><b className="block truncate">{ic(lead.source || '—')}</b><span className="block truncate" style={{ color: 'var(--muted)' }}>{ic(src)}</span></span>
-                                    <span className="justify-self-end lg:justify-self-start text-[11.5px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap" style={{ background: STATUS_BG[lead.status] || 'var(--t-sage)' }}>{statusText(lead.status)}</span>
-                                    <div className={`min-w-0 ${canManageLeads ? 'col-start-2 lg:col-start-auto' : ''}`} onClick={(e) => { if (isDirector || isManager) e.stopPropagation(); }}>
+                                    <span className="hidden xl:block text-[13px] font-semibold truncate">{ic(programLabel(lead.courseInterest) || '—')}</span>
+                                    <span className="hidden xl:block text-[12.5px] min-w-0"><b className="block truncate">{ic(lead.source || '—')}</b><span className="block truncate" style={{ color: 'var(--muted)' }}>{ic(src)}</span></span>
+                                    <span className="justify-self-end xl:justify-self-start text-[11.5px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap" style={{ background: statusBg(lead.status) }}>{statusText(lead.status)}</span>
+                                    <div className={`min-w-0 ${canManageLeads ? 'col-start-2 xl:col-start-auto' : ''}`} onClick={(e) => { if (isDirector || isManager) e.stopPropagation(); }}>
                                         {isDirector || isManager ? (
                                             <select aria-label={`Counsellor for ${lead.studentName}`} value={lead.assignedTo || ''} onChange={(e) => handleAssignChange(lead.id, e.target.value)} className="jb-input !py-1.5 !rounded-full text-[12.5px] font-semibold">
                                                 <option value="" disabled>Send to…</option>

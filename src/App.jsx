@@ -6,7 +6,7 @@ import { HashRouter, Routes, Route, Link, Navigate } from 'react-router-dom';
 import { normaliseRole } from './utils/navItems';
 import { getAuth, onAuthStateChanged, signOut } from 'firebase/auth';
 import { getFirestore, doc, getDoc } from 'firebase/firestore'; // New imports
-import { monitorSession } from './services/sessionService'; // Import Session Monitor
+import { monitorSession, forgetConfirmedSession } from './services/sessionService'; // Import Session Monitor
 
 // Pages
 import PublicHome from './pages/PublicHome';
@@ -140,7 +140,7 @@ function App() {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       // A different login in this tab starts with empty lists (see cacheService).
       resetForUser(currentUser?.uid);
-      if (!currentUser) setScopeUser(null);
+      if (!currentUser) { setScopeUser(null); forgetConfirmedSession(); }
       if (currentUser) {
         setUser(currentUser);
         const userDocRef = doc(db, 'users', currentUser.uid);
@@ -199,42 +199,20 @@ function App() {
     return () => unsubscribe();
   }, [auth, db]);
 
-  // NEW: Session Monitor Effect
-  // NEW: Session Monitor Effect
+  // Sign this browser out when its login is removed in My profile > Signed-in
+  // devices. Nothing else here may sign anyone out: a missing record is saved
+  // again instead (see monitorSession).
   useEffect(() => {
-    let unsubscribeSession = () => { };
-    if (user) {
-      // 0. RACE CONDITION FIX: If we are on the login page, DO NOT checking for session yet.
-      // Give Login.jsx time to register the session.
-      if (window.location.hash.includes('login')) {
-        return;
-      }
-
-      // 1. Force Logout if this is a "Legacy" session (pre-tracking update)
-      const currentSessionId = localStorage.getItem('current_session_id');
-      if (!currentSessionId) {
-        console.warn("Legacy session detected. Forcing re-login to track device.");
-        signOut(auth).then(() => {
-          setUser(null);
-          // Only reload if we are NOT on login page preventing loops
-          if (!window.location.hash.includes('login')) {
-            window.location.reload();
-          }
-        });
-        return;
-      }
-
-      // 2. Monitor Active Session
-      unsubscribeSession = monitorSession(user.uid, () => {
-        alert("Your session has been terminated from another device.");
-        signOut(auth).then(() => {
-          setUser(null);
-          setUserProfile(null);
-          window.location.href = '/#/login';
-        });
+    if (!user) return undefined;
+    return monitorSession(user.uid, () => {
+      if (auth.currentUser?.uid !== user.uid) return; // already out, or someone else signed in
+      alert("Your session has been terminated from another device.");
+      signOut(auth).then(() => {
+        setUser(null);
+        setUserProfile(null);
+        window.location.href = '/#/login';
       });
-    }
-    return () => unsubscribeSession();
+    });
   }, [user, auth]);
 
   const handleLogout = () => {

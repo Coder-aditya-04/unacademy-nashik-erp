@@ -1,0 +1,1 @@
+import{c as n,i,a as c}from"./leadYear-D3fcpw-C.js";import{q as r}from"./index-DS2BKwkq.js";const l=(a,s)=>i(a,s,r),p=(a,s,e=!1)=>c(a,s,e,r),d=(a,s,e=!1)=>n(a,s,e,r),m=a=>{const s=Number(String(a||"").slice(0,4));return s?`${s-1}-${String(s).slice(-2)}`:""};export{l as a,d as c,p as i,m as p};

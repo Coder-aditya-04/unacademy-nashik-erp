@@ -53,7 +53,8 @@ export const calculateFee = (programKey, discountPercent, collegeKey = "NONE", p
 };
 
 // 2. REFUND CALCULATOR (New Strict Logic)
-export const calculateRefunds = (landingFee, projectedFee, programKey, programsData) => {
+// withDeposit false: the deposit has its own receipt, so leave it out of the table.
+export const calculateRefunds = (landingFee, projectedFee, programKey, programsData, { withDeposit = true } = {}) => {
     // 1. Resolve Data: Robust Match
     let data;
     if (programsData) {
@@ -92,7 +93,7 @@ export const calculateRefunds = (landingFee, projectedFee, programKey, programsD
 
     if (!data) return [];
 
-    const dep = courseDeposit(data);
+    const dep = withDeposit ? courseDeposit(data) : 0;
     // Components
     const regFee = Number(data.reg); // Fixed Deduction Anchor
     const nonRefundableSum = Number(data.reg) + Number(data.tech) + Number(data.exam); // Used to find Tuition Base

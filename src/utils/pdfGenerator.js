@@ -16,7 +16,7 @@ const loadImage = (url) => {
 
 // One parent signature, right after the refund policy (Aditya, 5 Dec 2026).
 // Returns the y below it.
-const parentSignature = (doc, y, pageHeight) => {
+const parentSignature = (doc, y, pageHeight, agree = "I have read and agree to the refund policy above.") => {
     let yy = y + 14;
     if (yy + 10 > pageHeight - 18) { doc.addPage(); yy = 34; }
     doc.setDrawColor(90);
@@ -29,7 +29,7 @@ const parentSignature = (doc, y, pageHeight) => {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
     doc.setTextColor(100);
-    doc.text("I have read and agree to the refund policy above.", 14, yy + 9);
+    doc.text(agree, 14, yy + 9);
     return yy + 10;
 };
 // Refund terms for the Rs. 5,000 security deposit inside the course fee
@@ -57,6 +57,8 @@ const depositTerms = (doc, y, amount, lead) => {
     });
     return yy + 1;
 };
+// The same terms on the separate deposit receipt, which is the paper to bring back.
+const DEPOSIT_RECEIPT_TERMS = DEPOSIT_TERMS.map(t => t.replace("original fee receipt", "original of this deposit receipt"));
 // opts.blob: return a blob URL to show on screen instead of downloading.
 const finish = (doc, name, opts) => (opts && opts.blob ? doc.output('bloburl') : doc.save(name));
 
@@ -609,6 +611,11 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
     if (dep > 0 && !H) {
         afterTable = depositTerms(doc, afterTable, dep, "is included in the course fee");
     }
+    if (opts.depositNote) {
+        doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(60);
+        afterTable += 5;
+        doc.text(opts.depositNote, 14, afterTable);
+    }
     const signedY = parentSignature(doc, afterTable, pageHeight);
 
     // --- 7. FOOTER ---
@@ -629,4 +636,82 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
     doc.text(`Generated on: ${new Date().toLocaleString('en-IN')}`, 14, finalFooterY);
 
     return finish(doc, `${student.studentName}_${H ? 'Hostel_' : ''}Invoice.pdf`, opts);
+};
+
+// 5. SECURITY DEPOSIT RECEIPT (new students, Aditya 24 Dec 2026): same header
+// and boxes as the fee receipt, with the deposit alone and its refund terms.
+export const generateDepositReceipt = async (student, paymentObj, centerInfo, opts = {}) => {
+    const doc = new jsPDF();
+    const pageWidth = doc.internal.pageSize.width;
+    const pageHeight = doc.internal.pageSize.height;
+    const amount = Number(paymentObj.amount) || 0;
+
+    doc.setFillColor(centerInfo.color[0], centerInfo.color[1], centerInfo.color[2]);
+    doc.rect(0, 0, pageWidth, 5, 'F');
+    const logo = await loadImage(centerInfo.logoPath);
+    if (logo) doc.addImage(logo.img, 'PNG', 14, 10, 20 * (logo.width / logo.height), 20);
+    doc.setFontSize(14);
+    doc.setTextColor(centerInfo.color[0], centerInfo.color[1], centerInfo.color[2]);
+    doc.text("SECURITY DEPOSIT RECEIPT", pageWidth - 14, 18, { align: "right" });
+    doc.setFontSize(8);
+    doc.setTextColor(100);
+    doc.text(doc.splitTextToSize(centerInfo.address, 90), pageWidth - 14, 23, { align: "right" });
+    doc.setDrawColor(220);
+    doc.line(14, 35, pageWidth - 14, 35);
+
+    doc.setFontSize(14);
+    doc.setTextColor(30);
+    doc.text("DEPOSIT ACKNOWLEDGEMENT", 14, 45);
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(14, 48, pageWidth - 28, 20, 3, 3, 'FD');
+    doc.setFontSize(9);
+    doc.setTextColor(100);
+    doc.text("STUDENT:", 20, 54);
+    doc.text("Receipt No:", 120, 54);
+    doc.text("Date:", 120, 62);
+    doc.setFontSize(11);
+    doc.setTextColor(0);
+    doc.text(`${student.studentName} (${student.rollNumber || 'No Roll No'})`, 20, 62);
+    doc.text(opts.invoiceNo || '-', 150, 54);
+    doc.text((opts.paidOn || new Date()).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }), 150, 62);
+
+    autoTable(doc, {
+        startY: 76,
+        head: [["Description", "Amount"]],
+        body: [[`Refundable Security Deposit (${paymentObj.mode})`, `Rs. ${amount.toLocaleString('en-IN')}/-`]],
+        theme: 'grid',
+        headStyles: { fillColor: centerInfo.color, fontSize: 9 },
+        styles: { fontSize: 9, cellPadding: 3 },
+        columnStyles: { 0: { fontStyle: 'bold' }, 1: { halign: 'right', fontStyle: 'bold', textColor: [22, 163, 74] } }
+    });
+
+    let y = doc.lastAutoTable.finalY + 12;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(0);
+    doc.text("Terms for refund of the deposit", 14, y);
+    doc.setFontSize(9);
+    doc.setTextColor(60);
+    y += 6;
+    doc.text("The deposit is refunded only when all of these are done:", 14, y);
+    doc.setFont("helvetica", "normal");
+    DEPOSIT_RECEIPT_TERMS.forEach((t, i) => {
+        y += 6;
+        const lines = doc.splitTextToSize(`${i + 1}. ${t}`, pageWidth - 34);
+        doc.text(lines, 18, y);
+        y += (lines.length - 1) * 4;
+    });
+    parentSignature(doc, y + 6, pageHeight, "I have read and agree to the terms above.");
+
+    const footerY = pageHeight - 15;
+    doc.setFontSize(9);
+    doc.setTextColor(0);
+    doc.text("Authorized Signature", pageWidth - 40, footerY - 5, { align: 'center' });
+    doc.setFontSize(7);
+    doc.setTextColor(100);
+    doc.text(`For ${centerInfo.name}`, pageWidth - 40, footerY, { align: 'center' });
+    doc.text(`Generated on: ${new Date().toLocaleString('en-IN')}`, 14, footerY);
+
+    return finish(doc, `${student.studentName}_Deposit_Receipt.pdf`, opts);
 };

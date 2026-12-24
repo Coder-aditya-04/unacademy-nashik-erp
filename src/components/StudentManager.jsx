@@ -7,7 +7,8 @@ import { FileText, CheckCircle, Printer, CreditCard, X, Paperclip, Image as Imag
 import { CENTERS } from '../utils/centers';
 import { PROGRAMS } from '../utils/feeData';
 import { estimateSchedule } from '../utils/feeSchedule';
-import { downloadOfficialReceipt } from '../utils/receipt';
+import { downloadOfficialReceipt, downloadDepositReceipt } from '../utils/receipt';
+import { paymentParts } from '../utils/depositSplit';
 import { recordPayment } from '../services/recordPayment';
 import { useFeeStructure } from '../hooks/useFeeStructure';
 import { ic } from './Ico';
@@ -633,7 +634,12 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
     };
 
 
-    const handleGenerateReceipt = (pay, idx) => downloadOfficialReceipt(student, idx, feeStructures);
+    // The payment that holds a new student's deposit gives two receipts.
+    const handleGenerateReceipt = async (pay, idx) => {
+        await downloadOfficialReceipt(student, idx, feeStructures);
+        const parts = paymentParts(student, idx);
+        if (parts.deposit > 0 && parts.fee > 0) await downloadDepositReceipt(student);
+    };
 
     const PAY_MODES = ['KAP Online (RTGS/NEFT)', 'Cash', 'Cheque', 'KAP QR (AXIS)', 'Ujjivan QR', 'POS - SHS', 'SHS Online (RTGS/NEFT)'];
     const COURSE_GROUPS = [

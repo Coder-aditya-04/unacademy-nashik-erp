@@ -4,6 +4,7 @@ import { CENTERS } from './centers';
 import { calculateRefunds, courseDeposit } from './calculations';
 import { PROGRAMS } from './feeData';
 import { estimateSchedule } from './feeSchedule';
+import { depositSplit, paymentParts, depositReceiptNo } from './depositSplit';
 import { hostelTotal, hostelLabel } from '../services/hostelPay';
 
 // Saved instalments [{ n, amount, dueDate: 'd/m/yyyy' }] -> what is still
@@ -29,30 +30,56 @@ export const downloadOfficialReceipt = async (student, idx, feeStructures = null
     const pays = student.payments || [];
     const pay = pays[idx];
     if (!pay) throw new Error('Payment not found');
+    // New students: the deposit is on its own receipt, so this one leaves it out.
+    const split = depositSplit(student);
+    const parts = paymentParts(student, idx);
+    if (parts.deposit > 0 && parts.fee <= 0) return downloadDepositReceipt(student, opts);
     const center = CENTERS[student.centerId] || CENTERS.UN_COLLEGE;
     const cumulativePaid = pays.slice(0, idx + 1).reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
     const allPaymentsSum = pays.reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
     const legacyInitial = Math.max(0, (student.totalPaid || 0) - allPaymentsSum);
     const historicalPaid = legacyInitial + cumulativePaid;
-    const historicalStudent = { ...student, totalPaid: historicalPaid };
+    const depositIn = !!split && split.idx >= 0 && split.idx <= idx;
+    const historicalStudent = split
+        ? { ...student, amount: (Number(student.amount) || 0) - split.amount, totalPaid: historicalPaid - (depositIn ? split.amount : 0) }
+        : { ...student, totalPaid: historicalPaid };
+    // The instalment plan includes the deposit; while it is unpaid, leave it out
+    // here so the dates add up to the balance on this receipt.
+    const planPaid = historicalPaid + (split && !depositIn ? split.amount : 0);
     const startDate = student.enrollmentDate ? new Date(student.enrollmentDate) : (student.createdAt?.seconds ? new Date(student.createdAt.seconds * 1000) : new Date());
     // The plan the parent was given on the admission form wins over the estimate.
-    const schedule = planSchedule(student.installments, historicalPaid)
-        || estimateSchedule(student.amount || 0, historicalPaid, startDate, student.program || student.standard, student.paymentPlan, feeStructures);
+    const schedule = planSchedule(student.installments, planPaid)
+        || estimateSchedule(student.amount || 0, planPaid, startDate, student.program || student.standard, student.paymentPlan, feeStructures);
     // Same receipt, same number and date every time it is printed:
     // R-{roll}-{nn}, dated the day the money came in.
     const ms = pay.date?.seconds ? pay.date.seconds * 1000 : (pay.date ? new Date(pay.date).getTime() : NaN);
     const course = (feeStructures && feeStructures[student.programKey || student.program]) || PROGRAMS[student.programKey || student.program] || null;
     const receiptOpts = {
-        deposit: student.securityDeposit != null ? Number(student.securityDeposit) || 0 : courseDeposit(course),
+        ...(split ? { depositNote: depositIn ? `Security deposit is not part of this receipt. It has its own receipt, no. ${depositReceiptNo(student)}.` : 'Security deposit is not part of this receipt. It gets its own receipt when paid.' } : {}),
+        deposit: split ? 0 : student.securityDeposit != null ? Number(student.securityDeposit) || 0 : courseDeposit(course),
         invoiceNo: `R-${student.rollNumber || String(student.id || '').slice(-6)}-${String(idx + 1).padStart(2, '0')}`,
         ...(Number.isFinite(ms) ? { paidOn: new Date(ms) } : {}),
         ...opts,
     };
     // jsPDF is large; load it only when a receipt is printed.
     const { generateTaxInvoice } = await import('./pdfGenerator');
-    return generateTaxInvoice(historicalStudent, { amount: pay.amount, mode: pay.mode || 'Cash', type: pay.type || 'Installment' },
-        center, schedule, calculateRefunds(student.amount, student.projectedFee || student.amount, student.programKey || student.program, PROGRAMS), receiptOpts);
+    return generateTaxInvoice(historicalStudent, { amount: parts.fee, mode: pay.mode || 'Cash', type: pay.type || 'Installment' },
+        center, schedule, calculateRefunds(student.amount, student.projectedFee || student.amount, student.programKey || student.program, PROGRAMS, { withDeposit: !split }), receiptOpts);
+};
+
+// Security deposit receipt for new students: number D-{roll}, with the refund
+// terms (Aditya, 24 Dec 2026).
+export const downloadDepositReceipt = async (student, opts = {}) => {
+    const split = depositSplit(student);
+    const pay = split && student.payments[split.idx];
+    if (!pay) throw new Error('The security deposit is not paid yet');
+    const ms = pay.date?.seconds ? pay.date.seconds * 1000 : (pay.date ? new Date(pay.date).getTime() : NaN);
+    const { generateDepositReceipt } = await import('./pdfGenerator');
+    return generateDepositReceipt(student, { amount: split.amount, mode: pay.mode || 'Cash' }, CENTERS[student.centerId] || CENTERS.UN_COLLEGE, {
+        invoiceNo: depositReceiptNo(student),
+        ...(Number.isFinite(ms) ? { paidOn: new Date(ms) } : {}),
+        ...opts,
+    });
 };
 
 // Hostel receipt: same PDF format, own numbers H-{roll}-{nn}, hostel refund

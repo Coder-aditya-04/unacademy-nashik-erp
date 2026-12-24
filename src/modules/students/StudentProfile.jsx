@@ -20,6 +20,7 @@ import { CENTRE_NAME, centreOf, paymentsOf, phoneOf, studentPhone, balanceOf, pr
 import { dueInfo, parseDay } from '../../utils/recovery';
 import { normaliseRole } from '../../utils/navItems';
 import { FullTimeline, RatingTag } from '../../components/j/LeadBits';
+import { paymentParts } from '../../utils/depositSplit';
 import { buildTimeline } from '../../utils/timeline';
 import HostelCard from '../../components/j/HostelCard';
 import { rememberRecent } from '../../utils/recent';
@@ -414,10 +415,18 @@ const StudentProfile = ({ userProfile }) => {
                     <Card title="Receipts" sub="Open, download or send on WhatsApp" delay={80}>
                         {v.pays.length === 0 && <Empty emoji="🌱">No payments yet.</Empty>}
                         <div className="flex flex-col gap-2">
-                            {v.pays.slice().reverse().map((p, i) => (
-                                <Link key={i} to={`/staff/receipt/${a.id}/${(a.payments || []).indexOf(p.raw)}`} className="jb-lift flex items-center gap-3 p-3 rounded-2xl" style={{ background: 'var(--cream)' }}>
+                            {v.pays.slice().reverse().flatMap((p) => {
+                                // A new student's deposit has its own receipt, so that payment shows as two rows.
+                                const n = (a.payments || []).indexOf(p.raw);
+                                const parts = paymentParts(a, n);
+                                return [
+                                    ...(parts.deposit > 0 ? [{ p, to: 'deposit', amount: parts.deposit, label: 'Security deposit' }] : []),
+                                    ...(parts.deposit > 0 && parts.fee <= 0 ? [] : [{ p, to: n, amount: parts.deposit > 0 ? parts.fee : p.amount, label: p.type?.split('/')[0] || 'Payment' }]),
+                                ];
+                            }).map(({ p, to, amount, label }, i) => (
+                                <Link key={i} to={`/staff/receipt/${a.id}/${to}`} className="jb-lift flex items-center gap-3 p-3 rounded-2xl" style={{ background: 'var(--cream)' }}>
                                     <span aria-hidden="true" className="w-10 h-10 rounded-xl flex items-center justify-center text-[18px]" style={{ background: 'var(--t-sage)' }}><Ico e="🧾" /></span>
-                                    <div className="flex-1 min-w-0"><b className="text-[14px]"><Money value={p.amount} /></b><p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>{dateLabel(p.ms, { day: 'numeric', month: 'short', year: 'numeric' })} · {ic(p.mode || 'mode not noted')} · {ic(p.type?.split('/')[0] || 'Payment')}</p></div>
+                                    <div className="flex-1 min-w-0"><b className="text-[14px]"><Money value={amount} /></b><p className="text-[12px] truncate" style={{ color: 'var(--muted)' }}>{dateLabel(p.ms, { day: 'numeric', month: 'short', year: 'numeric' })} · {ic(p.mode || 'mode not noted')} · {ic(label)}</p></div>
                                     <span aria-hidden="true" style={{ color: 'var(--muted)' }}>›</span>
                                 </Link>
                             ))}

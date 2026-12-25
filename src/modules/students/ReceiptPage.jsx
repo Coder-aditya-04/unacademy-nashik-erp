@@ -3,7 +3,7 @@
 // Read-only: it only shows what is already saved. The course fee receipt is the
 // current software's PDF (generateTaxInvoice), shown on the page; the hostel
 // receipt uses the same PDF with hostel refund rules (7 Dec 2026).
-// n = 'deposit' is a new student's security deposit receipt (24 Dec 2026).
+// n = 'deposit' is the security deposit receipt (24 Dec 2026).
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';

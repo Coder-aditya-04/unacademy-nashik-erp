@@ -33,7 +33,7 @@ const parentSignature = (doc, y, pageHeight, agree = "I have read and agree to t
     return yy + 10;
 };
 // Refund terms for the Rs. 5,000 security deposit inside the course fee
-// (Aditya, 16 Dec 2026). Printed under the deposit line on the quote and receipt.
+// (Aditya, 16 Dec 2026). Printed on the quote and on the deposit receipt.
 export const DEPOSIT_TERMS = [
     "The student has completed the full course / academic year.",
     "All fees are fully paid and nothing is pending.",
@@ -370,10 +370,8 @@ export const generateTokenReceipt = async (studentData) => {
 // 4. FINAL PROFESSIONAL INVOICE (Premium Redesign - COMPACT, SINGLE PAGE OPTIMIZED)
 // opts.hostel = { label, fee, deposit, monthly }: the hostel receipt in the same
 // format, with the hostel refund rules (Aditya, 7 Dec 2026).
-// opts.deposit: refundable security deposit inside the course fee (printed as such).
 export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedule, refunds, opts = {}) => {
     const H = opts.hostel || null;
-    const dep = Number(opts.deposit) || 0;
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.width;
     const pageHeight = doc.internal.pageSize.height;
@@ -460,8 +458,7 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
         ...(H ? (H.monthly
             ? [["Hostel Fee (per month)", `Rs. ${Number(H.fee || 0).toLocaleString()}`], ...(H.deposit ? [["Security Deposit (refundable, paid once)", `Rs. ${Number(H.deposit).toLocaleString()}`]] : [])]
             : [["Hostel Fee (yearly)", `Rs. ${Number(H.fee || 0).toLocaleString()}`], ...(H.deposit ? [["Security Deposit (refundable)", `Rs. ${Number(H.deposit).toLocaleString()}`]] : []), ["Total Hostel Amount", `Rs. ${totalFee.toLocaleString()}`]])
-        : [["Total Course Fee", `Rs. ${totalFee.toLocaleString()}`],
-            ...(dep > 0 ? [[{ content: `  incl. Security Deposit (refundable)`, styles: { fontStyle: 'normal', textColor: [22, 120, 74] } }, { content: `Rs. ${dep.toLocaleString()}`, styles: { textColor: [22, 120, 74] } }]] : [])]),
+        : [["Total Course Fee", `Rs. ${totalFee.toLocaleString()}`]]),
         ["Total Paid (Including this)", `Rs. ${totalPaid.toLocaleString()}`],
         ...(H && H.monthly ? [] : [[{ content: "Balance Pending", styles: { textColor: balance > 0 ? [220, 38, 38] : [22, 163, 74] } }, { content: `Rs. ${balance.toLocaleString()}`, styles: { textColor: balance > 0 ? [220, 38, 38] : [22, 163, 74], fontStyle: 'bold' } }]]),
     ];
@@ -607,16 +604,7 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
         }
     });
 
-    let afterTable = doc.lastAutoTable.finalY;
-    if (dep > 0 && !H) {
-        afterTable = depositTerms(doc, afterTable, dep, "is included in the course fee");
-    }
-    if (opts.depositNote) {
-        doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(60);
-        afterTable += 5;
-        doc.text(opts.depositNote, 14, afterTable);
-    }
-    const signedY = parentSignature(doc, afterTable, pageHeight);
+    const signedY = parentSignature(doc, doc.lastAutoTable.finalY, pageHeight);
 
     // --- 7. FOOTER ---
     let finalFooterY = pageHeight - 15;
@@ -638,7 +626,7 @@ export const generateTaxInvoice = async (student, paymentObj, centerInfo, schedu
     return finish(doc, `${student.studentName}_${H ? 'Hostel_' : ''}Invoice.pdf`, opts);
 };
 
-// 5. SECURITY DEPOSIT RECEIPT (new students, Aditya 24 Dec 2026): same header
+// 5. SECURITY DEPOSIT RECEIPT (Aditya 24 Dec 2026): same header
 // and boxes as the fee receipt, with the deposit alone and its refund terms.
 export const generateDepositReceipt = async (student, paymentObj, centerInfo, opts = {}) => {
     const doc = new jsPDF();

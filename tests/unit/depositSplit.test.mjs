@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { depositSplit, paymentParts, depositReceiptNo } from '../../src/utils/depositSplit.js';
 
-const S = (amounts, extra = {}) => ({ id: 'abcdef123456', rollNumber: '111270001', separateDeposit: true, securityDeposit: 5000, payments: amounts.map(amount => ({ amount })), ...extra });
+const S = (amounts, extra = {}) => ({ id: 'abcdef123456', rollNumber: '111270001', securityDeposit: 5000, payments: amounts.map(amount => ({ amount })), ...extra });
 
-test('older admissions and courses without a deposit are left alone', () => {
-    assert.equal(depositSplit(S([30000], { separateDeposit: undefined })), null);
+test('admissions with no deposit saved and courses without a deposit are left alone', () => {
+    assert.equal(depositSplit(S([30000], { securityDeposit: undefined })), null);
     assert.equal(depositSplit(S([30000], { securityDeposit: 0 })), null);
-    assert.deepEqual(paymentParts(S([30000], { separateDeposit: undefined }), 0), { fee: 30000, deposit: 0 });
+    assert.deepEqual(paymentParts(S([30000], { securityDeposit: undefined }), 0), { fee: 30000, deposit: 0 });
 });
 
 test('the deposit comes out of the first payment only', () => {

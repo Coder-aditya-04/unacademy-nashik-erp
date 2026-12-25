@@ -12,6 +12,10 @@ export const isMine = (a, { uid, name } = {}) =>
     (!!uid && (a.bookedById === uid || a.counsellorId === uid))
     || (!!name && (a.counsellorName === name || a.bookedBy === name));
 
+// One formatter for the whole list: making one per student took a phone longer
+// than the rest of this sum (25 Dec 2026).
+const dayMonth = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
+
 export const upcomingDues = (admissions, user = {}, now = Date.now()) => (admissions || [])
     .filter(a => sameCentre(a, user.centerId) && isMine(a, user))
     .map(a => ({ a, d: dueInfo(a, now) }))
@@ -23,7 +27,7 @@ export const upcomingDues = (admissions, user = {}, now = Date.now()) => (admiss
         phone: a.phone || a.parentPhone || '',
         parentPhone: a.parentPhone || null,
         balance: d.balance,
-        dueDate: new Date(d.due).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+        dueDate: dayMonth.format(d.due),
         rawDueDate: new Date(d.due),
         isOverdue: d.daysOverdue > 0,
         isCustom: !!a.nextPaymentDate,

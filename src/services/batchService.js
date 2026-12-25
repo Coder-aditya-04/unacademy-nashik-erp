@@ -1,6 +1,6 @@
 import { db } from '../firebase';
 import { collection, addDoc, updateDoc, doc, getDocs, query, where, deleteDoc, serverTimestamp, onSnapshot } from 'firebase/firestore';
-import { getCachedAdmissions } from './cacheService';
+import { getCachedAdmissions, shareLive } from './cacheService';
 
 const BATCH_COLLECTION = 'batches';
 
@@ -110,14 +110,15 @@ export const subscribeToBatches = (centerId, callback) => {
         q = query(batchRef);
     }
 
-    return onSnapshot(q, (snapshot) => {
+    return shareLive(`batches:${centerId || 'ALL'}`, (emit, fail) => onSnapshot(q, (snapshot) => {
         const batches = snapshot.docs.map(doc => ({
             id: doc.id,
             ...doc.data()
         }));
-        callback(batches);
+        emit(batches);
     }, (error) => {
         console.error("Error subscribing to batches:", error);
-        callback([]);
-    });
+        emit([]);
+        fail();
+    }), callback);
 };

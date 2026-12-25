@@ -3,6 +3,7 @@ import { centreIds, scopedCentre } from './scope';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { admissionSession } from '../utils/academicYear';
+import { rowReader } from './liveRows';
 
 // Firestore bills one read per record each time a whole list is fetched
 // (getDocs) or a listener is opened from scratch, but an open listener only
@@ -79,16 +80,17 @@ const openShared = ({ getSet, key, makeQuery, label, sort, onServerData, deliver
     if (entry.unsubscribe) return entry;
 
     const listener = entry;
+    const readRows = rowReader({ includeMetadataChanges: true });
     // includeMetadataChanges: also hear when the server confirms a list the
     // browser's copy already showed, so pages can tell a full server answer
     // (fromCache false) from a partial local copy. Metadata changes cost no reads.
     listener.unsubscribe = onSnapshot(makeQuery(), { includeMetadataChanges: true }, (snapshot) => {
         if (getSet()[key] !== listener) return;
         const fromCache = snapshot.metadata.fromCache;
+        const allData = readRows(snapshot); // before the early return: it must see every snapshot
         const changed = !listener.lastData || snapshot.docChanges().length > 0 || listener.meta?.fromCache !== fromCache || listener.meta?.error;
         // A server acknowledging our own write changes nothing on screen.
         if (!changed) return;
-        const allData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         if (sort) sort(allData);
         listener.lastData = allData;
         listener.meta = { fromCache, at: new Date() };
@@ -256,9 +258,11 @@ export const clearLeadsCache = () => {};
 // leads): one listener per key, shared by every page that asks, kept open
 // KEEP_OPEN_MS after the last page lets go. Moving between pages then costs
 // no reads (Firebase bill, 21 Dec 2026: each page opened its own copy).
-// open(emit) starts the listener and returns its stop function.
+// open(emit, fail) starts the listener and returns its stop function. Call
+// fail() when the listener dies, so the next page to ask opens a new one.
+// keepOpenMs: how long it stays open after the last page lets go.
 let shared = {}; // key -> { stop, cbs: Set, last, closeTimer }
-export const shareLive = (key, open, callback) => {
+export const shareLive = (key, open, callback, { keepOpenMs = KEEP_OPEN_MS } = {}) => {
     let e = shared[key];
     if (!e) {
         e = shared[key] = { stop: null, cbs: new Set(), last: undefined, closeTimer: null };
@@ -267,7 +271,7 @@ export const shareLive = (key, open, callback) => {
             if (shared[key] !== entry) return;
             entry.last = data;
             entry.cbs.forEach(cb => { try { cb(data); } catch (err) { console.error(err); } });
-        });
+        }, () => { if (shared[key] === entry) { clearTimeout(entry.closeTimer); delete shared[key]; } });
     }
     clearTimeout(e.closeTimer);
     e.closeTimer = null;
@@ -282,6 +286,6 @@ export const shareLive = (key, open, callback) => {
             if (entry.cbs.size > 0) return;
             try { entry.stop?.(); } catch { /* already closed */ }
             if (shared[key] === entry) delete shared[key];
-        }, KEEP_OPEN_MS);
+        }, keepOpenMs);
     };
 };

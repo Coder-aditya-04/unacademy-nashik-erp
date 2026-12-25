@@ -5,7 +5,7 @@ import { resetForUser } from './services/cacheService';
 import { HashRouter, Routes, Route, Link, Navigate } from 'react-router-dom';
 import { normaliseRole } from './utils/navItems';
 import { getAuth, onAuthStateChanged, signOut } from 'firebase/auth';
-import { getFirestore, doc, getDoc } from 'firebase/firestore'; // New imports
+import { getFirestore, doc, getDoc, getDocFromCache } from 'firebase/firestore'; // New imports
 import { monitorSession, forgetConfirmedSession } from './services/sessionService'; // Import Session Monitor
 
 // Pages
@@ -137,6 +137,30 @@ function App() {
     // the approval checks. Profiles now come only from Firestore.
     try { localStorage.removeItem("user_profile_override"); } catch { /* storage blocked */ }
 
+    const applyProfile = (profile, currentUser) => {
+      // CRITICAL FIX: Inject the UID into the profile object so it can be used for queries
+      setScopeUser(profile);
+      setUserProfile({ ...profile, uid: currentUser.uid, id: currentUser.uid });
+
+      // Set current center based on user's assigned center, or default
+      let assignedCenterId = profile.centerId || profile.CenterId || "";
+
+      // Normalize
+      assignedCenterId = assignedCenterId.trim().toUpperCase();
+
+      // Handle Alias / Typo Fixes
+      if (assignedCenterId === "PRAYAAS" || assignedCenterId === "PRAYAS_EDU") {
+        assignedCenterId = "PRAYAS";
+      }
+
+      if (assignedCenterId && CENTERS[assignedCenterId]) {
+        setCurrentCenter(CENTERS[assignedCenterId]);
+      } else {
+        console.warn(`Center ID '${assignedCenterId}' not found in configuration. Defaulting to College Rd.`);
+        setCurrentCenter(CENTERS.UN_COLLEGE); // Fallback to a default center
+      }
+    };
+
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       // A different login in this tab starts with empty lists (see cacheService).
       resetForUser(currentUser?.uid);
@@ -147,6 +171,21 @@ function App() {
         // A weak network used to leave the app on "Loading" for good when this
         // one read failed. Try a few times, then say so with a button.
         let docSnap = null;
+        // The Android app opens with the profile saved on the phone, then checks
+        // it with the server below. Waiting for the server first left staff on
+        // "Loading" for seconds on mobile data (25 Dec 2026). Only a login that
+        // was allowed in last time; the server's answer replaces it either way.
+        let saved = null;
+        if (Capacitor.isNativePlatform()) {
+          const local = await getDocFromCache(userDocRef).catch(() => null);
+          if (auth.currentUser?.uid !== currentUser.uid) return;
+          const d = local?.exists() ? local.data() : null;
+          if (d && d.role && d.verified !== false && d.isActive !== false) {
+            saved = JSON.stringify(d);
+            applyProfile(d, currentUser);
+            setLoading(false);
+          }
+        }
         for (let n = 0; !docSnap && n < 4; n += 1) {
           try { docSnap = await getDoc(userDocRef); }
           catch (e) {
@@ -155,34 +194,12 @@ function App() {
           }
           if (auth.currentUser?.uid !== currentUser.uid) return; // signed out or switched meanwhile
         }
+        if (!docSnap && saved) return; // no server just now: carry on with the saved profile
         if (!docSnap) { setLoadFailed(true); setLoading(false); return; }
         setLoadFailed(false);
         if (docSnap.exists()) {
-          const dbProfile = docSnap.data();
-          let profile = dbProfile;
-
-
-          // CRITICAL FIX: Inject the UID into the profile object so it can be used for queries
-          setScopeUser(profile);
-          setUserProfile({ ...profile, uid: currentUser.uid, id: currentUser.uid });
-
-          // Set current center based on user's assigned center, or default
-          let assignedCenterId = profile.centerId || profile.CenterId || "";
-
-          // Normalize
-          assignedCenterId = assignedCenterId.trim().toUpperCase();
-
-          // Handle Alias / Typo Fixes
-          if (assignedCenterId === "PRAYAAS" || assignedCenterId === "PRAYAS_EDU") {
-            assignedCenterId = "PRAYAS";
-          }
-
-          if (assignedCenterId && CENTERS[assignedCenterId]) {
-            setCurrentCenter(CENTERS[assignedCenterId]);
-          } else {
-            console.warn(`Center ID '${assignedCenterId}' not found in configuration. Defaulting to College Rd.`);
-            setCurrentCenter(CENTERS.UN_COLLEGE); // Fallback to a default center
-          }
+          // Unchanged since the saved copy: keep it, so the page is not drawn twice.
+          if (saved !== JSON.stringify(docSnap.data())) applyProfile(docSnap.data(), currentUser);
         } else {
 
           setUserProfile(null);

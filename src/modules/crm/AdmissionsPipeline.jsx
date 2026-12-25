@@ -26,7 +26,9 @@ const COLS = [
     { id: 'TOK', l: 'Token paid', c: '#D8734F' },
     { id: 'ADM', l: 'Admitted', c: '#8FAE7B' },
 ];
-const COL_STEP = 30;
+// Fewer cards at first on a phone, where a column shows about four at a time
+// and drawing 150 cards held the page up (25 Dec 2026).
+const COL_STEP = typeof matchMedia === 'function' && matchMedia('(max-width: 1023px)').matches ? 10 : 30;
 const REASONS = ['Fees too high', 'Joined another institute', 'Distance or timing', 'Not ready this year', 'Could not reach', 'Other'];
 
 const stageOf = (l, adm) => {

@@ -1,0 +1,44 @@
+/* ------------------------------------------------------------------
+   Speed on phones and in the KAP Sphere app (Aditya, 25 Dec 2026: staff say
+   the app lags). Loaded last. Same colours and shapes, but nothing here
+   makes a phone blur the page again on every frame:
+   - Cards, tiles, header chips and the tab bar are a little more solid
+     instead of blurring what is behind them. A page had 10 to 20 blurred
+     cards, and each one was redrawn on every step of a scroll.
+   - A new page shows at once. It used to wait 200 ms under a shimmer and
+     then fade in with a blur over another 420 ms, on every tap.
+   - Dark theme: the glow stays on its own fixed layer. As a fixed page
+     background it made the whole page repaint while scrolling.
+   Laptops keep the full glass look.
+   ------------------------------------------------------------------ */
+@media (max-width: 1023px) {
+  .kap, .kap *, .kap *::before, .kap *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+  .kap:not([data-theme="dark"]) { --gl-bg: rgba(255, 255, 255, .84); --glass-bg: rgba(255, 255, 255, .84); }
+  .kap:not([data-theme="dark"]) .jb-tabbar { background: #FDFEFD !important; }
+  .kap:not([data-theme="dark"]) .kap-bar { background: linear-gradient(180deg, #FCFEFC, #F0F7F1 55%, #F3F2FB) !important; }
+  .kap:not([data-theme="dark"]) .sm-sheet { background: #FAFAF8 !important; }
+  .kap:not([data-theme="dark"]) :is(.jb-seg, .jb-act-line, .led-filter, .led-refresh) { background-color: rgba(255, 255, 255, .86) !important; }
+  .kap[data-theme="dark"] .jb-tabbar { background: rgb(18, 23, 34); }
+  .kap[data-theme="dark"] .kap-bar { background: rgb(16, 20, 29); }
+
+  .kap[data-theme="dark"] { background: var(--cream); }
+  .kap[data-theme="dark"] .kap-wash { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(900px 520px at 85% -10%, rgba(110, 140, 255, .10), transparent 60%),
+      radial-gradient(700px 480px at 10% 110%, rgba(126, 214, 167, .07), transparent 60%); }
+
+  /* Page change: a short fade, no wait, no blur. */
+  .kap .j-page-in { animation: appPageIn 160ms ease-out both !important; animation-delay: 0ms !important; }
+  .kap .j-sk-wrap { display: none; }
+  @keyframes appPageIn { from { opacity: .35; } to { opacity: 1; } }
+  /* Cards still arrive one after another, only quicker and without blur. */
+  .kap .j-page-in :is(.grid, .flex) > :is(.jb-card, .jb-tile), .kap .jb-rise { animation: appRise 260ms cubic-bezier(.22, 1, .36, 1) backwards !important; }
+  @keyframes appRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .kap .j-page-in :is(.grid, .flex) > :is(.jb-card, .jb-tile):nth-child(2) { animation-delay: 30ms !important; }
+  .kap .j-page-in :is(.grid, .flex) > :is(.jb-card, .jb-tile):nth-child(3) { animation-delay: 60ms !important; }
+  .kap .j-page-in :is(.grid, .flex) > :is(.jb-card, .jb-tile):nth-child(n+4) { animation-delay: 90ms !important; }
+}
+@media (max-width: 1023px) and (prefers-reduced-motion: reduce) {
+  .kap .j-page-in :is(.grid, .flex) > :is(.jb-card, .jb-tile), .kap .jb-rise { animation: none !important; }
+}

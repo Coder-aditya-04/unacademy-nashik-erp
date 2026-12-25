@@ -4,6 +4,8 @@
 // or a centre visit is booked. Every call is one doc in `calls`.
 import { db } from '../firebase';
 import { bumpPerf } from './perfService';
+import { shareLive } from './cacheService';
+import { rowReader } from './liveRows';
 import {
     collection, doc, getDoc, getDocs, query, where, writeBatch, addDoc, updateDoc, onSnapshot,
     serverTimestamp, Timestamp, increment, arrayUnion, arrayRemove, limit, getCountFromServer, deleteDoc, startAfter, getDocsFromServer,
@@ -84,10 +86,10 @@ export const importLeads = async ({ leads, fileName, uploadName, centerId, user,
     return { id: up.id, saved, matched, shared: team.length ? saved - matched : 0 };
 };
 
-export const subscribeUploads = (centerId, cb) => onSnapshot(
+export const subscribeUploads = (centerId, cb) => shareLive(`teleUploads:${centerId || 'ALL'}`, (emit, fail) => onSnapshot(
     centerId && centerId !== 'ALL' ? query(collection(db, UPLOADS), where('centerId', '==', centerId)) : collection(db, UPLOADS),
-    (s) => cb(rows(s).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))),
-    (e) => { console.error(e); cb([]); });
+    (s) => emit(rows(s).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))),
+    (e) => { console.error(e); emit([]); fail(); }), cb);
 
 // Undo a wrong upload (Director only): deletes the upload's telecalling
 // leads, the upload record and any campaign made only from it. Leads already
@@ -171,11 +173,11 @@ export const fetchTelecallers = async (centerId) => toCallers(rows(await getDocs
 // Also gives every login { uid: { name, role, active } }, so a call's team can
 // come from who made it. (`rows` keeps the same role test as callersQuery.)
 const CALLER_ROLES = ['TELECALLER', 'COUNSELLOR', 'COUNSELOR', 'STAFF'];
-export const subscribeTelecallers = (centerId, cb) => onSnapshot(collection(db, 'users'), (s) => {
+export const subscribeTelecallers = (centerId, cb) => shareLive(`telecallers:${centerId || 'ALL'}`, (emit, fail) => onSnapshot(collection(db, 'users'), (s) => {
     const all = rows(s);
-    cb(toCallers(all.filter(u => CALLER_ROLES.includes(String(u.role || '').trim().toUpperCase())), centerId),
-        Object.fromEntries(all.map(u => [u.uid || u.id, { name: u.name || u.email || '', role: u.role || '', active: u.isActive !== false }])));
-}, (e) => { console.error('callers', e); cb([], {}); });
+    emit([toCallers(all.filter(u => CALLER_ROLES.includes(String(u.role || '').trim().toUpperCase())), centerId),
+        Object.fromEntries(all.map(u => [u.uid || u.id, { name: u.name || u.email || '', role: u.role || '', active: u.isActive !== false }]))]);
+}, (e) => { console.error('callers', e); emit([[], {}]); fail(); }), ([people, everyone]) => cb(people, everyone));
 
 export const countAssigned = async (uid) => (await getCountFromServer(query(collection(db, TELE), where('assignedTo', '==', uid), ...mineOnly()))).data().count;
 
@@ -197,16 +199,25 @@ export const allocate = async (plan, names, user) => {
     return jobs.length;
 };
 
-export const subscribeMyQueue = (uid, cb) => onSnapshot(
-    query(collection(db, TELE), where('assignedTo', '==', uid)),
-    (s) => cb(rows(s).filter(l => !l.archived)), (e) => { console.error(e); cb([]); });
+// A telecaller's queue and calls stay live while they look at other pages, so
+// coming back to the queue shows it at once instead of loading 700 leads again
+// (25 Dec 2026, "the app is slow"). An open listener only pays for changes.
+const MINE_OPEN_MS = 15 * 60 * 1000;
+export const subscribeMyQueue = (uid, cb) => shareLive(`teleQueue:${uid}`, (emit, fail) => {
+    const readRows = rowReader();
+    return onSnapshot(query(collection(db, TELE), where('assignedTo', '==', uid)),
+        (s) => emit(readRows(s).filter(l => !l.archived)), (e) => { console.error(e); emit([]); fail(); });
+}, cb, { keepOpenMs: MINE_OPEN_MS });
 
 // Calls made from `since` (ms) on, for one centre or all.
 export const subscribeCalls = (centerId, since, cb, byUid = null) => {
     const parts = [where('startedAt', '>=', Timestamp.fromMillis(since))];
     if (byUid) parts.push(where('byUid', '==', byUid));
     else if (centerId && centerId !== 'ALL') parts.push(where('centerId', '==', centerId));
-    return onSnapshot(query(collection(db, CALLS), ...parts), (s) => cb(rows(s)), (e) => { console.error(e); cb([]); });
+    return shareLive(`teleCalls:${byUid ? `by:${byUid}` : centerId || 'ALL'}:${since}`, (emit, fail) => {
+        const readRows = rowReader();
+        return onSnapshot(query(collection(db, CALLS), ...parts), (s) => emit(readRows(s)), (e) => { console.error(e); emit([]); fail(); });
+    }, cb, byUid ? { keepOpenMs: MINE_OPEN_MS } : undefined);
 };
 
 // One finished call: the call record, the lead's history, and if the lead is
@@ -397,10 +408,10 @@ export const syncTeleStage = async (lead, status, user) => {
 // for one centre. Its numbers come from its leads' call history.
 export const CAMPAIGNS = 'tele_campaigns';
 
-export const subscribeCampaigns = (centerId, cb) => onSnapshot(
+export const subscribeCampaigns = (centerId, cb) => shareLive(`teleCampaigns:${centerId}`, (emit, fail) => onSnapshot(
     query(collection(db, CAMPAIGNS), where('centerId', '==', centerId)),
-    (s) => cb(rows(s).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))),
-    (e) => { console.error('campaigns', e); cb([]); });
+    (s) => emit(rows(s).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))),
+    (e) => { console.error('campaigns', e); emit([]); fail(); }), cb);
 
 // Leads waiting in the pool that a new campaign can take.
 export const campaignPool = async (centerId, uploadIds = [], stages = ['NEW']) => {

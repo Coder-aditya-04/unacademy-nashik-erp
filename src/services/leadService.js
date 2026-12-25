@@ -15,6 +15,7 @@ const LEADS_COLLECTION = "leads";
 
 // 1. ADD NEW LEAD (Manual Entry)
 import { getCachedAdmissions, subscribeLeads, shareLive } from './cacheService';
+import { rowReader } from './liveRows';
 
 export const createLead = async (leadData, createdBy) => {
     forgetStaffLeads();
@@ -355,16 +356,17 @@ export const fetchLeads = async (userProfile) => {
 // Small live lists for home-screen numbers (Firebase bill, 16 Dec 2026):
 // a whole-collection listener costs one read per lead each time it opens.
 // One person's leads (rules let anyone read leads assigned to them).
-export const subscribeMyLeads = (uid, cb) => onSnapshot(
-    query(collection(db, LEADS_COLLECTION), where('assignedTo', '==', uid)),
-    (s) => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))),
-    (e) => { console.error('my leads', e); cb([]); });
+export const subscribeMyLeads = (uid, cb) => shareLive(`myLeads:${uid}`, (emit, fail) => {
+    const readRows = rowReader();
+    return onSnapshot(query(collection(db, LEADS_COLLECTION), where('assignedTo', '==', uid)),
+        (s) => emit(readRows(s)), (e) => { console.error('my leads', e); emit([]); fail(); });
+}, cb);
 // Leads created since `ms` (new leads carry a server timestamp). Not for a
 // Manager: their queries must name their centre.
-export const subscribeLeadsSince = (ms, cb) => onSnapshot(
+export const subscribeLeadsSince = (ms, cb) => shareLive(`leadsSince:${ms}`, (emit, fail) => onSnapshot(
     query(collection(db, LEADS_COLLECTION), where('createdAt', '>=', Timestamp.fromMillis(ms))),
-    (s) => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))),
-    (e) => { console.error('new leads', e); cb([]); });
+    (s) => emit(s.docs.map(d => ({ id: d.id, ...d.data() }))),
+    (e) => { console.error('new leads', e); emit([]); fail(); }), cb);
 
 // 2.5 SUBSCRIBE TO LEADS (Real-time for Directors/Managers/BDEs)
 import { onSnapshot } from 'firebase/firestore';
@@ -382,7 +384,8 @@ const newestFirst = (leads) => leads.sort((a, b) => {
 // STAFF_TTL; any change saved through this file starts over (21 Dec 2026).
 const STAFF_TTL = 2 * 60 * 1000;
 const staffLeads = new Map(); // uid -> { at, rows } or { at, wait }
-const forgetStaffLeads = () => staffLeads.clear();
+const todaysTasks = new Map(); // uid -> { at, rows }: calls due today, for the home page
+const forgetStaffLeads = () => { staffLeads.clear(); todaysTasks.clear(); };
 const staffLeadsFor = (userProfile) => {
     const key = userProfile.uid || userProfile.name || '';
     const hit = staffLeads.get(key);
@@ -734,8 +737,26 @@ export const addInteraction = async (leadId, interactionData, userProfile) => {
     }
 };
 
-// 6. GET TASKS FOR TODAY (Leads with Follow-up <= Today)
+// The home page asked for these again on every visit and showed a blank page
+// until they came (25 Dec 2026). Kept as long as the staff leads above, and
+// dropped by the same saved changes. An empty answer is not kept: it may be a
+// failed read.
 export const fetchTodaysTasks = async (userProfile) => {
+    const key = userProfile?.uid;
+    const hit = key && todaysTasks.get(key);
+    if (hit && Date.now() - hit.at < STAFF_TTL) return hit.rows;
+    const mark = {};
+    if (key) todaysTasks.set(key, mark); // a change saved while this loads removes the mark
+    const rows = await loadTodaysTasks(userProfile);
+    if (key && todaysTasks.get(key) === mark) {
+        if (rows.length) todaysTasks.set(key, { at: Date.now(), rows });
+        else todaysTasks.delete(key);
+    }
+    return rows;
+};
+
+// 6. GET TASKS FOR TODAY (Leads with Follow-up <= Today)
+const loadTodaysTasks = async (userProfile) => {
     try {
         if (!userProfile) return [];
 

@@ -91,7 +91,8 @@ export const Seg = ({ options, value, onChange, pillBg = 'var(--sage2)', onInk =
             setPill(p => (p && p.left === left && p.right === right) ? p : { left, right, dir: p ? (left > p.left ? 1 : -1) : 0 });
         };
         measure();
-        document.fonts?.ready?.then(measure);
+        // Only while fonts are still loading: measuring again on every page made phones lay the page out twice.
+        if (document.fonts?.status === 'loading') document.fonts.ready.then(measure);
         window.addEventListener('resize', measure);
         return () => window.removeEventListener('resize', measure);
     }, [idx, options.length]);
@@ -155,22 +156,44 @@ export const Gauge = ({ value, target, pace, children, color = 'var(--ok)', size
 // box, e.g. a long amount like ₹2,41,30,729 in a small tile. Short values keep
 // the normal size. Re-checks when the box resizes or the text changes
 // (count-up numbers).
+// All tiles are measured together just before the page is painted (first undo
+// every old size, then read every width, then set the new sizes), so the phone
+// lays the page out once, not once per tile (25 Dec 2026).
+let fitQueue = null;
+const queueFit = (el) => {
+    if (fitQueue) { fitQueue.add(el); return; }
+    fitQueue = new Set([el]);
+    queueMicrotask(() => {
+        const els = [...fitQueue].filter(e => e.isConnected);
+        fitQueue = null;
+        els.forEach(e => { if (e.style.fontSize) e.style.fontSize = ''; });
+        const sizes = els.map(e => {
+            const room = e.clientWidth, need = e.scrollWidth;
+            return need > room + 1 ? Math.max(12, Math.floor(parseFloat(getComputedStyle(e).fontSize) * (room / need) * 0.97)) : 0;
+        });
+        els.forEach((e, k) => { if (sizes[k]) e.style.fontSize = `${sizes[k]}px`; });
+    });
+};
 const FitLine = ({ className, children }) => {
     const ref = useRef(null);
     useLayoutEffect(() => {
         const el = ref.current;
         if (!el) return undefined;
-        const fit = () => {
-            el.style.fontSize = '';
-            if (el.scrollWidth > el.clientWidth + 1) {
-                const base = parseFloat(getComputedStyle(el).fontSize);
-                el.style.fontSize = `${Math.max(12, Math.floor(base * (el.clientWidth / el.scrollWidth) * 0.97))}px`;
-            }
-        };
-        fit();
-        const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
+        // A number counting up changes the text on every frame. Digits are all
+        // the same width (tabular-nums), so only a longer or shorter text, or a
+        // new box width, needs measuring again.
+        let len = el.textContent.length, width = null;
+        queueFit(el);
+        const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(([entry]) => {
+            const w = Math.round(entry.contentRect.width);
+            if (width !== null && w !== width) queueFit(el);
+            width = w;
+        }) : null;
         ro?.observe(el);
-        const mo = new MutationObserver(fit);
+        const mo = new MutationObserver(() => {
+            const n = el.textContent.length;
+            if (n !== len) { len = n; queueFit(el); }
+        });
         mo.observe(el, { childList: true, subtree: true, characterData: true });
         return () => { ro?.disconnect(); mo.disconnect(); };
     }, []);

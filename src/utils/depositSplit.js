@@ -1,11 +1,11 @@
-// New students (admission form, from 24 Dec 2026) get the refundable security
-// deposit on its own receipt, D-{roll}, and the fee receipts leave it out
-// (Aditya). The total the parent pays does not change: the deposit is taken out
-// of the first payment big enough to hold it. Older admissions do not carry
-// `separateDeposit`, so their receipts reprint exactly as before.
+// The refundable security deposit has its own receipt, D-{roll}, and is never on
+// a fee receipt (Aditya, 24-25 Dec 2026). The total the parent pays does not
+// change: the deposit is taken out of the first payment big enough to hold it.
+// Admissions from before the deposit existed have no `securityDeposit` saved, so
+// they get no deposit receipt and their fee receipt simply says nothing about it.
 export const depositSplit = (student) => {
     const amount = Number(student?.securityDeposit) || 0;
-    if (!student?.separateDeposit || amount <= 0) return null;
+    if (amount <= 0) return null;
     // idx is -1 until such a payment comes in.
     return { amount, idx: (student.payments || []).findIndex(p => Number(p?.amount) >= amount) };
 };

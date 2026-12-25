@@ -1,7 +1,7 @@
 // The official fee receipt: the same PDF the current software prints
 // (generateTaxInvoice), used from Student records and the receipt page.
 import { CENTERS } from './centers';
-import { calculateRefunds, courseDeposit } from './calculations';
+import { calculateRefunds } from './calculations';
 import { PROGRAMS } from './feeData';
 import { estimateSchedule } from './feeSchedule';
 import { depositSplit, paymentParts, depositReceiptNo } from './depositSplit';
@@ -30,7 +30,7 @@ export const downloadOfficialReceipt = async (student, idx, feeStructures = null
     const pays = student.payments || [];
     const pay = pays[idx];
     if (!pay) throw new Error('Payment not found');
-    // New students: the deposit is on its own receipt, so this one leaves it out.
+    // The deposit is on its own receipt, so this one leaves it out.
     const split = depositSplit(student);
     const parts = paymentParts(student, idx);
     if (parts.deposit > 0 && parts.fee <= 0) return downloadDepositReceipt(student, opts);
@@ -53,10 +53,7 @@ export const downloadOfficialReceipt = async (student, idx, feeStructures = null
     // Same receipt, same number and date every time it is printed:
     // R-{roll}-{nn}, dated the day the money came in.
     const ms = pay.date?.seconds ? pay.date.seconds * 1000 : (pay.date ? new Date(pay.date).getTime() : NaN);
-    const course = (feeStructures && feeStructures[student.programKey || student.program]) || PROGRAMS[student.programKey || student.program] || null;
     const receiptOpts = {
-        ...(split ? { depositNote: depositIn ? `Security deposit is not part of this receipt. It has its own receipt, no. ${depositReceiptNo(student)}.` : 'Security deposit is not part of this receipt. It gets its own receipt when paid.' } : {}),
-        deposit: split ? 0 : student.securityDeposit != null ? Number(student.securityDeposit) || 0 : courseDeposit(course),
         invoiceNo: `R-${student.rollNumber || String(student.id || '').slice(-6)}-${String(idx + 1).padStart(2, '0')}`,
         ...(Number.isFinite(ms) ? { paidOn: new Date(ms) } : {}),
         ...opts,
@@ -64,10 +61,10 @@ export const downloadOfficialReceipt = async (student, idx, feeStructures = null
     // jsPDF is large; load it only when a receipt is printed.
     const { generateTaxInvoice } = await import('./pdfGenerator');
     return generateTaxInvoice(historicalStudent, { amount: parts.fee, mode: pay.mode || 'Cash', type: pay.type || 'Installment' },
-        center, schedule, calculateRefunds(student.amount, student.projectedFee || student.amount, student.programKey || student.program, PROGRAMS, { withDeposit: !split }), receiptOpts);
+        center, schedule, calculateRefunds(student.amount, student.projectedFee || student.amount, student.programKey || student.program, PROGRAMS, { withDeposit: false }), receiptOpts);
 };
 
-// Security deposit receipt for new students: number D-{roll}, with the refund
+// Security deposit receipt: number D-{roll}, with the refund
 // terms (Aditya, 24 Dec 2026).
 export const downloadDepositReceipt = async (student, opts = {}) => {
     const split = depositSplit(student);

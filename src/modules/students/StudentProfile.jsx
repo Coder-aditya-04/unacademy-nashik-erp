@@ -416,7 +416,7 @@ const StudentProfile = ({ userProfile }) => {
                         {v.pays.length === 0 && <Empty emoji="🌱">No payments yet.</Empty>}
                         <div className="flex flex-col gap-2">
                             {v.pays.slice().reverse().flatMap((p) => {
-                                // A new student's deposit has its own receipt, so that payment shows as two rows.
+                                // The deposit has its own receipt, so that payment shows as two rows.
                                 const n = (a.payments || []).indexOf(p.raw);
                                 const parts = paymentParts(a, n);
                                 return [

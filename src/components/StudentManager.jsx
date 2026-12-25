@@ -634,7 +634,7 @@ const StudentManager = ({ student, onClose, refreshData, userProfile }) => {
     };
 
 
-    // The payment that holds a new student's deposit gives two receipts.
+    // The payment that holds the deposit gives two receipts.
     const handleGenerateReceipt = async (pay, idx) => {
         await downloadOfficialReceipt(student, idx, feeStructures);
         const parts = paymentParts(student, idx);

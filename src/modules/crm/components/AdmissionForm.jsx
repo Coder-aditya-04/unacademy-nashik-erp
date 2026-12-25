@@ -405,8 +405,7 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
                 // Admission Mode
                 admissionMode: formData.admissionMode || 'ONLINE',
                 hosteller: !!formData.hosteller,
-                securityDeposit: courseDeposit(feeStructures?.[formData.program]), // refundable, inside the fee
-                separateDeposit: true, // printed on its own receipt (utils/depositSplit.js)
+                securityDeposit: courseDeposit(feeStructures?.[formData.program]), // refundable, inside the fee, on its own receipt
                 ...(formData.hosteller ? {
                     hostelPlan: formData.hostelPlan || hostel.plans[0]?.id || null,
                     hostelBilling: formData.hostelBilling || 'YEARLY',

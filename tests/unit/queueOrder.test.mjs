@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { orderQueue } from '../../src/modules/tele/queueOrder.js';
+import { orderQueue, narrowQueue, nextInList } from '../../src/modules/tele/queueOrder.js';
 
 const NOW = new Date(2026, 11, 21, 15, 0).getTime(); // 21 Dec 2026, 3 PM
 const at = (d, h = 10) => ({ seconds: new Date(2026, 11, d, h).getTime() / 1000 });
@@ -43,4 +43,42 @@ test('closed stages stay out; called leads with no date come last', () => {
     const q = orderQueue([lost, old, ...fresh(1), ...due(1)], NOW, open);
     assert.deepEqual(ids(q), ['f0', 'd0', 'o']);
     assert.equal(q.kind.o, 'RECALL'); assert.ok(q.dueIds.has('d0'));
+});
+
+// Interested filter (Aditya, 26 Dec 2026).
+const lead = (id, x = {}) => ({ id, stage: 'INTERESTED', callCount: 1, lastCallAt: at(15), ...x });
+const mixed = () => [
+    ...fresh(3), ...due(3),
+    lead('i-due', { nextFollowUp: '2026-12-20' }),
+    lead('i-later', { nextFollowUp: '2026-12-28' }),
+    lead('i-soon', { nextFollowUp: '2026-12-23' }),
+    lead('i-today', { lastCallAt: at(21, 11) }),
+    lead('i-old'),
+];
+const narrow = (all, x) => narrowQueue(orderQueue(all, NOW, open), x, NOW, open);
+
+test('a stage choice lists every lead of that stage: due first, then later call-backs, called today last', () => {
+    const r = narrow(mixed(), { stage: 'INTERESTED' });
+    assert.deepEqual(ids(r), ['i-due', 'i-old', 'i-soon', 'i-later', 'i-today']);
+    assert.deepEqual([...r.doneIds], ['i-today']);
+});
+
+test('no stage choice keeps the normal queue', () => {
+    const q = orderQueue(mixed(), NOW, open);
+    assert.deepEqual(ids(narrowQueue(q, {}, NOW, open)), ids(q));
+});
+
+test('after a call the next lead is the next one of the same stage, called-today leads are not dialled again', () => {
+    const r = narrow(mixed(), { stage: 'INTERESTED' });
+    assert.equal(nextInList(r.queue, 'i-due', r.doneIds).id, 'i-old');
+    assert.equal(nextInList(r.queue, 'i-soon', r.doneIds).id, 'i-later');
+    assert.equal(nextInList(r.queue, 'i-later', r.doneIds).id, 'i-due'); // back to the skipped ones
+    assert.equal(nextInList([lead('a'), lead('b')], 'a', new Set(['b'])), null);
+});
+
+test('stage choice works with the chips, the My leads filters and best score first', () => {
+    assert.deepEqual(ids(narrow(mixed(), { stage: 'INTERESTED', part: 'DUE' })), ['i-due']);
+    const all = [lead('a', { score: 50, lastCallAt: at(21, 11) }), lead('b', { score: 20, temperature: 'HOT', nextFollowUp: '2026-12-29' }), lead('c', { score: 40 })];
+    assert.deepEqual(ids(narrow(all, { stage: 'INTERESTED', byScore: true })), ['c', 'b', 'a']);
+    assert.deepEqual(ids(narrow(all, { fx: { rating: 'HOT' } })), ['b']);
 });

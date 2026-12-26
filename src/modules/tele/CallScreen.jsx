@@ -47,7 +47,7 @@ const Activity = ({ history, lead }) => (history.length === 0
         </ol>
     ));
 
-const CallScreen = ({ cur, queue, later = 0, calling, onSelect, onDial, onLog, onRate }) => {
+const CallScreen = ({ cur, queue, later = 0, calledToday = false, calling, onSelect, onDial, onLog, onRate }) => {
     // Each lead opens on Details.
     const [pick, setPick] = useState(['', 'DETAILS']);
     const tab = pick[0] === cur.id ? pick[1] : 'DETAILS';
@@ -92,6 +92,7 @@ const CallScreen = ({ cur, queue, later = 0, calling, onSelect, onDial, onLog, o
                     <button type="button" className="jb-act jb-act-line" onClick={() => onLog(cur)}><Ico e="✍️" /> Update status</button>
                     {next && next.id !== cur.id && <button type="button" className="jb-act jb-act-line" onClick={() => onSelect(next.id)}>Skip ›</button>}
                 </div>
+                {calledToday && !calling && <p className="mt-3 text-[13px] font-semibold" style={{ color: 'var(--muted)' }}>Already called today.</p>}
                 {calling && <p className="mt-3 text-[13px] font-semibold jb-pulse">On the call… the update sheet opens when you come back.</p>}
                 <div className="mt-4"><RatingPicker compact value={{ temperature: cur.temperature, stars: cur.stars }} onChange={onRate} /></div>
                 {cur.lastNote && <p className="mt-3 rounded-xl px-3 py-2 text-[13px]" style={{ background: 'var(--cream)' }}><Ico e="📝" /> <b>Last remark:</b> {ic(cur.lastNote)}</p>}

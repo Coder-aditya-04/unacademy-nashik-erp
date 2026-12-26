@@ -25,8 +25,8 @@ import CallScreen from './CallScreen';
 import { Ico, ic } from '../../components/Ico';
 import { useLeadOptions, lostReasons } from '../../utils/leadOptions';
 import LeadFilterBar from './LeadFilterBar';
-import { applyFilters, EMPTY as NO_FILTERS, scoreOf, daysSinceCall } from './leadFilters';
-import { orderQueue } from './queueOrder';
+import { applyFilters, activeCount, EMPTY as NO_FILTERS, scoreOf, daysSinceCall } from './leadFilters';
+import { orderQueue, narrowQueue, nextInList } from './queueOrder';
 const stageOpen = (s) => STAGE[s || 'NEW']?.open !== false;
 // Which part of the queue to call now (Aditya, 17 Dec 2026): everything in
 // order, only new leads, only call-backs due, or leads left 3+ days.
@@ -225,7 +225,11 @@ const TeleQueue = ({ userProfile }) => {
     const [stageF, setStageF] = useState('');
     const [fx, setFx] = useState(NO_FILTERS); // My leads filters
     const [part, setPart] = useState('ALL'); // queue: which leads
-    const [qStage, setQStage] = useState(''); // queue: one stage only
+    // Queue: one stage only. Kept while the caller visits other pages.
+    const stageKey = `kap_q_stage_${uid || ''}`;
+    const [qStage, setQStage] = useState(() => { try { const s = sessionStorage.getItem(stageKey) || ''; return STAGE[s]?.open ? s : ''; } catch { return ''; } });
+    useEffect(() => { try { sessionStorage.setItem(stageKey, qStage); } catch { /* private mode */ } }, [stageKey, qStage]);
+    const [qFx, setQFx] = useState(NO_FILTERS); // queue: filters brought from My leads
     const [byScore, setByScore] = useState(false); // queue: best UNSAT score first
     const [auto, setAuto] = useState(() => { try { return localStorage.getItem('kap_autodial') === '1'; } catch { return false; } });
     const [countdown, setCountdown] = useState(null); // { lead, n }
@@ -242,19 +246,25 @@ const TeleQueue = ({ userProfile }) => {
     const [lastKind, setLastKind] = useState(() => { try { return sessionStorage.getItem('kap_q_last') || null; } catch { return null; } });
     useEffect(() => { try { if (lastKind) sessionStorage.setItem('kap_q_last', lastKind); } catch { /* private mode */ } }, [lastKind]);
     const v0 = useMemo(() => orderQueue(leads || [], now, stageOpen, lastKind), [leads, now, lastKind]);
-    // The queue narrowed by the chips above it. Call-backs due keep their
-    // order; "Best UNSAT first" re-sorts what is left.
-    const v = useMemo(() => {
-        const { dueIds } = v0;
-        let list = v0.queue.filter(l => (part === 'ALL'
-            || (part === 'NEW' && !Number(l.callCount || 0))
-            || (part === 'DUE' && dueIds.has(l.id))
-            || (part === 'STALE' && applyFilters([l], { ...NO_FILTERS, lastCall: 'NOT3' }, now, stageOpen).length > 0))
-            && (!qStage || (l.stage || 'NEW') === qStage));
-        if (byScore) list = list.slice().sort((a, b) => (scoreOf(b) ?? -1) - (scoreOf(a) ?? -1));
-        return { ...v0, queue: list };
-    }, [v0, part, qStage, byScore, now]);
-    const queueStages = useMemo(() => STAGES.filter(st => v0.queue.some(l => (l.stage || 'NEW') === st.id)), [v0]);
+    // The queue narrowed by the chips above it (see narrowQueue).
+    const v = useMemo(() => narrowQueue(v0, { part, stage: qStage, fx: qFx, byScore }, now, stageOpen), [v0, part, qStage, qFx, byScore, now]);
+    const ownList = !!qStage || activeCount(qFx) > 0; // the caller picked who to call
+    const narrowed = ownList || part !== 'ALL' || byScore;
+    const showEveryone = () => { setPart('ALL'); setQStage(''); setQFx(NO_FILTERS); setByScore(false); setSelId(null); };
+    const leftToCall = v.queue.filter(l => !v.doneIds.has(l.id)).length;
+    // Every open stage the caller has leads in, with how many; the chosen one
+    // stays listed even when its last lead has moved on.
+    const queueStages = useMemo(() => {
+        const n = {};
+        [...v0.queue, ...v0.later].forEach(l => { const k = l.stage || 'NEW'; n[k] = (n[k] || 0) + 1; });
+        return STAGES.filter(st => n[st.id] || st.id === qStage).map(st => ({ ...st, n: n[st.id] || 0 }));
+    }, [v0, qStage]);
+    // Opened from My leads: the queue goes on with the same filters.
+    const openFromMine = (l) => {
+        setPart('ALL'); setQStage(stageF && stageOpen(stageF) ? stageF : '');
+        setQFx(fx); setByScore(fx.sort === 'SCORE');
+        setSelId(l.id); setView('QUEUE');
+    };
     const cur = (selId && (leads || []).find(l => l.id === selId)) || v.queue[0];
 
     // When the dialer hands control back, open the after-call sheet.
@@ -313,6 +323,13 @@ const TeleQueue = ({ userProfile }) => {
         setSheet(null); setSelId(null);
         const k = v0.kind[savedId];
         if (k === 'FRESH' || k === 'DUE') setLastKind(k);
+        if (ownList) {
+            // A chosen stage or filter: go on down that same list.
+            const nx = nextInList(v.queue, savedId, v.doneIds);
+            setSelId(nx?.id || null);
+            if (nx && auto && inApp()) setCountdown({ lead: nx, n: 5 });
+            return;
+        }
         if (!auto || !inApp()) return;
         // Same turn rule as the queue: after a fresh lead a call-back, and back.
         const rest = v.queue.filter(l => l.id !== savedId);
@@ -360,7 +377,7 @@ const TeleQueue = ({ userProfile }) => {
             <TargetCard userProfile={userProfile} compact hideBehind={(leads || []).length === 0} />
 
             <div className="jb-grid4">
-                <Tile tone="blue" emoji="📋" title="Left to call" value={<Count value={v0.queue.length} />} sub={`${(leads || []).length} leads with you`} />
+                <Tile tone="blue" emoji="📋" title="Left to call" value={<Count value={leftToCall} />} sub={`${(leads || []).length} leads with you`} />
                 <Tile tone="sage" emoji="📞" title="Calls today" value={<Count value={stats.n} />} sub={`${stats.conn} connected`} delay={60} />
                 <Tile tone="butter" emoji="⏱️" title="Talk time" value={talkLabel(stats.talk)} sub={calls.some(c => c.talkSource === 'calllog') ? "From the phone's call log" : inApp() ? 'From the call log after each call' : 'Estimated in the browser'} delay={120} />
                 <Tile tone="coral" emoji="🕘" title="Work time" value={talkLabel(stats.work.active)} sub={stats.work.first ? `${timeLabel(stats.work.first)} – ${timeLabel(stats.work.last)} · ${stats.interested} interested` : 'Starts with your first call'} delay={180} />
@@ -403,7 +420,7 @@ const TeleQueue = ({ userProfile }) => {
                     <div className="mb-3"><LeadFilterBar compact value={fx} onChange={setFx} leads={leads || []} /></div>
                     <div className="space-y-1.5">
                         {allMine.slice(0, 60).map(l => (
-                            <button key={l.id} type="button" onClick={() => { setSelId(l.id); setView('QUEUE'); }} className="jb-row w-full text-left flex items-center gap-2" style={{ padding: '8px 10px', borderRadius: 14, background: 'var(--cream)' }}>
+                            <button key={l.id} type="button" onClick={() => openFromMine(l)} className="jb-row w-full text-left flex items-center gap-2" style={{ padding: '8px 10px', borderRadius: 14, background: 'var(--cream)' }}>
                                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: STAGE[l.stage || 'NEW'].tone }} />
                                 <span className="flex-1 min-w-0"><b className="block text-[13px] truncate">{ic(l.studentName)}</b>
                                     <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{ic(l.phone)} · {ic(STAGE[l.stage || 'NEW'].label)}{ic(l.callCount ? ` · called ${l.callCount}×` : '')}{ic(scoreOf(l) != null ? ` · UNSAT ${l.score || l.unsatScore}` : '')}{ic(stageOpen(l.stage) && (daysSinceCall(l, now) ?? 0) >= 3 ? ` · ${daysSinceCall(l, now)} days since last call` : '')}{ic(l.nextFollowUp ? ` · ⏰ ${l.nextFollowUp}` : '')}</span></span>
@@ -416,17 +433,19 @@ const TeleQueue = ({ userProfile }) => {
                 </Card>
             )}
 
-            {view === 'QUEUE' && v0.queue.length > 0 && (
+            {view === 'QUEUE' && v0.queue.length + v0.later.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
                     <Seg size="sm" label="Call" value={part} onChange={(x) => { setPart(x); setSelId(null); }} options={PARTS} />
-                    {queueStages.length > 1 && (
+                    {(queueStages.length > 1 || qStage) && (
                         <select value={qStage} onChange={e => { setQStage(e.target.value); setSelId(null); }} className="jb-input !w-auto !py-1.5" aria-label="Stage">
                             <option value="">Every stage</option>
-                            {queueStages.map(st => <option key={st.id} value={st.id}>{ic(st.label)}</option>)}
+                            {queueStages.map(st => <option key={st.id} value={st.id}>{ic(`${st.label} (${st.n})`)}</option>)}
                         </select>
                     )}
                     <button type="button" aria-pressed={byScore} onClick={() => { setByScore(b => !b); setSelId(null); }} className={`jb-act ${byScore ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 12px', fontSize: 12.5 }}><Ico e="🏅" /> Best UNSAT first</button>
-                    {(part !== 'ALL' || qStage || byScore) && <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{ic(`${v.queue.length} of ${v0.queue.length}`)}</span>}
+                    {activeCount(qFx) > 0 && <span className="jb-tag jb-tag-soft">My leads filters on</span>}
+                    {narrowed && <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{ic(`${leftToCall} to call${v.queue.length > leftToCall ? ` · ${v.queue.length - leftToCall} called today` : ''}`)}</span>}
+                    {narrowed && <button type="button" onClick={showEveryone} className="jb-act jb-act-line" style={{ padding: '6px 12px', fontSize: 12.5 }}>Show every lead</button>}
                 </div>
             )}
 
@@ -435,7 +454,7 @@ const TeleQueue = ({ userProfile }) => {
                     <div className="flex flex-col items-center text-center py-6 gap-2">
                         <span aria-hidden="true" className="jb-pop w-14 h-14 rounded-full grid place-items-center text-[22px]" style={{ background: 'var(--t-sage)' }}><Ico e="✅" /></span>
                         <b className="text-[18px] font-extrabold">{ic(v0.queue.length ? 'Nothing for this choice' : (leads || []).length ? 'All caught up' : 'No leads with you yet')}</b>
-                        <p className="text-[13.5px] max-w-[420px]" style={{ color: 'var(--muted)' }}>{ic(v0.queue.length ? `${v0.queue.length} leads are still in your queue. Tap Everything above to see them.` : (leads || []).length ? 'Nobody is due for a call right now. Call-backs come back here on their day.' : 'New leads show here as soon as your Manager shares a campaign with you.')}</p>
+                        <p className="text-[13.5px] max-w-[420px]" style={{ color: 'var(--muted)' }}>{ic(v0.queue.length ? `${v0.queue.length} leads are still in your queue. Tap Show every lead above to see them.` : (leads || []).length ? 'Nobody is due for a call right now. Call-backs come back here on their day.' : 'New leads show here as soon as your Manager shares a campaign with you.')}</p>
                         {(leads || []).length > 0 && (
                             <div className="flex flex-wrap justify-center gap-2 mt-1">
                                 <button type="button" className="jb-act jb-act-line" onClick={() => setView('FOLLOW')}><Ico e="⏰" /> See follow-ups</button>
@@ -446,7 +465,7 @@ const TeleQueue = ({ userProfile }) => {
                 </Card>
             ) : (
                 // TeleCRM-style lead view (Aditya, 21 Dec 2026), see CallScreen.jsx.
-                <CallScreen cur={cur} queue={v.queue} later={v.later.length} calling={calling} onSelect={setSelId} onDial={dial}
+                <CallScreen cur={cur} queue={v.queue} later={v.later.filter(l => !v.queue.includes(l)).length} calledToday={v.doneIds.has(cur.id)} calling={calling} onSelect={setSelId} onDial={dial}
                     onLog={(l) => setSheet({ lead: l, started: null })}
                     onRate={async (r) => { try { await setTeleRating(cur, r, userProfile); } catch (e) { console.error(e); toast('⚠️', 'Could not save the rating.'); } }} />
             )}

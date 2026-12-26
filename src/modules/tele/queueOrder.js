@@ -14,6 +14,8 @@
 // 3. Leads already called that have no call-back date, oldest call first.
 // A lead called in the last hour with a call-back for "today" (no time)
 // waits that hour, so it does not jump straight back to the top.
+import { matches, scoreOf, EMPTY, activeCount } from './leadFilters.js';
+
 const msOf = (v) => (v?.toMillis ? v.toMillis() : v?.seconds ? v.seconds * 1000 : typeof v === 'number' ? v : v ? new Date(v).getTime() || 0 : 0);
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const startOfDay = (ms) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -62,4 +64,39 @@ export const orderQueue = (leads, now, isOpen = () => true, lastKind = null) => 
     fresh.forEach(l => { kind[l.id] = 'FRESH'; });
     recall.forEach(l => { kind[l.id] = 'RECALL'; });
     return { queue, due: isDue.length, fresh: fresh.length, later, kind, dueIds: new Set(isDue.map(l => l.id)) };
+};
+
+// The queue narrowed to what the caller chose (Aditya, 26 Dec 2026: with
+// "Interested" chosen, the second call was a lead of another stage).
+// A stage or a My leads filter lists EVERY open lead that fits, not only the
+// ones due now: due leads first, then later call-backs (soonest first), and
+// leads already called today last (doneIds). Without them the queue is as is.
+export const narrowQueue = (q, { part = 'ALL', stage = '', fx = null, byScore = false } = {}, now = Date.now(), isOpen = () => true) => {
+    const filters = fx && activeCount(fx) > 0 ? fx : null;
+    const stageOf = (l) => l.stage || 'NEW';
+    const openStage = (s) => isOpen(s || 'NEW');
+    let list = q.queue;
+    const doneIds = new Set();
+    if (stage || filters) {
+        const day = startOfDay(now);
+        const done = q.later.filter(l => msOf(l.lastCallAt) >= day).sort((x, y) => msOf(x.lastCallAt) - msOf(y.lastCallAt));
+        done.forEach(l => doneIds.add(l.id));
+        const waiting = q.later.filter(l => !doneIds.has(l.id)).sort((x, y) => String(x.nextFollowUp).localeCompare(String(y.nextFollowUp)));
+        list = [...list, ...waiting, ...done];
+    }
+    list = list.filter(l => (part === 'ALL'
+        || (part === 'NEW' && !Number(l.callCount || 0))
+        || (part === 'DUE' && q.dueIds.has(l.id))
+        || (part === 'STALE' && matches(l, { ...EMPTY, lastCall: 'NOT3' }, now, openStage)))
+        && (!stage || stageOf(l) === stage)
+        && (!filters || matches(l, filters, now, openStage)));
+    if (byScore) list = list.slice().sort((a, b) => (doneIds.has(a.id) - doneIds.has(b.id)) || (scoreOf(b) ?? -1) - (scoreOf(a) ?? -1));
+    return { ...q, queue: list, doneIds };
+};
+
+// The lead to call after `id` in a narrowed list: the one below it, else back
+// to the top for skipped ones. Never one already called today; null when done.
+export const nextInList = (list, id, doneIds = new Set()) => {
+    const i = list.findIndex(l => l.id === id);
+    return [...list.slice(i + 1), ...list.slice(0, Math.max(0, i))].find(l => l.id !== id && !doneIds.has(l.id)) || null;
 };

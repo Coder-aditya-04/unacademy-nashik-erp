@@ -42,3 +42,29 @@ test('ratingText and tele activity conversion', () => {
     assert.equal(t[0].role, 'Telecaller');
     assert.equal(t[0].talkSeconds, 40);
 });
+
+// 27 Dec 2026: a BDE could not move a telecalling lead to a counsellor. The
+// old TeleCRM history has entries with no stage, and Firestore refuses a
+// whole save when one field is undefined.
+test('old TeleCRM history moves to the lead with no undefined field', () => {
+    const label = (s) => ({ NATC: 'NATC' }[s] || s);
+    const t = fromTeleActivity([
+        { type: 'NOTE', old: true, note: 'Form: NEET', by: 'Chetan', at: 1 },
+        { type: 'CALL', old: true, direction: 'OUT', result: 'NO_ANSWER', talkSeconds: 0, by: 'Chetan', at: 2 },
+        { type: 'CALL', old: true, direction: 'IN', result: 'MISSED', talkSeconds: 0, by: 'Chetan', at: 3 },
+        { type: 'STAGE', old: true, stage: 'NATC', from: 'NEW', note: 'TeleCRM: New → NATC', by: 'Chetan', at: 4 },
+        { type: 'TASK', old: true, note: 'Call again', by: 'Chetan', at: 5 },
+        { type: 'CALL', by: 'Chetan', at: 6 },
+        { type: 'NOTE', restored: true, note: 'Brought back from Archived', by: 'Manager', at: 7 },
+        { type: 'RATING', to: { stars: 2 }, from: undefined, at: 8 },
+        { type: 'HANDOVER', to: 'Pooja', at: 9 },
+        { note: 'very old entry' },
+    ], label);
+    t.forEach((e, i) => Object.entries(e).forEach(([k, v]) => assert.notEqual(v, undefined, `entry ${i} field ${k}`)));
+    assert.deepEqual(t.slice(0, 5).map(e => [e.type, e.result, e.date]), [
+        ['NOTE', 'Telecalling remark', 1], ['CALL', 'No answer', 2], ['CALL', 'Missed call from them', 3],
+        ['STATUS', 'NATC', 4], ['TASK', 'Follow-up task', 5],
+    ]);
+    // Only real calls count as calls.
+    assert.equal(t.filter(e => e.type === 'CALL').length, 4);
+});

@@ -661,13 +661,19 @@ export const importCallHistory = async (byLead, centerId, onProgress = () => {})
 // front desk, counsellor or BDE moves the telecalling lead straight to
 // Admissions as visited, with one counsellor. All calls and remarks go along,
 // and the telecaller keeps the credit (telecaller = the lead's caller).
-// extra: fields for the Admissions lead, e.g. the front desk's walk-in queue.
+// extra: fields for the Admissions lead, e.g. the front desk's walk-in queue
+// or what a BDE wrote in the New enquiry form.
+// A BDE meets students outside the centre, so their move is not written as a
+// centre visit on the enquiry (Aditya, 27 Dec 2026).
 export const walkInFromTele = async (tele, counsellor, user, extra = {}) => {
     if (!counsellor?.uid) throw new Error('Pick the counsellor who will meet the parents.');
     if (tele.promotedLeadId) return { id: tele.promotedLeadId, linked: true };
     const at = Timestamp.now();
     const who = user?.name || 'Team';
-    const entry = { type: 'VISIT', result: 'Came to the centre (walk-in)', note: `Parents came without a booked visit. Sent to ${counsellor.name} by ${who}.`, date: at, by: who, byId: user?.uid || 'unknown', role: user?.role || 'Staff' };
+    const isBde = String(user?.role || '').toUpperCase() === 'BDE';
+    const entry = { ...(isBde
+        ? { type: 'ASSIGN', result: `Counsellor: ${counsellor.name}`, note: `BDE ${who} met them outside and moved the lead from telecalling.` }
+        : { type: 'VISIT', result: 'Came to the centre (walk-in)', note: `Parents came without a booked visit. Sent to ${counsellor.name} by ${who}.` }), date: at, by: who, byId: user?.uid || 'unknown', role: user?.role || 'Staff' };
     const earlier = fromTeleActivity(tele.activity || [], (s) => STAGE[s]?.label || s);
     const stage = tele.stage === 'VISIT_AGREED' ? 'VISIT_AGREED' : 'VISIT_PENDING';
     const assign = { assignedTo: counsellor.uid, assignedByName: counsellor.name, assignedToName: counsellor.name };
@@ -682,7 +688,7 @@ export const walkInFromTele = async (tele, counsellor, user, extra = {}) => {
         const ref = doc(collection(db, 'leads'));
         leadId = ref.id;
         batch.set(ref, {
-            studentName: tele.studentName || '', phone: tele.phone, ...(tele.parentPhone ? { parentPhone: tele.parentPhone } : {}),
+            studentName: tele.studentName || '', phone: String(tele.phone || '').replace(/\D/g, '').slice(-10), ...(tele.parentPhone ? { parentPhone: tele.parentPhone } : {}),
             centerId: tele.centerId || '', courseInterest: tele.courseInterest || '', currentClass: tele.currentClass || '',
             school: tele.school || '', ...(tele.score ? { unsatScore: String(tele.score) } : {}), source: 'Telecalling', sourceDetails: tele.campaignName || tele.uploadName || '',
             ...(tele.campaignId ? { campaignId: tele.campaignId, campaignName: tele.campaignName || '' } : {}),

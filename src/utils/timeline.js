@@ -2,6 +2,7 @@
 // fee entry. Everything that happens is appended to the lead's `timeline`
 // array (calls, stage moves, edits, rating, payments synced from Accounts),
 // so anyone who can open the student sees the same story. Pure functions.
+import { resultOf } from '../modules/tele/constants.js';
 
 const toMs = (v) => {
     if (!v) return null;
@@ -80,11 +81,24 @@ export const buildTimeline = ({ lead, admission } = {}) => {
 };
 
 // Converts telecalling activity into lead timeline entries (on promotion).
-export const fromTeleActivity = (activity = [], stageLabel = (s) => s) => activity.map(a => (a.type === 'RATING' ? a : a.type === 'HANDOVER' ? {
-    type: 'ASSIGN', result: `Telecaller: ${a.to}`, note: `Given from ${a.from} for a fresh call`, date: a.at, by: a.by || 'Manager', role: a.role || 'Manager',
-} : a.type === 'VISIT' ? {
-    type: 'VISIT', result: 'Parents visited the centre', note: a.note || '', date: a.at, by: a.by || 'Manager', role: a.role || 'Manager',
-} : {
-    type: 'CALL', ...(a.callId ? { callId: a.callId } : {}), result: stageLabel(a.stage), note: a.note || '', date: a.at, by: a.by || 'Telecaller', role: 'Telecaller',
-    ...(a.talkSeconds ? { talkSeconds: a.talkSeconds } : {}),
-}));
+// Every kind of entry needs its own words: old TeleCRM history has calls,
+// remarks and tasks with no stage, and one undefined field makes Firestore
+// refuse the whole move (Aditya, 27 Dec 2026).
+const noUndefined = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+const fromTele = (a, stageLabel) => {
+    const base = { note: a.note || '', date: a.at, by: a.by || 'Telecaller', role: a.role || 'Telecaller' };
+    const stage = a.stage ? `${stageLabel(a.stage) || a.stage}` : '';
+    switch (a.type) {
+        case 'RATING': return a;
+        case 'HANDOVER': return { type: 'ASSIGN', result: `Telecaller: ${a.to || 'Not written'}`, note: `Given from ${a.from || 'Nobody'} for a fresh call`, date: a.at, by: a.by || 'Manager', role: a.role || 'Manager' };
+        case 'VISIT': return { ...base, type: 'VISIT', result: 'Parents visited the centre', by: a.by || 'Manager', role: a.role || 'Manager' };
+        case 'STAGE': return { ...base, type: 'STATUS', result: stage || 'Stage changed' };
+        case 'NOTE': return { ...base, type: 'NOTE', result: 'Telecalling remark' };
+        case 'TASK': return { ...base, type: 'TASK', result: 'Follow-up task' };
+        default: return {
+            ...base, type: 'CALL', role: 'Telecaller', result: stage || resultOf(a).label || 'Call',
+            ...(a.callId ? { callId: a.callId } : {}), ...(a.talkSeconds ? { talkSeconds: a.talkSeconds } : {}),
+        };
+    }
+};
+export const fromTeleActivity = (activity = [], stageLabel = (s) => s) => activity.map(a => noUndefined(fromTele(a, stageLabel)));

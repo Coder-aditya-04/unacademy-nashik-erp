@@ -152,8 +152,10 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
             setDuplicateWarning({
                 type: 'PHONE', rows, phone: value,
                 name: r.name, assignedTo: r.owner,
-                // A telecalling lead not on Admissions yet can be moved there.
-                tele: found.teles.find(t => !t.promotedLeadId && rows.some(x => x.kind === 'TELE' && x.id === t.id)) || null,
+                // Every number is in telecalling, so that alone never blocks a new
+                // enquiry: the lead moves to a counsellor. Only a number already
+                // on Admissions is a duplicate (Aditya, 27 Dec 2026).
+                tele: rows.some(x => x.kind !== 'TELE') ? null : found.teles.find(t => !t.promotedLeadId && rows.some(x => x.kind === 'TELE' && x.id === t.id)) || null,
             });
         } else setDuplicateWarning(prev => (prev?.type === 'PHONE' ? null : prev));
     };
@@ -190,17 +192,39 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
     // moves to a counsellor's Admissions with its calls and caller credit.
     const [walking, setWalking] = useState(false);
     const meCounsellor = ['COUNSELOR', 'COUNSELLOR'].includes(String(userProfile?.role || '').toUpperCase());
+    // Who brought it: a BDE's own enquiry shows in their list and counts for them.
+    const broughtBy = () => (formData.bdeId ? { bdeId: formData.bdeId, bdeName: formData.bdeName || '' } : {});
+    // What was typed in the form goes on top of what telecalling already had.
+    const typedDetails = (tele) => {
+        const text = (v) => String(v || '').trim();
+        const samePhone = String(tele.phone || '').replace(/\D/g, '').slice(-10) === formData.phone;
+        const d = {
+            studentName: text(formData.studentName), courseInterest: formData.course, board: formData.board, currentStandard: formData.currentStandard,
+            address: text(formData.address), city: text(formData.city), remarks: text(formData.remarks), aadhar: text(formData.aadhar),
+            school: text(formData.school), location: text(formData.location),
+            // Found by the parent's number: keep both numbers telecalling has.
+            parentPhone: samePhone ? formData.parentPhone : '',
+        };
+        return Object.fromEntries(Object.entries(d).filter(([, v]) => v));
+    };
+    const moveTele = async (tele, c, details = {}) => {
+        try {
+            await walkInFromTele(tele, { uid: c.uid, name: c.name }, userProfile, { ...details, ...broughtBy(), status: 'ASSIGNED' });
+            setDuplicateWarning(null);
+            await ask({ title: 'Moved to Admissions', body: `${details.studentName || tele.studentName || 'This lead'} is now with ${c.name} in Admissions. The calls so far stay on the lead.` });
+            if (onSuccess) onSuccess();
+        } catch (e) {
+            console.error(e);
+            await ask({ title: 'Could not move this lead', body: e?.code === 'permission-denied'
+                ? 'This lead belongs to another centre\u2019s telecalling. Ask that centre\u2019s Manager to move it.' : e.message || 'Try again.' });
+        }
+    };
     const takeTele = async () => {
         const tele = duplicateWarning?.tele;
         const c = meCounsellor ? { uid: userProfile.uid, name: userProfile.name } : counselors.find(x => x.uid === formData.assignedTo);
         if (!tele || !c || walking) return;
         setWalking(true);
-        try {
-            await walkInFromTele(tele, { uid: c.uid, name: c.name }, userProfile, { status: 'ASSIGNED' });
-            setDuplicateWarning(null);
-            await ask({ title: 'Moved to Admissions', body: `${tele.studentName || 'This lead'} is now with ${c.name} in Admissions. The calls so far stay on the lead.` });
-            if (onSuccess) onSuccess();
-        } catch (e) { console.error(e); await ask({ title: 'Could not move this lead', body: e.message || 'Try again.' }); }
+        await moveTele(tele, c);
         setWalking(false);
     };
 
@@ -236,7 +260,9 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
         // 1. PHONE CHECK (Strict Block)
         // We re-verify with server to ensure no "state mismatch" allows a duplicate through.
         const phoneCheck = await checkLeadExists(formData.phone, 'PHONE');
-        if (phoneCheck.exists) {
+        // Only in telecalling: not a duplicate, saving moves that lead (below).
+        const teleHit = !isEditMode && phoneCheck.lead?.tele ? phoneCheck.lead : null;
+        if (phoneCheck.exists && !teleHit) {
             // Allow if it's the SAME lead (Edit Mode)
             const isSameLead = isEditMode && initialData && phoneCheck.lead.id === initialData.id;
 
@@ -284,6 +310,14 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
             if (userProfile?.role === 'BDE' && (!formData.location || !formData.school)) {
                 // Info: We allow lenient save based on user request but warn if needed.
             }
+        }
+
+        if (teleHit) {
+            const c = meCounsellor ? { uid: userProfile.uid, name: userProfile.name } : counselors.find(x => x.uid === formData.assignedTo);
+            if (c) await moveTele(teleHit, c, typedDetails(teleHit));
+            else await ask({ title: 'Pick a counsellor', body: 'This number is in telecalling. Pick the counsellor who will take it.' });
+            setLoading(false);
+            return;
         }
 
         const submissionData = { ...formData };
@@ -387,7 +421,7 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                     <div className="grid sm:grid-cols-2 gap-3">
                         <label className="block">{lbl('Student phone', true)}
                             <input required type="tel" inputMode="numeric" maxLength={10} placeholder="10-digit number" className="jb-input" value={formData.phone}
-                                style={phoneDup ? { boxShadow: '0 0 0 2px var(--late)' } : undefined}
+                                style={phoneDup && !duplicateWarning.tele ? { boxShadow: '0 0 0 2px var(--late)' } : undefined}
                                 onChange={(e) => {
                                     const val = e.target.value.replace(/\D/g, '');
                                     set('phone', val);
@@ -403,12 +437,12 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
                                 }} /></label>
                     </div>
                     {phoneDup && (
-                        <div role="alert" className="jb-pop flex items-start gap-3 p-3.5 rounded-2xl" style={{ background: 'var(--t-coral)' }}>
-                            <span aria-hidden="true" className="text-[20px]"><Ico e="⛔" /></span>
-                            <div className="text-[13px]"><b className="block text-[14px]">This number is already in the system</b>
+                        <div role="alert" className="jb-pop flex items-start gap-3 p-3.5 rounded-2xl" style={{ background: duplicateWarning.tele ? 'var(--t-butter)' : 'var(--t-coral)' }}>
+                            <span aria-hidden="true" className="text-[20px]"><Ico e={duplicateWarning.tele ? '📞' : '⛔'} /></span>
+                            <div className="text-[13px]"><b className="block text-[14px]">{ic(duplicateWarning.tele ? 'This number is in telecalling' : 'This number is already in the system')}</b>
                                 {ic(duplicateWarning.rows.length === 1 ? 'It was added before. Here is where it is now:' : `It is in ${duplicateWarning.rows.length} places. Here is where it is now:`)}
                                 <DupRecords rows={duplicateWarning.rows} />
-                                <span className="block mt-2">{ic(duplicateWarning.tele ? 'If the parents came to meet us, move it to Admissions. Its calls stay with it.' : 'Talk to the counsellor above instead of adding it again.')}</span>
+                                <span className="block mt-2">{ic(duplicateWarning.tele ? 'You can still add it. Pick a counsellor and send it now, or fill the form below and save. The lead moves to Admissions with its calls.' : 'Talk to the counsellor above instead of adding it again.')}</span>
                                 {duplicateWarning.tele && (
                                     <span className="flex flex-wrap gap-2 mt-2.5">
                                         {!meCounsellor && counselors.map(c => <button key={c.uid} type="button" onClick={() => set('assignedTo', c.uid)} aria-pressed={formData.assignedTo === c.uid} className="rounded-full px-3 py-[7px] text-[12.5px] font-semibold" style={chipStyle(formData.assignedTo === c.uid)}>{ic(c.name)}</button>)}
@@ -489,7 +523,7 @@ const AddLead = ({ userProfile, onSuccess, initialData = null, onClose }) => {
 
                 <div className="shrink-0 flex items-center justify-end gap-2 px-5 sm:px-6 py-4" style={{ borderTop: '1px solid var(--line)', background: 'var(--panel)' }}>
                     {onClose && <button type="button" onClick={onClose} className="jb-act jb-act-soft">Cancel</button>}
-                    <button type="submit" disabled={loading || phoneDup} className="jb-act jb-act-ink disabled:opacity-50">{ic(loading ? 'Saving…' : isEditMode ? 'Save changes' : 'Save enquiry')}</button>
+                    <button type="submit" disabled={loading || walking || (phoneDup && (isEditMode || !duplicateWarning.tele))} className="jb-act jb-act-ink disabled:opacity-50">{ic(loading ? 'Saving…' : isEditMode ? 'Save changes' : 'Save enquiry')}</button>
                 </div>
             </form>
         </div>

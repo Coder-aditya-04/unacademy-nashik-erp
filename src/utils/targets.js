@@ -58,6 +58,13 @@ export const talkTargetSec = (role, sessions = 0, targets = DEFAULT_TARGETS, uid
     return Math.max(0, base - Math.max(0, sessions) * t.sessionMin) * 60;
 };
 
+// Minutes a counsellor has already earned by counselling parents, in seconds.
+// They fill the ring like talk time does (Aditya, 28 Dec 2026: 2 parents were
+// counselled and the percent stayed at 6%, because the minutes only made the
+// target smaller). Never more than the whole target.
+export const creditSec = (role, sessions = 0, targets = DEFAULT_TARGETS, uid = null) =>
+    baseMin(role, uid, targets) * 60 - talkTargetSec(role, sessions, targets, uid);
+
 export const pctOf = (done, target) => (target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 100);
 
 export const dur = (sec) => {
@@ -147,7 +154,13 @@ export const buildBoard = ({ people = [], perf = [], calls = null, walkIns = [],
         const target = talkTargetSec(r.role, perDaySessions, targets, r.uid) * days;
         const todayTarget = talkTargetSec(r.role, r.todaySessions, targets, r.uid);
         const ownMin = Object.prototype.hasOwnProperty.call(cleanTargets(targets).people, r.uid);
-        return { ...r, baseMin: baseMin(r.role, r.uid, targets), ownMin, target, pct: pctOf(r.talk, target), todayTarget, todayPct: pctOf(r.todayTalk, todayTarget) };
+        const base = baseMin(r.role, r.uid, targets);
+        const credit = creditSec(r.role, perDaySessions, targets, r.uid) * days;
+        const todayCredit = creditSec(r.role, r.todaySessions, targets, r.uid);
+        return {
+            ...r, baseMin: base, ownMin, target, credit, pct: pctOf(r.talk + credit, base * 60 * days),
+            todayTarget, todayCredit, todayPct: pctOf(r.todayTalk + todayCredit, base * 60),
+        };
     });
 };
 
@@ -185,11 +198,11 @@ export const buildAlerts = ({ role, me = null, team = [], feesToday = [], newLea
         const share = expectedShare(now);
         if (me.todayTalk >= me.todayTarget) {
             out.push({ id: `target-done-${day}`, emoji: '🎉', tone: 'var(--t-sage)', title: 'Talk-time target done', body: `${dur(me.todayTalk)} today. Well done!`, route: '/staff/leaderboard' });
-        } else if (h >= 11 && me.todayTalk < me.todayTarget * share * 0.8) {
+        } else if (h >= 11 && me.todayPct < share * 80) {
             // One reminder per time slot: late morning, afternoon, evening.
             const slot = h < 14 ? 'am' : h < 17 ? 'pm' : 'eve';
             const left = me.todayTarget - me.todayTalk;
-            out.push({ id: `target-behind-${day}-${slot}`, emoji: '⏱️', tone: 'var(--t-butter)', title: `${dur(left)} of talk time still to go`, body: `You are at ${me.todayPct}% of today's ${dur(me.todayTarget)}${isCounsellor(role) && me.todaySessions ? ` (${me.todaySessions} parent${me.todaySessions > 1 ? 's' : ''} counselled counted)` : ''}.`, route: role === 'TELECALLER' ? '/staff/tele/queue' : '/staff/leaderboard' });
+            out.push({ id: `target-behind-${day}-${slot}`, emoji: '⏱️', tone: 'var(--t-butter)', title: `${dur(left)} of talk time still to go`, body: `You are at ${me.todayPct}% of today's ${dur(me.todayTarget + (me.todayCredit || 0))}${isCounsellor(role) && me.todaySessions ? ` (${me.todaySessions} parent${me.todaySessions > 1 ? 's' : ''} counselled counted)` : ''}.`, route: role === 'TELECALLER' ? '/staff/tele/queue' : '/staff/leaderboard' });
         }
     }
     if (me && team.length > 1) {

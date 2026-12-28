@@ -2,8 +2,10 @@
 // counselled and (for counsellors) admissions and money collected.
 import { useEffect, useMemo, useState } from 'react';
 import { subscribeCallers, subscribeBoardCalls, subscribePerf, subscribeTargets, subscribeWalkIns } from '../../services/perfService';
+import { subscribeCalls } from '../../services/teleService';
 import { getCachedAdmissions } from '../../services/cacheService';
 import { buildCounsellorReport } from '../../utils/counsellorReport';
+import { toMs } from '../../components/j/util';
 import { DEFAULT_TARGETS, buildBoard, periodDays, ymdLocal } from '../../utils/targets';
 
 const dayStartMs = (ymd) => new Date(`${ymd}T00:00:00`).getTime();
@@ -18,7 +20,10 @@ export const useTargets = () => {
 // withCalls: also read the saved calls (Manager / Director only; rules let
 // them read their centre's calls), so talk time shows even when a phone's
 // counter did not update.
-export const useBoard = ({ period = 'TODAY', centre = 'ALL', money = true, withCalls = false } = {}) => {
+// mine: a caller's own uid. Their own saved calls of today are read too (the
+// rules let everyone read their own), so their talk time is the same number
+// on the target ring and the Talk time tile (28 Dec 2026: 6m and 13m).
+export const useBoard = ({ period = 'TODAY', centre = 'ALL', money = true, withCalls = false, mine = null } = {}) => {
     const targets = useTargets();
     const [list, setList] = useState(null);
     const [perf, setPerf] = useState(null);
@@ -36,6 +41,8 @@ export const useBoard = ({ period = 'TODAY', centre = 'ALL', money = true, withC
     // Kept with the period it is for, so a switch of period never mixes in another period's calls.
     const callsKey = `${from}:${to}:${centre}`;
     useEffect(() => (withCalls ? subscribeBoardCalls(from, to, centre || 'ALL', (list) => setCalls({ key: callsKey, list })) : undefined), [from, to, centre, withCalls, callsKey]);
+    const [own, setOwn] = useState(null); // { today, list }
+    useEffect(() => (mine && !withCalls ? subscribeCalls(null, dayStartMs(today), (l) => setOwn({ today, list: l.map(c => ({ ...c, ms: toMs(c.startedAt) || 0 })) }), mine) : undefined), [mine, withCalls, today]);
     useEffect(() => {
         if (!money) return undefined;
         let live = true;
@@ -52,11 +59,11 @@ export const useBoard = ({ period = 'TODAY', centre = 'ALL', money = true, withC
         return buildBoard({
             people: list.filter(p => inCentre(p.centerId)),
             perf: perf.filter(p => inCentre(p.centerId) && list.some(x => x.uid === p.uid)),
-            calls: calls?.key === callsKey ? calls.list || [] : [],
+            calls: calls?.key === callsKey ? calls.list || [] : own?.today === today ? own.list : [],
             walkIns: walkIns.filter(w => inCentre(w.centerId || 'UN_COLLEGE')),
             money: m, targets, days, today,
         });
-    }, [list, perf, calls, callsKey, walkIns, admissions, centre, money, targets, days, from, to, today]);
+    }, [list, perf, calls, callsKey, own, walkIns, admissions, centre, money, targets, days, from, to, today]);
 
     return { rows, targets, from, to, days, loading: rows === null };
 };

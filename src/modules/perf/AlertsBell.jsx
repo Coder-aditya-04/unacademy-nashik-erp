@@ -43,7 +43,7 @@ const AlertsBell = ({ userProfile, hero = false }) => {
     const caller = isCaller(role);
     const counsellor = isCounsellor(role);
     const boss = role === 'MANAGER' || role === 'DIRECTOR';
-    const { rows } = useBoard({ period: 'TODAY', centre: userProfile?.centerId || 'ALL', money: counsellor });
+    const { rows } = useBoard({ period: 'TODAY', centre: userProfile?.centerId || 'ALL', money: counsellor, mine: caller ? uid : null });
     const [fees, setFees] = useState([]);
     const [newLeads, setNewLeads] = useState([]);
     const [now, setNow] = useState(() => new Date());

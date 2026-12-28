@@ -40,7 +40,9 @@ test('board adds calls, walk-in sessions and money per person', () => {
     const asha = rows.find(r => r.uid === 'c1');
     assert.equal(asha.sessions, 4);
     assert.equal(asha.todayTarget, 2 * 3600);
-    assert.equal(asha.todayPct, 50);
+    assert.equal(asha.todayPct, 67); // 1 h talk + 1 h for 4 parents, of 3 h
+    assert.equal(asha.pct, 67);
+    assert.equal(asha.todayCredit, 3600);
     assert.equal(asha.reason, 'Seminar at school');
     const neha = rows.find(r => r.uid === 'c2');
     assert.equal(neha.sessions, 0); // waiting is not a session yet
@@ -124,4 +126,12 @@ test('own daily talk time per person replaces the team value for that person onl
     const a = rows.find(r => r.uid === 't1'), b = rows.find(r => r.uid === 't2');
     assert.equal(a.ownMin, true); assert.equal(a.baseMin, 120); assert.equal(a.todayPct, 50);
     assert.equal(b.ownMin, false); assert.equal(b.baseMin, 180); assert.equal(b.todayPct, 33);
+});
+
+test('each parent counselled raises the percent (28 Dec 2026)', () => {
+    const today = '2026-12-28';
+    const pct = (n, talkSeconds = 419) => buildBoard({ today, targets: { counsellorMin: 180, sessionMin: 30 }, people: [{ uid: 'c1', name: 'H', role: 'COUNSELLOR' }],
+        perf: [{ uid: 'c1', day: today, talkSeconds, sessionsManual: n }] })[0].todayPct;
+    assert.deepEqual([0, 1, 2, 6, 9].map(n => pct(n)), [4, 21, 37, 100, 100]);
+    assert.equal(pct(2, 2 * 3600), 100); // the full target is reached at the same talk time as before
 });

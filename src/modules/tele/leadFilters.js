@@ -3,6 +3,7 @@
 // made and source, and pick an order. Pure helpers so they can be unit
 // tested (tests/unit/leadFilters.test.mjs) and shared by the Leads tab and
 // the Calling queue.
+import { VISITED } from './constants.js';
 const DAY = 864e5;
 const msOf = (v) => (v?.toMillis ? v.toMillis() : v?.seconds ? v.seconds * 1000 : typeof v === 'number' ? v : v ? new Date(v).getTime() || 0 : 0);
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -45,6 +46,56 @@ export const ratingChoices = (temps = []) => [
     { value: 'STAR3', label: '3+ stars' },
     { value: 'NONE', label: 'Not rated' },
 ];
+// Date filter: which date, then from / to (Aditya, 28 Dec 2026).
+export const DATE_KINDS = [
+    { value: '', label: 'Filter by date' },
+    { value: 'VISITED', label: 'Visited on' },
+    { value: 'BOOKED', label: 'Visit booked for' },
+    { value: 'CALLED', label: 'Last called on' },
+    { value: 'FOLLOW', label: 'Follow-up on' },
+    { value: 'ADDED', label: 'Lead added on' },
+];
+export const DATE_SPANS = [
+    { value: '', label: 'Any day' },
+    { value: 'TODAY', label: 'Today' },
+    { value: 'YESTERDAY', label: 'Yesterday' },
+    { value: 'TOMORROW', label: 'Tomorrow' },
+    { value: 'WEEK', label: 'Last 7 days' },
+    { value: 'MONTH', label: 'This month' },
+];
+export const spanDates = (span, now = Date.now()) => {
+    const d = new Date(now);
+    const day = (n) => ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime());
+    const r = {
+        TODAY: [day(0), day(0)], YESTERDAY: [day(-1), day(-1)], TOMORROW: [day(1), day(1)], WEEK: [day(-6), day(0)],
+        MONTH: [ymd(new Date(d.getFullYear(), d.getMonth(), 1).getTime()), ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0).getTime())],
+    }[span] || ['', ''];
+    return { dateFrom: r[0], dateTo: r[1] };
+};
+// The days the parents came to the centre (YYYY-MM-DD, oldest first): every
+// marked visit; without one, the day the lead first reached a "Visit done"
+// stage; for leads brought from TeleCRM, their centre visit date.
+export const visitDays = (l) => {
+    const acts = (l?.activity || []).filter(a => msOf(a?.at));
+    const marked = acts.filter(a => a.type === 'VISIT').map(a => msOf(a.at)).sort((a, b) => a - b);
+    if (marked.length) return [...new Set(marked.map(ymd))];
+    const staged = acts.filter(a => VISITED.includes(a.stage)).map(a => msOf(a.at));
+    if (staged.length) return [ymd(Math.min(...staged))];
+    return VISITED.includes(l?.stage) && l?.visitDate ? [String(l.visitDate).slice(0, 10)] : [];
+};
+const datesOf = (l, kind) => {
+    const day = (v) => (msOf(v) ? [ymd(msOf(v))] : []);
+    if (kind === 'VISITED') return visitDays(l);
+    if (kind === 'BOOKED') {
+        const d = followDay(l) || String(l.visitDate || '').slice(0, 10);
+        return ['VISIT_SCHEDULED', 'VISIT_RESCHEDULED'].includes(l.stage) && d ? [d] : [];
+    }
+    if (kind === 'CALLED') return day(l.lastCallAt);
+    if (kind === 'FOLLOW') return followDay(l) ? [followDay(l)] : [];
+    if (kind === 'ADDED') return l.importedCreatedOn ? [String(l.importedCreatedOn).slice(0, 10)] : day(l.createdAt);
+    return [];
+};
+
 export const SORTS = [
     { value: 'RECENT', label: 'Latest activity first' },
     { value: 'OLDEST_CALL', label: 'Longest without a call' },
@@ -52,8 +103,8 @@ export const SORTS = [
     { value: 'FOLLOW', label: 'Follow-up date' },
     { value: 'NEWEST', label: 'Newest added' },
 ];
-export const EMPTY = { lastCall: '', follow: '', calls: '', rating: '', scoreMin: '', scoreMax: '', source: '', cls: '', sort: 'RECENT' };
-export const activeCount = (x = {}) => ['lastCall', 'follow', 'calls', 'rating', 'scoreMin', 'scoreMax', 'source', 'cls'].filter(k => x[k] !== '' && x[k] != null).length;
+export const EMPTY = { lastCall: '', follow: '', calls: '', rating: '', scoreMin: '', scoreMax: '', source: '', cls: '', dateKind: '', dateFrom: '', dateTo: '', sort: 'RECENT' };
+export const activeCount = (x = {}) => ['lastCall', 'follow', 'calls', 'rating', 'scoreMin', 'scoreMax', 'source', 'cls', 'dateKind'].filter(k => x[k] !== '' && x[k] != null).length;
 
 const isOpen = (l, stageOpen) => (stageOpen ? stageOpen(l.stage || 'NEW') : true);
 export const followDay = (l) => (l?.nextFollowUp ? String(l.nextFollowUp).slice(0, 10) : '');
@@ -88,6 +139,12 @@ export const matches = (l, x = EMPTY, now = Date.now(), stageOpen = null) => {
     if (x.scoreMax !== '' && x.scoreMax != null && (s === null || s > Number(x.scoreMax))) return false;
     if (x.source && (l.uploadName || l.source || '') !== x.source) return false;
     if (x.cls && String(l.currentClass || '') !== x.cls) return false;
+    if (x.dateKind) {
+        const ds = datesOf(l, x.dateKind);
+        // "Visited, any day" also lists visits whose day was never saved.
+        const noDay = x.dateKind === 'VISITED' && !x.dateFrom && !x.dateTo && VISITED.includes(l.stage);
+        if (!noDay && !ds.some(d => (!x.dateFrom || d >= x.dateFrom) && (!x.dateTo || d <= x.dateTo))) return false;
+    }
     return true;
 };
 

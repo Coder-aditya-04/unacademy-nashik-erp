@@ -126,7 +126,7 @@ const TargetsEditor = ({ targets, userProfile }) => {
             <div className="grid sm:grid-cols-3 gap-4">
                 {field('telecallerMin', 'Telecaller', `min (${dur((Number(v.telecallerMin) || 0) * 60)})`)}
                 {field('counsellorMin', 'Counsellor', `min (${dur((Number(v.counsellorMin) || 0) * 60)})`)}
-                {field('sessionMin', 'Less per parent counselled', 'min')}
+                {field('sessionMin', 'Counted per parent counselled', 'min')}
             </div>
             <p className="text-[12.5px] mt-3" style={{ color: 'var(--muted)' }}>
                 Example: with {ic(Number(v.sessionMin) || 0)} min per session, a counsellor who counsels 4 parents in person needs {dur(Math.max(0, (Number(v.counsellorMin) || 0) - 4 * (Number(v.sessionMin) || 0)) * 60)} on the phone.
@@ -183,7 +183,7 @@ const PersonTargets = ({ list, targets, counsellor, userProfile }) => {
                     {sorted.map(r => <PersonRow key={r.uid} row={r} team={team} userProfile={userProfile} />)}
                 </ul>
             )}
-            {counsellor && <p className="text-[12.5px] mt-3" style={{ color: 'var(--muted)' }}>Parents counselled still take {ic(targets.sessionMin)} min each off a counsellor's own time.</p>}
+            {counsellor && <p className="text-[12.5px] mt-3" style={{ color: 'var(--muted)' }}>Each parent counselled still counts as {ic(targets.sessionMin)} min of a counsellor's own time.</p>}
         </Card>
     );
 };
@@ -267,7 +267,7 @@ const Leaderboard = ({ userProfile }) => {
     const [period, setPeriod] = useState('TODAY');
     const [who, setWho] = useState(role === 'TELECALLER' ? 'TELECALLER' : 'COUNSELLOR');
     const [sort, setSort] = useState('pct');
-    const { rows, targets, days } = useBoard({ period, centre, money: true, withCalls: boss });
+    const { rows, targets, days } = useBoard({ period, centre, money: true, withCalls: boss, mine: boss ? null : userProfile?.uid });
     const team = useMemo(() => (rows || []).filter(r => (who === 'COUNSELLOR') === isCounsellor(r.role)), [rows, who]);
     const list = useMemo(() => ranked(team, sort), [team, sort]);
     const me = list.find(r => r.uid === userProfile?.uid);
@@ -316,7 +316,7 @@ const Leaderboard = ({ userProfile }) => {
                     {boss && me && list.length > 1 && <Compare me={me} team={list} counsellor={counsellor} />}
 
                     {boss && <Card title={`${counsellor ? 'Counsellors' : 'Telecallers'} · ${PERIODS.find(p => p.value === period).label.toLowerCase()}`}
-                        sub={days > 1 ? `Target is ${days} days of each person's daily target` : `Team target today: ${dur((counsellor ? targets.counsellorMin : targets.telecallerMin) * 60)}${counsellor ? `, ${targets.sessionMin} min less per parent counselled` : ''}${team.some(r => r.ownMin) ? '. Some people have their own time.' : ''}`}
+                        sub={days > 1 ? `Target is ${days} days of each person's daily target` : `Team target today: ${dur((counsellor ? targets.counsellorMin : targets.telecallerMin) * 60)}${counsellor ? `, each parent counselled counts as ${targets.sessionMin} min` : ''}${team.some(r => r.ownMin) ? '. Some people have their own time.' : ''}`}
                         right={<div className="flex flex-wrap gap-1.5 justify-end">{SORTS[who].map(([k, label]) => (
                             <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className={`jb-act ${sort === k ? 'jb-act-ink' : 'jb-act-line'} !py-1.5 !px-3 text-[12.5px]`}>{ic(label)}</button>
                         ))}</div>}>
@@ -340,6 +340,7 @@ const Leaderboard = ({ userProfile }) => {
                                                     <td className="px-2 py-2.5"><span className="flex items-center gap-2"><span className="flex-1"><Bar value={r.pct} max={100} tone={r.pct >= 100 ? 'var(--ok)' : r.pct < 40 ? 'var(--late)' : 'var(--leaf, var(--ok))'} /></span><b className="tabular-nums w-10 text-right">{ic(r.pct)}%</b></span></td>
                                                     <td className="px-2 py-2.5 text-right tabular-nums">
                                                         <b>{dur(r.talk)}</b>
+                                                        {r.credit > 0 && <span className="block text-[11.5px] font-medium" title="Parents counselled count towards the target" style={{ color: 'var(--muted)' }}>+{dur(r.credit)} counselling</span>}
                                                         {r.estTalk > 0 && <span className="block text-[11.5px] font-medium" title="Timed on a laptop, not from the phone's call log, so it does not count to the target" style={{ color: 'var(--muted)' }}>~{dur(r.estTalk)} on laptop</span>}
                                                     </td>
                                                     {counsellor ? (
@@ -390,7 +391,7 @@ const Leaderboard = ({ userProfile }) => {
                                                 <Avatar name={r.name} size={32} />
                                                 <span className="flex-1 min-w-0">
                                                     <b className="block text-[13.5px] truncate">{ic(r.name)} <span className="font-semibold" style={{ color: 'var(--muted)' }}>· {ic(isCounsellor(r.role) ? 'Counsellor' : 'Telecaller')}</span></b>
-                                                    <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{dur(r.todayTalk)} of {dur(r.todayTarget)}{ic(r.reason ? ` · “${r.reason}”` : ' · no reason yet')}</span>
+                                                    <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{dur(r.todayTalk + r.todayCredit)} of {dur(r.todayTarget + r.todayCredit)}{ic(r.todayCredit > 0 ? ` (${dur(r.todayCredit)} counselling)` : '')}{ic(r.reason ? ` · “${r.reason}”` : ' · no reason yet')}</span>
                                                 </span>
                                                 <b className="tabular-nums" style={{ color: r.todayPct < 40 ? 'var(--late)' : 'var(--ink)' }}><Count value={r.todayPct} />%</b>
                                             </li>

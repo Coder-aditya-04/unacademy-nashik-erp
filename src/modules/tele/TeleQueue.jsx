@@ -25,7 +25,10 @@ import CallScreen from './CallScreen';
 import { Ico, ic } from '../../components/Ico';
 import { useLeadOptions, lostReasons } from '../../utils/leadOptions';
 import LeadFilterBar from './LeadFilterBar';
-import { applyFilters, activeCount, EMPTY as NO_FILTERS, scoreOf, daysSinceCall } from './leadFilters';
+import DateFilter from './DateFilter';
+import { useBoard } from '../perf/useBoard';
+import { dur } from '../../utils/targets';
+import { applyFilters, activeCount, EMPTY as NO_FILTERS, scoreOf, daysSinceCall, visitDays } from './leadFilters';
 import { orderQueue, narrowQueue, nextInList } from './queueOrder';
 const stageOpen = (s) => STAGE[s || 'NEW']?.open !== false;
 // Which part of the queue to call now (Aditya, 17 Dec 2026): everything in
@@ -49,6 +52,8 @@ const followGroups = (leads, now) => {
     ];
 };
 
+// z-[80]: it also opens from a lead's history panel (z-[70]) and used to come
+// up hidden behind it, so "Log a call" looked dead (28 Dec 2026).
 export const AfterCall = ({ lead, started: startedProp, number: numberProp, onClose, onSaved, user }) => {
     useLeadOptions();
     // Logged by hand ("Log a call", or the call was dialled outside the app):
@@ -155,12 +160,12 @@ export const AfterCall = ({ lead, started: startedProp, number: numberProp, onCl
     const chip = (on) => `jb-act ${on ? 'jb-act-ink' : 'jb-act-line'}`;
     return (
         <Layer>
-            <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center" style={{ background: 'rgba(20,28,24,.35)' }} onClick={onClose}>
+            <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center" style={{ background: 'rgba(20,28,24,.35)' }} onClick={onClose}>
                 <div className="jb-card jb-rise w-full sm:max-w-[560px] max-h-[92vh] overflow-y-auto" style={{ padding: 20, borderRadius: '24px 24px 0 0' }} onClick={e => e.stopPropagation()}>
                     <div className="flex items-start justify-between gap-3">
                         <div>
                             <h2 className="jb-h text-[19px]">How did the call go?</h2>
-                            <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{ic(lead.studentName)} · {ic(source === 'calllog' ? `talked ${mins(secs)} (from the phone's call log)` : source === 'reading' ? 'reading the talk time from the phone\'s call log…' : secs ? `about ${mins(secs)} away from the page` : 'logged by hand')}</p>
+                            <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{ic(lead.studentName)} · {ic(source === 'calllog' ? `talked ${mins(secs)} (from the phone's call log)` : source === 'reading' ? 'reading the talk time from the phone\'s call log…' : secs ? `about ${mins(secs)} since Call was pressed` : 'logged by hand')}</p>
                         </div>
                         <button type="button" onClick={onClose} className="jb-act jb-act-line" aria-label="Close"><Ico e="✕" /></button>
                     </div>
@@ -287,6 +292,13 @@ const TeleQueue = ({ userProfile }) => {
         });
         return () => { document.removeEventListener('visibilitychange', onVis); off(); };
     }, [calling, leads]);
+    // On a laptop the page never hides during a call, so nothing told the queue
+    // that the call was over and the form never opened (28 Dec 2026).
+    const finishCall = () => {
+        const lead = calling && (leads || []).find(l => l.id === calling.id);
+        if (lead) setSheet({ lead, started: calling.at, number: calling.number });
+        setCalling(null); away.current = null;
+    };
     const [comeBack, setComeBack] = useState(true);
     useEffect(() => { canComeBack().then(setComeBack); }, []);
 
@@ -295,6 +307,13 @@ const TeleQueue = ({ userProfile }) => {
         ...callTotals(calls, (stage) => STAGE[stage]?.hot),
     }), [calls]);
 
+
+    // The same talk time as the target ring: only the phone's call log counts.
+    // Calls timed on a laptop are shown beside it (the tile used to add them).
+    const { rows: board } = useBoard({ period: 'TODAY', centre: userProfile?.centerId || 'ALL', money: false, mine: uid });
+    const myDay = board?.find(r => r.uid === uid);
+    const phoneTalk = myDay ? myDay.todayTalk : calls.reduce((s, c) => s + (c.talkSource === 'calllog' ? Number(c.talkSeconds) || 0 : 0), 0);
+    const laptopTalk = calls.reduce((s, c) => s + (c.talkSource === 'estimate' ? Number(c.talkSeconds) || 0 : 0), 0);
 
     const dial = (l, number, e) => {
         away.current = null;
@@ -379,7 +398,7 @@ const TeleQueue = ({ userProfile }) => {
             <div className="jb-grid4">
                 <Tile tone="blue" emoji="📋" title="Left to call" value={<Count value={leftToCall} />} sub={`${(leads || []).length} leads with you`} />
                 <Tile tone="sage" emoji="📞" title="Calls today" value={<Count value={stats.n} />} sub={`${stats.conn} connected`} delay={60} />
-                <Tile tone="butter" emoji="⏱️" title="Talk time" value={talkLabel(stats.talk)} sub={calls.some(c => c.talkSource === 'calllog') ? "From the phone's call log" : inApp() ? 'From the call log after each call' : 'Estimated in the browser'} delay={120} />
+                <Tile tone="butter" emoji="⏱️" title="Talk time" value={dur(phoneTalk)} sub={laptopTalk >= 30 ? `From the phone's call log · ${talkLabel(laptopTalk)} more timed on a laptop, not counted` : "From the phone's call log"} delay={120} />
                 <Tile tone="coral" emoji="🕘" title="Work time" value={talkLabel(stats.work.active)} sub={stats.work.first ? `${timeLabel(stats.work.first)} – ${timeLabel(stats.work.last)} · ${stats.interested} interested` : 'Starts with your first call'} delay={180} />
             </div>
 
@@ -423,7 +442,7 @@ const TeleQueue = ({ userProfile }) => {
                             <button key={l.id} type="button" onClick={() => openFromMine(l)} className="jb-row w-full text-left flex items-center gap-2" style={{ padding: '8px 10px', borderRadius: 14, background: 'var(--cream)' }}>
                                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: STAGE[l.stage || 'NEW'].tone }} />
                                 <span className="flex-1 min-w-0"><b className="block text-[13px] truncate">{ic(l.studentName)}</b>
-                                    <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{ic(l.phone)} · {ic(STAGE[l.stage || 'NEW'].label)}{ic(l.callCount ? ` · called ${l.callCount}×` : '')}{ic(scoreOf(l) != null ? ` · UNSAT ${l.score || l.unsatScore}` : '')}{ic(stageOpen(l.stage) && (daysSinceCall(l, now) ?? 0) >= 3 ? ` · ${daysSinceCall(l, now)} days since last call` : '')}{ic(l.nextFollowUp ? ` · ⏰ ${l.nextFollowUp}` : '')}</span></span>
+                                    <span className="block text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>{ic(l.phone)} · {ic(STAGE[l.stage || 'NEW'].label)}{ic(l.callCount ? ` · called ${l.callCount}×` : '')}{ic(scoreOf(l) != null ? ` · UNSAT ${l.score || l.unsatScore}` : '')}{ic(stageOpen(l.stage) && (daysSinceCall(l, now) ?? 0) >= 3 ? ` · ${daysSinceCall(l, now)} days since last call` : '')}{ic(visitDays(l).length ? ` · visited ${dateLabel(new Date(visitDays(l).at(-1)).getTime())}` : '')}{ic(l.nextFollowUp ? ` · ⏰ ${l.nextFollowUp}` : '')}</span></span>
                                 <span className="text-[12px] font-bold">Open ›</span>
                             </button>
                         ))}
@@ -443,7 +462,8 @@ const TeleQueue = ({ userProfile }) => {
                         </select>
                     )}
                     <button type="button" aria-pressed={byScore} onClick={() => { setByScore(b => !b); setSelId(null); }} className={`jb-act ${byScore ? 'jb-act-ink' : 'jb-act-line'}`} style={{ padding: '6px 12px', fontSize: 12.5 }}><Ico e="🏅" /> Best UNSAT first</button>
-                    {activeCount(qFx) > 0 && <span className="jb-tag jb-tag-soft">My leads filters on</span>}
+                    <DateFilter value={qFx} onChange={(x) => { setQFx(x); setSelId(null); }} />
+                    {activeCount({ ...qFx, dateKind: '' }) > 0 && <span className="jb-tag jb-tag-soft">My leads filters on</span>}
                     {narrowed && <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{ic(`${leftToCall} to call${v.queue.length > leftToCall ? ` · ${v.queue.length - leftToCall} called today` : ''}`)}</span>}
                     {narrowed && <button type="button" onClick={showEveryone} className="jb-act jb-act-line" style={{ padding: '6px 12px', fontSize: 12.5 }}>Show every lead</button>}
                 </div>
@@ -465,7 +485,7 @@ const TeleQueue = ({ userProfile }) => {
                 </Card>
             ) : (
                 // TeleCRM-style lead view (Aditya, 21 Dec 2026), see CallScreen.jsx.
-                <CallScreen cur={cur} queue={v.queue} later={v.later.filter(l => !v.queue.includes(l)).length} calledToday={v.doneIds.has(cur.id)} calling={calling} onSelect={setSelId} onDial={dial}
+                <CallScreen cur={cur} queue={v.queue} later={v.later.filter(l => !v.queue.includes(l)).length} calledToday={v.doneIds.has(cur.id)} calling={calling ? { ...calling, name: (leads || []).find(l => l.id === calling.id)?.studentName } : null} onFinish={finishCall} onSelect={setSelId} onDial={dial}
                     onLog={(l) => setSheet({ lead: l, started: null })}
                     onRate={async (r) => { try { await setTeleRating(cur, r, userProfile); } catch (e) { console.error(e); toast('⚠️', 'Could not save the rating.'); } }} />
             )}

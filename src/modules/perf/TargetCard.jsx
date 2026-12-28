@@ -25,7 +25,7 @@ const Ring = ({ pct, size = 92, children }) => {
 
 const TargetCard = ({ userProfile, compact = false, hideBehind = false }) => {
     const toast = useToast();
-    const { rows, targets } = useBoard({ period: 'TODAY', centre: userProfile?.centerId || 'ALL', money: false });
+    const { rows, targets } = useBoard({ period: 'TODAY', centre: userProfile?.centerId || 'ALL', money: false, mine: userProfile?.uid });
     const [reason, setReason] = useState(null); // null = closed, string = editing
     const [busy, setBusy] = useState(false);
     const role = String(userProfile?.role || '').toUpperCase();
@@ -38,7 +38,7 @@ const TargetCard = ({ userProfile, compact = false, hideBehind = false }) => {
     const rank = ranked(team, 'pct').find(r => r.uid === me.uid)?.rank;
     const left = Math.max(0, me.todayTarget - me.todayTalk);
     const now = new Date();
-    const behind = !hideBehind && me.todayTarget > 0 && me.todayTalk < me.todayTarget * expectedShare(now) * 0.8 && now.getHours() >= 13;
+    const behind = !hideBehind && me.todayTarget > 0 && me.todayPct < expectedShare(now) * 80 && now.getHours() >= 13;
 
     const sendReason = async () => {
         if (!reason.trim()) return;
@@ -56,8 +56,8 @@ const TargetCard = ({ userProfile, compact = false, hideBehind = false }) => {
                     <span className="text-[10.5px] font-bold mt-0.5" style={{ color: 'var(--muted)' }}>of target</span>
                 </Ring>
                 <div className="flex-1 min-w-[180px]">
-                    <p className="text-[12px] font-bold uppercase tracking-wide" style={{ color: 'var(--muted)' }}><Ico e="⏱️" /> Talk time today</p>
-                    <p className="text-[24px] font-extrabold tracking-[-0.02em] tabular-nums leading-tight">{dur(me.todayTalk)} <span className="text-[15px] font-bold" style={{ color: 'var(--muted)' }}>of {dur(me.todayTarget)}</span></p>
+                    <p className="text-[12px] font-bold uppercase tracking-wide" style={{ color: 'var(--muted)' }}><Ico e="⏱️" /> {ic(me.todayCredit > 0 ? "Today's target" : 'Talk time today')}</p>
+                    <p className="text-[24px] font-extrabold tracking-[-0.02em] tabular-nums leading-tight">{dur(me.todayTalk + me.todayCredit)} <span className="text-[15px] font-bold" style={{ color: 'var(--muted)' }}>of {dur(me.todayTarget + me.todayCredit)}</span></p>
                     <p className="text-[13px] mt-0.5" style={{ color: 'var(--sub, var(--muted))' }}>
                         {ic(me.todayTarget === 0 ? 'No phone target today: the parents you counselled cover it.'
                             : left === 0 ? '🎉 Target done for today.'
@@ -65,7 +65,9 @@ const TargetCard = ({ userProfile, compact = false, hideBehind = false }) => {
                     </p>
                     {counsellor && (
                         <p className="text-[12.5px] mt-1" style={{ color: 'var(--muted)' }}>
-                            <Ico e="🧑‍🏫" /> {ic(me.todaySessions)} parent{ic(me.todaySessions === 1 ? '' : 's')} counselled today · each saved fee quote takes {ic(targets.sessionMin)} min off the {dur((me.baseMin ?? targets.counsellorMin) * 60)} target
+                            <Ico e="🧑‍🏫" /> {ic(me.todayCredit > 0
+                                ? `${dur(me.todayTalk)} talk time + ${dur(me.todayCredit)} for ${me.todaySessions} parent${me.todaySessions === 1 ? '' : 's'} counselled (${targets.sessionMin} min each)`
+                                : `${me.todaySessions} parents counselled today · each saved fee quote adds ${targets.sessionMin} min to your target`)}
                         </p>
                     )}
                 </div>

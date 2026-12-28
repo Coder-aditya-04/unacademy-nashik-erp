@@ -33,7 +33,7 @@ import { lostReasonRows, resultRows } from './reportData';
 import { groupOf } from './constants';
 import LeadFilterBar from './LeadFilterBar';
 import { splitLeads } from './sheet';
-import { applyFilters, EMPTY as NO_FILTERS, daysSinceCall } from './leadFilters';
+import { applyFilters, EMPTY as NO_FILTERS, daysSinceCall, visitDays } from './leadFilters';
 const stageOpen = (s) => STAGE[s || 'NEW']?.open !== false;
 
 const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round((s || 0) / 60)}m`);
@@ -93,6 +93,8 @@ export const LeadHistory = ({ lead, onClose, user }) => {
     const [tick, setTick] = useState(0);
     const [sheet, setSheet] = useState(null); // { started, number }
     const calling = useRef(null);
+    const [onCall, setOnCall] = useState(false); // shows "Call finished" (a laptop page never hides)
+    const finish = () => { if (calling.current) setSheet(calling.current); calling.current = null; setOnCall(false); };
     useEffect(() => {
         let live = true;
         fetchLeadCalls(lead.id, lead.centerId || '').then(r => live && setCalls(r)).catch(e => { console.error(e); if (live) setCalls([]); });
@@ -103,15 +105,16 @@ export const LeadHistory = ({ lead, onClose, user }) => {
         let away = false;
         const onVis = () => {
             if (document.hidden) { if (calling.current) away = true; return; }
-            if (calling.current && away) { setSheet(calling.current); calling.current = null; away = false; }
+            if (calling.current && away) { setSheet(calling.current); calling.current = null; away = false; setOnCall(false); }
         };
         document.addEventListener('visibilitychange', onVis);
-        const off = onCallEnded(() => { if (calling.current) { setSheet(calling.current); calling.current = null; } });
+        const off = onCallEnded(() => { if (calling.current) { setSheet(calling.current); calling.current = null; setOnCall(false); } });
         return () => { document.removeEventListener('visibilitychange', onVis); off(); };
     }, []);
     const call = (number, e) => {
         calling.current = { started: Date.now(), number };
-        if (inApp()) { e?.preventDefault(); phoneDial(number).catch(() => { calling.current = null; toast?.('⚠️', 'Could not start the call'); }); }
+        setOnCall(true);
+        if (inApp()) { e?.preventDefault(); phoneDial(number).catch(() => { calling.current = null; setOnCall(false); toast?.('⚠️', 'Could not start the call'); }); }
     };
     const events = useMemo(() => {
         const out = [];
@@ -186,6 +189,12 @@ export const LeadHistory = ({ lead, onClose, user }) => {
                             <Contact name={lead.studentName} phone={lead.phone} size="sm" />
                             <button type="button" className="jb-act jb-act-line" onClick={() => setSheet({ started: null, number: lead.phone })}><Ico e="✍️" /> Log a call</button>
                         </div>
+                        {onCall && (
+                            <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl px-3 py-2.5" style={{ background: 'var(--okbg)' }}>
+                                <span className="flex-1 min-w-[160px] text-[13px] font-semibold jb-pulse">On the call…</span>
+                                <button type="button" className="jb-act jb-act-ink" onClick={finish}>Call finished: update status</button>
+                            </div>
+                        )}
                         {lead.nextFollowUp && (
                             <p className="text-[13px] font-semibold rounded-2xl px-3 py-2 mt-3" style={{ background: pending ? 'var(--t-coral)' : 'var(--t-butter)' }}>
                                 <Ico e="⏰" /> {ic(`Next call promised for ${dateLabel(new Date(String(lead.nextFollowUp).slice(0, 10)).getTime())}${pending ? ': overdue, not called yet' : ''}`)}
@@ -428,7 +437,7 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                                     <tr key={l.id} style={{ borderTop: '1px solid var(--line)' }}>
                                         <td className="px-2 py-2"><input type="checkbox" aria-label={`Pick ${l.studentName || l.phone}`} checked={selSet.has(l.id)} onChange={() => setSel(x => (x.includes(l.id) ? x.filter(y => y !== l.id) : [...x, l.id]))} /></td>
                                         <td className="px-2 py-2"><button type="button" className="block text-left font-bold hover:underline" onClick={() => setHist(l)} title="See every call, remark and recording">{ic(l.studentName || 'No name')}</button><span className="text-[12px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic(l.phone)}{ic(l.school ? ` · ${l.school}` : '')}</span></td>
-                                        <td className="px-2 py-2"><Chip stage={l.stage} /></td>
+                                        <td className="px-2 py-2"><Chip stage={l.stage} />{visitDays(l).length > 0 && <span className="block text-[11.5px] mt-0.5" style={{ color: 'var(--muted)' }}>{ic(`Visited ${dateLabel(new Date(visitDays(l).at(-1)).getTime())}`)}</span>}</td>
                                         <td className="px-2 py-2">{l.assignedToName || <span style={{ color: 'var(--muted)' }}>Not given</span>}
                                             {(l.prevCallers || []).length > 0 && <span className="block text-[11.5px]" style={{ color: 'var(--muted)' }}>before: {l.prevCallers.map(p => p.name).join(', ')}</span>}</td>
                                         <td className="px-2 py-2 text-right tabular-nums font-bold">{ic(l.score || '—')}</td>

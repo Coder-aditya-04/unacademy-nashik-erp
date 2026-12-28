@@ -12,6 +12,7 @@ import { calculateFee, calculateInstallments, calculateRefunds } from '../utils/
 import { saveQuoteToHistory } from '../services/leadService';
 import { requestDiscount } from '../services/approvalService';
 import { fetchBatches, fetchRealBatchEnrollments } from '../services/batchService';
+import { centreIds } from '../services/scope';
 import { courseOptions, batchCodeFor, optionFor, COURSE_GROUPS } from '../utils/courseOptions';
 import { Card, Seg, Count, Avatar } from '../components/j';
 import { useToast } from '../components/j/context';
@@ -169,12 +170,17 @@ const MainCalculator = ({ center, userProfile }) => {
         }).catch(() => setEnquiries([]));
     }, [userProfile?.uid]);
 
-    // Batches and how many seats are taken.
+    // Batches and how many seats are taken, for one centre only: staff see
+    // their own centre, Director and Accounts the enquiry's centre or the one
+    // picked at the top. The list used to hold every centre's batches, so
+    // College Road counsellors could pick a Nashik Road batch (28 Dec 2026).
+    const picksCentre = ['DIRECTOR', 'ACCOUNTANT'].includes(String(userProfile?.role || '').toUpperCase());
+    const batchCentre = String((!isPrayas && picksCentre ? lead?.centerId || center?.id : isPrayas ? 'PRAYAS' : userProfile?.centerId || center?.id) || 'UN_COLLEGE').trim().toUpperCase();
     useEffect(() => {
         let live = true;
-        Promise.all([fetchBatches(), fetchRealBatchEnrollments(['DIRECTOR', 'ACCOUNTANT'].includes(String(userProfile?.role || '').toUpperCase()) ? undefined : userProfile?.centerId).catch(() => ({}))]).then(([b, e]) => { if (live) { setBatches(b || []); setEnrolled(e || {}); } }).catch(() => {});
+        Promise.all([fetchBatches(), fetchRealBatchEnrollments(batchCentre).catch(() => ({}))]).then(([b, e]) => { if (live) { setBatches(b || []); setEnrolled(e || {}); } }).catch(() => {});
         return () => { live = false; };
-    }, [userProfile?.role, userProfile?.centerId]);
+    }, [batchCentre]);
 
     // Director's answer on a discount above the limit.
     useEffect(() => {
@@ -225,11 +231,11 @@ const MainCalculator = ({ center, userProfile }) => {
     const parts = Number(data?.installments) || 0;
 
     const code = batchCodeFor(opt?.standard, key);
-    const centreBatches = batches.filter(b => !isPrayas ? (b.centerId || '') !== 'PRAYAS' : b.centerId === 'PRAYAS');
+    const centreBatches = batches.filter(b => centreIds(batchCentre).includes(String(b.centerId || '').trim().toUpperCase()));
     const matching = centreBatches.filter(b => (code && b.course === code) || (key && b.course === key));
     const ql = q.trim().toLowerCase();
     const shownOptions = options.filter(o => o.group === group && (!ql || o.label.toLowerCase().includes(ql)));
-    const batch = batches.find(b => b.id === batchId) || null;
+    const batch = centreBatches.find(b => b.id === batchId) || null;
 
     const pickEnquiry = (l) => {
         setName(l.studentName || ''); setPhone(l.parentPhone || l.phone || ''); setLeadId(l.id); setLead(l);

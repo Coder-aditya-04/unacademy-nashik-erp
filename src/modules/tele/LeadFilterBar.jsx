@@ -4,6 +4,7 @@
 import React, { useState } from 'react';
 import { Ico, ic } from '../../components/Ico';
 import { TEMPS } from '../../utils/timeline';
+import DateFilter from './DateFilter';
 import { LAST_CALL, FOLLOW, CALLS_MADE, SORTS, EMPTY, ratingChoices, activeCount, choices } from './leadFilters';
 
 const QUICK = [
@@ -34,6 +35,7 @@ const LeadFilterBar = ({ value, onChange, leads = [], compact = false }) => {
                     <button key={q.id} type="button" aria-pressed={on(x, q.patch)} onClick={() => toggle(q.patch)}
                         className={`jb-act ${on(x, q.patch) ? 'jb-act-ink' : 'jb-act-line'}`} style={chip}>{ic(q.label)}</button>
                 ))}
+                <DateFilter value={x} onChange={onChange} />
                 <button type="button" aria-expanded={more} onClick={() => setMore(m => !m)} className={`jb-act ${more ? 'jb-act-soft' : 'jb-act-line'}`} style={chip}>
                     <Ico e="🔎" /> {ic(more ? 'Fewer filters' : `More filters${n ? ` · ${n}` : ''}`)}
                 </button>

@@ -73,6 +73,27 @@ export const dur = (sec) => {
     return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
 };
 
+// Exact talk time, to the second: 45s, 14m 05s, 2h 05m 10s (Aditya, 2 Jan 2027).
+// dur() drops the seconds, so a 50-second call read as 0m.
+export const hms = (sec) => {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, '0');
+    return h ? `${h}h ${String(m).padStart(2, '0')}m ${x}s` : m ? `${m}m ${x}s` : `${s}s`;
+};
+
+// Talk time that counts to the target: read from the phone's call log, or
+// timed by the app on the phone when the call log gave nothing.
+export const countsTalk = (source) => source === 'calllog' || source === 'timer';
+
+// The app's own timer runs from dialling to hanging up, so it includes the
+// ringing. About 10 seconds come off for that. When nobody has said the call
+// was answered, a minute or less could be ringing only and counts as no talk.
+export const RING_SEC = 10;
+export const timerTalk = (offHook, answered) => {
+    const s = Math.max(0, Math.round(Number(offHook) || 0));
+    return answered || s > 60 ? Math.max(0, s - RING_SEC) : 0;
+};
+
 export const ymdLocal = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // First and last day (YYYY-MM-DD) of a leaderboard period.
@@ -126,10 +147,10 @@ export const buildBoard = ({ people = [], perf = [], calls = null, walkIns = [],
         const secs = Math.max(0, Math.min(4 * 3600, Math.round(Number(c.talkSeconds) || 0)));
         const r = rows.get(c.byUid);
         const x = dayOf(c.byUid, ymdLocal(new Date(ms)));
-        // Only the phone's call log is real talk time; a laptop's timer is shown apart.
-        if (c.talkSource === 'calllog') x.cTalk += secs; else if (c.talkSource === 'estimate') r.estTalk += secs;
+        // Only time measured on the phone is real talk time; a laptop's timer is shown apart.
+        if (countsTalk(c.talkSource)) x.cTalk += secs; else if (c.talkSource === 'estimate') r.estTalk += secs;
         if (!missed) { x.cCalls += 1; r.lastCallAt = Math.max(r.lastCallAt, ms); }
-        if (secs > 0 && c.talkSource === 'calllog') x.cConnected += 1;
+        if (secs > 0 && countsTalk(c.talkSource)) x.cConnected += 1;
     }
     for (const x of day.values()) {
         const r = rows.get(x.uid);

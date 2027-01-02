@@ -1,12 +1,19 @@
 // Calling from the ERP Android app (Capacitor). In a normal browser these
 // fall back to a tel: link and an estimated talk time.
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { App } from '@capacitor/app';
 import { ref, uploadString, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db, storage } from '../firebase';
 
 const KapPhone = registerPlugin('KapPhone');
 export const inApp = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+
+// Saved on every call, so the Manager sees who still has an old app or is
+// calling from the website ("web").
+let build = 'web';
+if (inApp()) { build = 'app'; App.getInfo().then(i => { build = i.version || 'app'; }).catch(() => {}); }
+export const appBuild = () => build;
 
 const tenDigits = (n) => String(n || '').replace(/\D/g, '').slice(-10);
 
@@ -27,6 +34,9 @@ export const onCallEnded = (cb) => {
 // "Display over other apps" lets the app open itself after a call.
 export const canComeBack = async () => (inApp() ? KapPhone.permissions().then(p => p.overlay !== false).catch(() => true) : true);
 export const openComeBackSettings = () => (inApp() ? KapPhone.openOverlaySettings().catch(() => {}) : Promise.resolve());
+
+export const phonePermissions = async () => (inApp() ? KapPhone.permissions().catch(() => null) : null);
+export const openAppSettings = () => (inApp() ? KapPhone.openAppSettings().catch(() => {}) : Promise.resolve());
 
 // Calls the app itself started, kept on the phone for a few hours, so the
 // call-log sync does not save them a second time as "dialled from the phone".
@@ -65,7 +75,7 @@ export const talkTimeFromLog = async (number, since) => {
     if (!inApp()) return null;
     try {
         const r = await KapPhone.lastCall({ number: tenDigits(number), since });
-        return r.found ? { talkSeconds: Number(r.talkSeconds) || 0, at: r.at, type: r.type } : { talkSeconds: 0, at: null, type: 'NOT_FOUND' };
+        return r.found ? { talkSeconds: Number(r.talkSeconds) || 0, longest: Number(r.longest) || Number(r.talkSeconds) || 0, at: r.at, type: r.type } : { talkSeconds: 0, at: null, type: 'NOT_FOUND' };
     } catch (e) {
         console.warn('call log', e);
         return null;
@@ -80,7 +90,7 @@ export const callActive = async () => {
 
 // Tells the app when a call started from a plain tel: link ends ("callEnded"),
 // without pulling the app to the front.
-export const watchCall = () => (inApp() ? KapPhone.watch({ bringBack: false }).catch(() => {}) : Promise.resolve());
+export const watchCall = (number) => (inApp() ? KapPhone.watch({ bringBack: false, number: tenDigits(number) }).catch(() => {}) : Promise.resolve());
 
 // The call's real talk time from the phone's call log (20 Dec 2026 fix).
 // The call log gets its row only once the call has ended, and many phones
@@ -89,6 +99,8 @@ export const watchCall = () => (inApp() ? KapPhone.watch({ bringBack: false }).c
 // while the call is still going (the person may open the app mid-call), then
 // keep looking for up to `patience` ms. Returns the talkTimeFromLog shape,
 // { type: 'NOT_FOUND' } when the row never came, or null without permission.
+// When the call log gives nothing but the app timed the call itself, it returns
+// { type: 'TIMER', offHook } instead (2 Jan 2027); see timerTalk in targets.js.
 export const waitForCallLog = async (number, since, { patience = 30000, isLive = () => true } = {}) => {
     if (!inApp()) return null;
     const giveUp = Date.now() + 3 * 3600000;
@@ -97,11 +109,13 @@ export const waitForCallLog = async (number, since, { patience = 30000, isLive =
     let r = null;
     for (let step = 0; isLive(); step++) {
         r = await talkTimeFromLog(number, since);
-        if (!r || r.type !== 'NOT_FOUND') return r;
+        if (!r) break;
+        if (r.type !== 'NOT_FOUND') return r;
         if (Date.now() >= end) break;
         await wait(step < 4 ? 1500 : 3000);
     }
-    return r;
+    const t = await KapPhone.callTimer({ number: tenDigits(number), since }).catch(() => null);
+    return t?.found ? { type: 'TIMER', offHook: Number(t.seconds) || 0, at: t.at, noLog: !r } : r;
 };
 
 const MIME = { m4a: 'audio/mp4', mp3: 'audio/mpeg', amr: 'audio/amr', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', '3gp': 'audio/3gpp', awb: 'audio/amr-wb' };

@@ -35,6 +35,11 @@
   .kap .app-hero label[title^="Academic year"] { background: rgba(255,255,255,.18) !important; box-shadow: none !important; color: #fff !important; height: 38px; }
   .kap .app-hero label[title^="Academic year"] select { background: transparent !important; color: #fff; }
   .kap .app-hero .app-search label { background: #fff !important; box-shadow: 0 6px 18px rgba(20,50,10,.18) !important; height: 46px; }
+  /* Each header row fades in with a transform, which makes it its own layer, and
+     the row below (year picker, dark switch) was drawn over the search results. */
+  .kap .app-hero .app-search { position: relative; z-index: 5; }
+  .kap .app-hero .app-search input:focus, .kap .app-hero .app-search input:focus-visible { outline: none !important; box-shadow: none !important; }
+  .kap .app-hero .app-search label:focus-within { outline: 2px solid rgba(255,255,255,.75); outline-offset: 2px; }
   .kap .app-hero-dot { position: absolute; top: 8px; right: 9px; width: 8px; height: 8px; border-radius: 999px; background: #FFC93C; box-shadow: 0 0 0 2px #3E8A22; }
   .kap .app-hero-in { animation: appHeroIn .5s cubic-bezier(.22,1,.36,1) both; }
   @keyframes appHeroIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }

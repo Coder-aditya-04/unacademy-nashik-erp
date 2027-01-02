@@ -6,6 +6,8 @@ import { db } from '../firebase';
 import { bumpPerf } from './perfService';
 import { shareLive } from './cacheService';
 import { rowReader } from './liveRows';
+import { appBuild } from './phone';
+import { countsTalk } from '../utils/targets';
 import {
     collection, doc, getDoc, getDocs, query, where, writeBatch, addDoc, updateDoc, onSnapshot,
     serverTimestamp, Timestamp, increment, arrayUnion, arrayRemove, limit, getCountFromServer, deleteDoc, startAfter, getDocsFromServer,
@@ -262,7 +264,7 @@ export const logCall = async (lead, c0, user) => {
         teleLeadId: lead.id, phone: lead.phone, studentName: lead.studentName || '', centerId: lead.centerId || '',
         by: user?.name || 'Team', byUid: user?.uid, startedAt, talkSeconds: Math.max(0, Math.round(c.talkSeconds || 0)),
         talkSource: c.talkSource || 'estimate', result: c.result, stageBefore: lead.stage || 'NEW', stage: c.stage,
-        note: (c.note || '').slice(0, 500), nextFollowUp: c.nextFollowUp || null, recordingPath: null,
+        note: (c.note || '').slice(0, 500), nextFollowUp: c.nextFollowUp || null, recordingPath: null, app: appBuild(),
         ...(c.lostReason ? { lostReason: c.lostReason } : {}),
         ...(lead.campaignId ? { campaignId: lead.campaignId } : {}),
         createdAt: serverTimestamp(),
@@ -280,8 +282,8 @@ export const logCall = async (lead, c0, user) => {
         batch.update(doc(db, TELE, lead.id), update);
         const queued = await savedOrQueued(batch.commit());
         // Today's talk-time target and the leaderboard. Only talk time read from
-        // the phone's call log counts; a browser estimate is not real talk time.
-        if (!c.noPerf) bumpPerf(user, { talkSeconds: call.talkSource === 'calllog' ? call.talkSeconds : 0, connected: c.result === 'CONNECTED', warm: !!STAGE[c.stage]?.hot && !STAGE[lead.stage || 'NEW']?.hot, at: c.startedAt || Date.now() })
+        // the phone's call log, or timed on the phone, counts; a browser estimate does not.
+        if (!c.noPerf) bumpPerf(user, { talkSeconds: countsTalk(call.talkSource) ? call.talkSeconds : 0, connected: c.result === 'CONNECTED', warm: !!STAGE[c.stage]?.hot && !STAGE[lead.stage || 'NEW']?.hot, at: c.startedAt || Date.now() })
             .catch(e => console.error('perf', e));
         return queued;
     };

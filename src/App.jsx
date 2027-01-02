@@ -2,7 +2,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { lazyPage } from './utils/freshBuild';
 import { setScopeUser } from './services/scope';
 import { resetForUser } from './services/cacheService';
-import { HashRouter, Routes, Route, Link, Navigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import { normaliseRole } from './utils/navItems';
 import { getAuth, onAuthStateChanged, signOut } from 'firebase/auth';
 import { getFirestore, doc, getDoc, getDocFromCache } from 'firebase/firestore'; // New imports
@@ -69,7 +69,12 @@ const NoAccess = () => (
   </div>
 );
 
+// A telecaller's own pages. Anything else (an enquiry on Admissions, the
+// admission form) goes back to the calling queue (Aditya, 2 Jan 2027).
+const TELECALLER_PAGES = ['/staff/dashboard', '/staff/tele/queue', '/staff/leaderboard', '/staff/missed-calls', '/staff/my-day', '/staff/chat', '/staff/profile'];
+
 const StaffLayout = ({ children, user, userProfile, handleLogout, currentCenter, setCurrentCenter }) => {
+  const { pathname } = useLocation();
   // SECURITY FIX: Explicitly handle unauthenticated state to prevent unauthorized access
   if (!user) {
     return (
@@ -108,6 +113,7 @@ const StaffLayout = ({ children, user, userProfile, handleLogout, currentCenter,
 
   const role = userProfile?.role?.toUpperCase();
   const isDirector = role === 'DIRECTOR';
+  if (role === 'TELECALLER' && !TELECALLER_PAGES.includes(pathname.replace(/\/+$/, ''))) return <Navigate to="/staff/tele/queue" replace />;
 
   return (
     // Every role has the academic-year picker (Aditya, 14 Dec 2026). Director,

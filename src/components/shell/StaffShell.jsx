@@ -223,7 +223,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                     <button type="button" onClick={handleLogout} className="app-hero-btn" aria-label="Log out"><LogOut className="w-[18px] h-[18px]" /></button>
                 </div>
                 <div className="app-hero-in app-search mt-3.5" style={{ animationDelay: '80ms' }}>
-                    <GlobalSearch role={role} centerId={userProfile?.centerId} className="w-full" />
+                    <GlobalSearch role={role} uid={userProfile?.uid} centerId={userProfile?.centerId} className="w-full" />
                 </div>
                 <div className="app-hero-in flex items-center gap-2 mt-2.5" style={{ animationDelay: '140ms' }}>
                     <p className="flex-1 min-w-0 text-[13px] font-bold truncate">{titleFor(pathname)}</p>
@@ -262,7 +262,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                     </p>
                     <div className="flex-1 sm:hidden" />
 
-                    <GlobalSearch role={role} centerId={userProfile?.centerId} className="hidden xl:block" />
+                    <GlobalSearch role={role} uid={userProfile?.uid} centerId={userProfile?.centerId} className="hidden xl:block" />
                     {/* Home, Accounts and Leaderboard have their own All / Nashik Road /
                         College Road switch, so the header centre box would be a second, clashing one. */}
                     {pathname.startsWith('/staff/accounts') || (isDirector && ['/staff/dashboard', '/staff/leaderboard'].includes(pathname)) ? null : isDirector ? (
@@ -295,7 +295,7 @@ const ShellInner = ({ children, userProfile, handleLogout, currentCenter, setCur
                 </div>
                 {/* Search, centre and year on small screens */}
                 <div className="xl:hidden px-4 sm:px-6 pb-3 flex flex-wrap md:flex-nowrap gap-2 max-w-[1320px] mx-auto">
-                    <GlobalSearch role={role} centerId={userProfile?.centerId} className={`min-w-0 ${isDirector ? 'basis-full md:basis-auto md:flex-1' : 'flex-1'}`} />
+                    <GlobalSearch role={role} uid={userProfile?.uid} centerId={userProfile?.centerId} className={`min-w-0 ${isDirector ? 'basis-full md:basis-auto md:flex-1' : 'flex-1'}`} />
                     {isDirector && !pathname.startsWith('/staff/accounts') && (
                         <select aria-label="Centre" value={currentCenter.id} onChange={(e) => setCurrentCenter(CENTERS[e.target.value])} className="md:hidden flex-1 min-w-0 px-3 h-[42px] rounded-full text-[13px] font-semibold" style={{ background: 'var(--panel)', boxShadow: '0 0 0 1px var(--line)', color: 'var(--ink)' }}>
                             <option value="UN_COLLEGE">College Road</option>

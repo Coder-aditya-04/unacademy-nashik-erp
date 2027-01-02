@@ -186,3 +186,34 @@ export const dayTimeline = (calls = []) => {
         return { ...c, gapMin: Math.round(gap / 60000), isBreak: gap > 15 * 60000 };
     });
 };
+
+// The booked visit: { day, time }. Kept as the lead's follow-up ("2027-01-05
+// 11:30"); leads brought from TeleCRM may have only a visit date.
+export const visitOn = (l) => {
+    const v = String(l?.nextFollowUp || l?.visitDate || '');
+    return { day: v.slice(0, 10), time: v.slice(11, 16) };
+};
+const BOOKED = ['VISIT_SCHEDULED', 'VISIT_RESCHEDULED'];
+// Visits by day: today, tomorrow, later, day passed but not marked, and came
+// in the last 7 days. A booked visit with no date sits with the passed ones,
+// so somebody picks a day for it.
+export const visitBuckets = (leads = [], now = Date.now()) => {
+    const d = new Date(now);
+    const day = (n) => ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime());
+    const today = day(0), tomorrow = day(1), week = day(-6);
+    const out = { TODAY: [], TOMORROW: [], LATER: [], PAST: [], CAME: [] };
+    for (const l of leads) {
+        if (BOOKED.includes(l.stage)) {
+            const v = visitOn(l).day;
+            out[!v || v < today ? 'PAST' : v === today ? 'TODAY' : v === tomorrow ? 'TOMORROW' : 'LATER'].push(l);
+        } else if (VISITED.includes(l.stage)) {
+            const last = visitDays(l).at(-1);
+            if (last && last >= week && last <= today) out.CAME.push(l);
+        }
+    }
+    const key = (l) => { const v = visitOn(l); return `${v.day || '0'} ${v.time || '99'}`; };
+    ['TODAY', 'TOMORROW', 'LATER'].forEach(k => out[k].sort((a, b) => key(a).localeCompare(key(b))));
+    out.PAST.sort((a, b) => key(b).localeCompare(key(a)));
+    out.CAME.sort((a, b) => visitDays(b).at(-1).localeCompare(visitDays(a).at(-1)));
+    return out;
+};

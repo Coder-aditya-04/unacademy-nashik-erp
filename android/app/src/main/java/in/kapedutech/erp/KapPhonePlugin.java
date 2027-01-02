@@ -271,8 +271,8 @@ public class KapPhonePlugin extends Plugin {
     /**
      * The recording for this call in the chosen folder. A file whose name has
      * the number wins. Otherwise, among the files saved from the call's start
-     * until 10 minutes after it ended, the one whose length is closest to the
-     * talk time (22 Dec 2026: before, only the newest file was tried, so a
+     * until 10 minutes after it ended, the one of about the right length that
+     * was saved closest to the end of the call (22 Dec 2026: before, only the newest file was tried, so a
      * later call's recording hid this one when the upload ran late).
      */
     private JSObject fromChosenFolder(long since, String want, long talk) {
@@ -293,8 +293,10 @@ public class KapPhonePlugin extends Plugin {
             long gap;
             if (talk > 0) {
                 long d = durationOf(h.uri);
-                if (d >= 0 && Math.abs(d - talk) > Math.max(15, talk / 4)) continue; // another call's recording
-                gap = d >= 0 ? Math.abs(d - talk) * 1000 + Math.abs(h.modified - since) / 1000 : Long.MAX_VALUE / 2;
+                // Another call's recording. Some recorders start at the dial tone, so
+                // a file may be up to a minute of ringing longer than the talk.
+                if (d >= 0 && (d < talk - Math.max(15, talk / 4) || d > talk + Math.max(75, talk / 4))) continue;
+                gap = Math.abs(h.modified - (since + talk * 1000)); // saved when this call ended
             } else {
                 gap = Math.abs(h.modified - since);
             }
@@ -360,10 +362,56 @@ public class KapPhonePlugin extends Plugin {
         watcher = null;
     }
 
+    // Our own call timer (Aditya, 2 Jan 2027): when the phone's call log cannot
+    // be read (permission off, or the phone never writes the row) talk time still
+    // counts, second by second. Android tells an app when the phone goes off the
+    // hook, not when the other side answers, so this includes the ringing.
+    private String watchNumber = "";
+    private long offhookAt = 0;
+    private static final int KEEP_TIMERS = 40;
+
+    private synchronized long stopTimer() {
+        if (offhookAt <= 0) return 0;
+        long seconds = Math.max(0, (System.currentTimeMillis() - offhookAt) / 1000);
+        try {
+            org.json.JSONArray old = new org.json.JSONArray(prefs().getString("timers", "[]"));
+            org.json.JSONArray keep = new org.json.JSONArray();
+            for (int i = Math.max(0, old.length() - KEEP_TIMERS + 1); i < old.length(); i++) keep.put(old.get(i));
+            keep.put(new org.json.JSONObject().put("n", watchNumber).put("at", offhookAt).put("s", seconds));
+            prefs().edit().putString("timers", keep.toString()).apply();
+        } catch (Exception ignored) { }
+        offhookAt = 0;
+        return seconds;
+    }
+
+    /** The timed call to this number since `since` (ms): { found, seconds, at }. */
+    @PluginMethod
+    public void callTimer(PluginCall call) {
+        String want = last10(call.getString("number", ""));
+        long since = call.getLong("since", 0L);
+        JSObject r = new JSObject();
+        r.put("found", false);
+        try {
+            org.json.JSONArray list = new org.json.JSONArray(prefs().getString("timers", "[]"));
+            for (int i = list.length() - 1; i >= 0; i--) {
+                org.json.JSONObject t = list.getJSONObject(i);
+                // A call belongs to this tap only if it began within 2 minutes of it.
+                if (!want.equals(t.optString("n")) || t.optLong("at") < since - 10000 || t.optLong("at") > since + 120000) continue;
+                r.put("found", true);
+                r.put("seconds", t.optLong("s"));
+                r.put("at", t.optLong("at"));
+                break;
+            }
+        } catch (Exception ignored) { }
+        call.resolve(r);
+    }
+
     private void onState(int state) {
+        if (state == TelephonyManager.CALL_STATE_OFFHOOK && offhookAt <= 0) offhookAt = System.currentTimeMillis();
         if (state == TelephonyManager.CALL_STATE_OFFHOOK || state == TelephonyManager.CALL_STATE_RINGING) { sawOffhook = true; return; }
         if (state == TelephonyManager.CALL_STATE_IDLE && sawOffhook) {
             sawOffhook = false;
+            stopTimer();
             stopWatch();
             new Handler(Looper.getMainLooper()).postDelayed(this::backToApp, 700);
         } else if (System.currentTimeMillis() > watchUntil) {
@@ -375,6 +423,7 @@ public class KapPhonePlugin extends Plugin {
         if (getPermissionState("phoneState") != PermissionState.GRANTED) return;
         stopWatch();
         sawOffhook = false;
+        offhookAt = 0;
         watchUntil = System.currentTimeMillis() + 3 * 60 * 60 * 1000L;
         try {
             tm = (TelephonyManager) getContext().getSystemService(Context.TELEPHONY_SERVICE);
@@ -435,6 +484,15 @@ public class KapPhonePlugin extends Plugin {
         } catch (Exception ignored) { }
     }
 
+    /** The app's page in phone Settings, where a refused permission is turned on. */
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
     @PluginMethod
     public void openOverlaySettings(PluginCall call) {
         try {
@@ -481,6 +539,7 @@ public class KapPhonePlugin extends Plugin {
     @PluginMethod
     public void watch(PluginCall call) {
         bringBack = call.getBoolean("bringBack", false);
+        watchNumber = last10(call.getString("number", ""));
         new Handler(Looper.getMainLooper()).post(this::watchCall);
         call.resolve();
     }
@@ -507,6 +566,7 @@ public class KapPhonePlugin extends Plugin {
         Intent i = new Intent(direct ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse("tel:" + clean));
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         bringBack = true;
+        watchNumber = last10(clean);
         new Handler(Looper.getMainLooper()).post(this::watchCall); // listeners need the main looper
         getContext().startActivity(i);
         JSObject r = new JSObject();
@@ -520,7 +580,11 @@ public class KapPhonePlugin extends Plugin {
         return d.length() > 10 ? d.substring(d.length() - 10) : d;
     }
 
-    /** Newest call-log entry for this number since `since` (ms). */
+    /**
+     * Talk time of the calls made to this number since `since` (ms). A call that
+     * dropped and was dialled again counts both parts (before, only the newest
+     * row), and a call back from the parent in that time is not taken for it.
+     */
     @PluginMethod
     public void lastCall(PluginCall call) {
         if (getPermissionState("callLog") != PermissionState.GRANTED) {
@@ -538,15 +602,24 @@ public class KapPhonePlugin extends Plugin {
                 // number (0 s) while this call's row was not written yet.
                 CallLog.Calls.DATE + " >= ?", new String[] { String.valueOf(since - 10000) }, CallLog.Calls.DATE + " DESC")) {
             if (c != null) {
+                long total = 0, longest = 0;
+                boolean made = false;
                 while (c.moveToNext()) {
                     if (!last10(c.getString(0)).equals(want)) continue;
-                    r.put("found", true);
-                    r.put("talkSeconds", c.getLong(1));
-                    r.put("at", c.getLong(2));
                     int type = c.getInt(3);
-                    r.put("type", type == CallLog.Calls.OUTGOING_TYPE ? "OUTGOING" : type == CallLog.Calls.INCOMING_TYPE ? "INCOMING" : type == CallLog.Calls.MISSED_TYPE ? "MISSED" : "OTHER");
-                    break;
+                    // Some phones use their own type numbers for a call made, so
+                    // only the ones that are surely not a call made are left out.
+                    if (type == CallLog.Calls.INCOMING_TYPE || type == CallLog.Calls.MISSED_TYPE || type == CallLog.Calls.REJECTED_TYPE
+                        || type == CallLog.Calls.BLOCKED_TYPE || type == CallLog.Calls.VOICEMAIL_TYPE) continue;
+                    total += c.getLong(1);
+                    longest = Math.max(longest, c.getLong(1));
+                    if (made) continue;
+                    made = true;
+                    r.put("found", true);
+                    r.put("at", c.getLong(2)); // newest first
+                    r.put("type", "OUTGOING");
                 }
+                if (made) { r.put("talkSeconds", total); r.put("longest", longest); }
             }
         } catch (SecurityException e) {
             call.reject("Call log blocked: " + e.getMessage());
@@ -700,7 +773,9 @@ public class KapPhonePlugin extends Plugin {
     public void findRecording(PluginCall call) {
         long since = call.getLong("since", 0L);
         String want = last10(call.getString("number", ""));
-        long talk = call.getLong("talkSeconds", 0L);
+        // A small number from the web layer arrives as an Integer, and getLong()
+        // then gives the default: the length check below never ran (2 Jan 2027).
+        long talk = call.getInt("talkSeconds", 0);
         // 1. The folder the user chose in the app (most reliable on Android 11+).
         try {
             JSObject chosen = fromChosenFolder(since, want, talk);

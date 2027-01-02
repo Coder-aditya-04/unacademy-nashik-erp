@@ -7,9 +7,9 @@
 import { App } from '@capacitor/app';
 import { addDoc, arrayUnion, collection, doc, getDoc, getDocsFromServer, increment, limit, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
-import { inApp, waitForCallLog, callActive, watchCall, onCallEnded, markDialled, wasDialled, uploadRecording, retryRecordings, ensurePermissions, recentIncoming } from './phone';
+import { inApp, waitForCallLog, callActive, watchCall, onCallEnded, markDialled, wasDialled, uploadRecording, retryRecordings, ensurePermissions, recentIncoming, appBuild } from './phone';
 import { bumpPerf, addTalk } from './perfService';
-import { isCaller, isCounsellor } from '../utils/targets';
+import { isCaller, isCounsellor, timerTalk } from '../utils/targets';
 
 export const CALL_LOGGED = 'kap-call-logged';
 let user = null;
@@ -43,13 +43,14 @@ const finish = async () => {
     const log = await waitForCallLog(p.phone, p.at, { patience: 30000 });
     finishing = false;
     const known = !!log && log.type !== 'NOT_FOUND';
-    if (!log) window.dispatchEvent(new CustomEvent(CALL_PERMISSION));
-    const talkSeconds = known ? Math.max(0, Math.round(log.talkSeconds || 0)) : 0;
+    const timed = log?.type === 'TIMER'; // the call log gave nothing: the app's own timer
+    if (!log || log.noLog) window.dispatchEvent(new CustomEvent(CALL_PERMISSION));
+    const talkSeconds = timed ? timerTalk(log.offHook, false) : known ? Math.max(0, Math.round(log.talkSeconds || 0)) : 0;
     try {
         const ref = await addDoc(collection(db, 'calls'), {
             kind: isCounsellor(user.role) ? 'COUNSELLOR' : 'STAFF', role: String(user.role || '').toUpperCase(), phone: String(p.phone).replace(/\D/g, '').slice(-10), studentName: p.name || '',
             centerId: user.centerId || '', by: user.name || 'Staff', byUid: user.uid,
-            startedAt: Timestamp.fromMillis(p.at), talkSeconds, talkSource: known ? 'calllog' : 'none',
+            startedAt: Timestamp.fromMillis(p.at), talkSeconds, talkSource: timed ? 'timer' : known ? 'calllog' : 'none', app: appBuild(),
             result: talkSeconds > 0 ? 'CONNECTED' : 'NO_ANSWER', note: '', recordingPath: null, createdAt: serverTimestamp(),
         });
         // The talk-time counter must never stop the recording upload.
@@ -57,7 +58,7 @@ const finish = async () => {
         window.dispatchEvent(new CustomEvent(CALL_LOGGED, { detail: { name: p.name, talkSeconds } }));
         // The phone's own call recorder file, so the Director can play it from
         // the laptop. When the call log could not be read, look for one anyway.
-        if (talkSeconds > 0 || !known) uploadRecording({ callId: ref.id, number: p.phone, since: p.at, uid: user.uid, talkSeconds })
+        if (talkSeconds > 0 || !known) uploadRecording({ callId: ref.id, number: p.phone, since: p.at, uid: user.uid, talkSeconds: timed ? 0 : log?.longest || talkSeconds })
             .then(u => { if (!u?.uploaded && talkSeconds > 0) window.dispatchEvent(new CustomEvent(REC_MISSING)); })
             .catch(e => console.error('recording', e));
     } catch (e) { console.error('call tracker', e); }
@@ -104,7 +105,7 @@ export const noteCall = ({ phone, name }) => {
     pending = { phone: String(phone), name, at: Date.now(), uid: user.uid };
     keepPending(pending);
     markDialled(phone, pending.at);
-    watchCall();
+    watchCall(phone);
 };
 
 // ---------------- Calls from the call log (Aditya, 6 Dec 2026) ----------------
@@ -193,7 +194,9 @@ export const syncIncoming = async () => {
                     // talk time and the recording (22 Dec 2026 fix).
                     claimed.add(fix.id);
                     await updateDoc(doc(db, 'calls', fix.id), { talkSeconds: talk, talkSource: 'calllog' }).catch(e => console.warn('talk fix', e));
-                    if (isCaller(u.role) && talk > 0) addTalk(u, talk, fix.ms || c.at).catch(e => console.error('perf', e));
+                    // What the app's own timer already counted is not counted again.
+                    const more = talk - (fix.talkSource === 'timer' ? Number(fix.talkSeconds) || 0 : 0);
+                    if (isCaller(u.role) && more > 0) addTalk(u, more, fix.ms || c.at).catch(e => console.error('perf', e));
                     if (talk > 0 && !fix.recordingPath) uploadRecording({ callId: fix.id, number: c.number, since: c.at, uid: u.uid, talkSeconds: talk }).catch(e => console.error('recording', e));
                     continue;
                 }
@@ -211,7 +214,7 @@ export const syncIncoming = async () => {
                 centerId: hit.lead.centerId || u.centerId || '', by: u.name || 'Staff', byUid: u.uid,
                 ...(hit.kind === 'tele' ? { teleLeadId: hit.lead.id } : { leadId: hit.lead.id }),
                 startedAt: at, talkSeconds: talk, talkSource: 'calllog', result,
-                note, recordingPath: null, createdAt: serverTimestamp(),
+                note, recordingPath: null, app: appBuild(), createdAt: serverTimestamp(),
             });
             if (hit.kind === 'tele') {
                 updateDoc(doc(db, 'tele_leads', hit.lead.id), {

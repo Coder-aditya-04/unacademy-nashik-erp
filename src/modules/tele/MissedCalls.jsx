@@ -61,7 +61,7 @@ const MissedCalls = ({ userProfile }) => {
                     <p className="jb-sub text-[14.5px] mt-1">{ic(boss ? 'Parents who rang a staff phone and nobody picked up. Call back the red ones first.' : 'Parents who rang your phone while you were busy. Call them back.')}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Seg size="sm" label="Days" options={RANGES} value={days} onChange={setDays} />
+                    <Seg size="sm" label="Days" options={RANGES} value={days} onChange={(d) => { setDays(d); if (Number(d) < 7 && show === 'OLD3') setShow('OPEN'); }} />
                     <Seg size="sm" label="Show" options={SHOW} value={show} onChange={(x) => { setShow(x); if (x === 'OLD3' && Number(days) < 30) setDays('30'); }} pillBg="var(--ink)" onInk="var(--on-ink)" />
                 </div>
             </div>
@@ -69,7 +69,7 @@ const MissedCalls = ({ userProfile }) => {
             <div className="jb-grid4">
                 <Tile tone="coral" emoji="📵" title="Not called back" value={<Count value={v.open.length} />} sub={v.open.length ? `Oldest waiting ${ago(Math.min(...v.open.map(c => c.ms)))}` : 'All done'} onClick={v.open.length ? () => setShow('OPEN') : undefined} />
                 <Tile tone="sage" emoji="✅" title="Called back" value={<Count value={v.backed.length} />} sub={v.avgBack != null ? `On average after ${v.avgBack < 60 ? `${v.avgBack} min` : `${Math.round(v.avgBack / 60)} h`}` : 'None yet'} delay={60} />
-                <Tile tone="butter" emoji="☎️" title="Waiting 3+ days" value={<Count value={v.old3} />} sub={`${v.missed.length} missed in ${RANGES.find(r => r.value === days)?.label}`} delay={120} onClick={() => { setShow('OLD3'); if (Number(days) < 30) setDays('30'); }} />
+                <Tile tone="butter" emoji="☎️" title="Waiting 3+ days" value={Number(days) < 7 ? '–' : <Count value={v.old3} />} sub={Number(days) < 7 ? 'Tap to check the last 30 days' : `${v.missed.length} missed in ${RANGES.find(r => r.value === days)?.label}`} delay={120} onClick={() => { setShow('OLD3'); if (Number(days) < 30) setDays('30'); }} />
                 <Tile tone="blue" emoji="👥" title={boss ? 'Staff who missed' : 'Your phone'} value={<Count value={boss ? v.people.length : v.missed.length} />} sub={boss ? 'Pick one below to see theirs' : 'Missed calls on this phone'} delay={180} />
             </div>
 
@@ -85,7 +85,8 @@ const MissedCalls = ({ userProfile }) => {
                 ) : (
                     <ul className="flex flex-col gap-2">
                         {v.shown.map(c => {
-                            const link = c.leadId ? `/staff/leads/${c.leadId}` : null;
+                            // A telecaller works in the calling queue, never on the Admissions screen.
+                            const link = c.teleLeadId && !boss && c.byUid === userProfile?.uid ? `/staff/tele/queue?lead=${c.teleLeadId}` : c.leadId && role !== 'TELECALLER' ? `/staff/leads/${c.leadId}` : null;
                             return (
                                 <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl px-3 py-2.5" style={{ background: c.back ? 'var(--cream)' : 'var(--t-coral)' }}>
                                     <Avatar name={c.studentName || c.p} size={34} />

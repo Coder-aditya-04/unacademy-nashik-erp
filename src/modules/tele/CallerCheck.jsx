@@ -16,6 +16,7 @@ import { callTotals, talkLabel, teamOfRole } from './callTeams.js';
 import { callerBook, dayTimeline, applyFilters, EMPTY } from './leadFilters';
 import { LeadHistory } from './TeleCrm';
 import { Ico, ic } from '../../components/Ico';
+import { hms } from '../../utils/targets';
 
 const mins = talkLabel;
 const stageOpen = (s) => STAGE[s || 'NEW']?.open !== false;
@@ -63,7 +64,7 @@ const CallerCheck = ({ person, calls = [], multiDay = false, onPrev, onNext, onC
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
                 <Stat k="Calls" v={ic(mine.length)} bad={mine.length === 0} />
                 <Stat k="Connected" v={ic(mine.length ? `${conn} (${Math.round((conn / mine.length) * 100)}%)` : '0')} />
-                <Stat k="Talk time" v={mins(talk)} />
+                <Stat k="Talk time" v={hms(talk)} />
                 <Stat k="Working" v={mins(w.active)} />
                 <Stat k="Breaks" v={mins(w.breaks)} bad={w.breaks > 3600} />
                 <Stat k="Interested" v={ic(hot)} />
@@ -83,7 +84,7 @@ const CallerCheck = ({ person, calls = [], multiDay = false, onPrev, onNext, onC
                                         <b>{ic(c.studentName || c.phone)}</b>
                                         <span className="text-[12px]">{ic(resultOf(c).e)} {ic(resultOf(c).label)}</span>
                                         {c.stage && <span className="jb-tag jb-tag-soft">{ic(STAGE[c.stage]?.label)}</span>}
-                                        <span className="ml-auto text-[12px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic(mins(c.talkSeconds))}</span>
+                                        <span className="ml-auto text-[12px] tabular-nums" style={{ color: 'var(--muted)' }}>{ic(hms(c.talkSeconds))}</span>
                                         {c.recordingPath && <RecordingPlayer path={c.recordingPath} compact />}
                                         {c.note && <span className="basis-full text-[12px]" style={{ color: 'var(--sub)' }}>“{ic(c.note)}”</span>}
                                     </div>

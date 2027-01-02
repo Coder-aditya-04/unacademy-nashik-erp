@@ -8,6 +8,7 @@ import { Card, Empty, Tile, Count, Contact, Layer, Seg } from '../../components/
 import { useToast } from '../../components/j/context';
 import { toMs } from '../../components/j/util';
 import { dateLabel, timeLabel } from '../j/data';
+import { useSearchParams } from 'react-router-dom';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { addTalk } from '../../services/perfService';
@@ -15,7 +16,7 @@ import { subscribeMyQueue, subscribeCalls, logCall, setTeleRating } from '../../
 import { RatingPicker } from '../../components/j/LeadBits';
 import { CallRecording } from '../../components/j/CallRecording';
 import { getCounsellorsByCenter } from '../../services/userService';
-import { inApp, dial as phoneDial, waitForCallLog, lastOutgoingTo, uploadRecording, onCallEnded, canComeBack, openComeBackSettings } from '../../services/phone';
+import { inApp, dial as phoneDial, waitForCallLog, lastOutgoingTo, uploadRecording, onCallEnded, canComeBack, openComeBackSettings, phonePermissions, ensurePermissions, openAppSettings } from '../../services/phone';
 import { STAGE, STAGES, RESULTS, RESULT, resultOf, groupOf, VISITED } from './constants';
 import { workTime } from './workTime.js';
 import { callTotals, talkLabel } from './callTeams.js';
@@ -27,8 +28,10 @@ import { useLeadOptions, lostReasons } from '../../utils/leadOptions';
 import LeadFilterBar from './LeadFilterBar';
 import DateFilter from './DateFilter';
 import { useBoard } from '../perf/useBoard';
-import { dur } from '../../utils/targets';
-import { applyFilters, activeCount, EMPTY as NO_FILTERS, scoreOf, daysSinceCall, visitDays } from './leadFilters';
+import { hms, countsTalk, timerTalk } from '../../utils/targets';
+import { VisitList } from './VisitList';
+import { leadHit } from './leadSearch';
+import { applyFilters, activeCount, EMPTY as NO_FILTERS, scoreOf, daysSinceCall, visitDays, visitOn } from './leadFilters';
 import { orderQueue, narrowQueue, nextInList } from './queueOrder';
 const stageOpen = (s) => STAGE[s || 'NEW']?.open !== false;
 // Which part of the queue to call now (Aditya, 17 Dec 2026): everything in
@@ -36,7 +39,6 @@ const stageOpen = (s) => STAGE[s || 'NEW']?.open !== false;
 const PARTS = [{ value: 'ALL', label: 'Everything' }, { value: 'NEW', label: 'New leads' }, { value: 'DUE', label: 'Call-backs due' }, { value: 'STALE', label: 'Waiting 3+ days' }];
 
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round(s / 60)}m`);
 
 // Follow-ups grouped like TeleCRM: overdue, today, tomorrow, later.
 const followGroups = (leads, now) => {
@@ -72,7 +74,10 @@ export const AfterCall = ({ lead, started: startedProp, number: numberProp, onCl
     }, [startedProp, lead.phone, lead.parentPhone, lead.lastCallAt]);
     const toast = useToast();
     const [secs, setSecs] = useState(() => (started ? Math.max(0, Math.round((Date.now() - started) / 1000) - 8) : 0));
-    const [source, setSource] = useState(() => (inApp() && started ? 'reading' : 'estimate')); // reading | estimate | calllog
+    const [source, setSource] = useState(() => (inApp() && started ? 'reading' : 'estimate')); // reading | estimate | timer | calllog
+    const longest = useRef(0); // the longest part of a call dialled twice, to match its recording
+    const [tick, setTick] = useState(() => Date.now());
+    useEffect(() => { if (source !== 'reading') return undefined; const t = setInterval(() => setTick(Date.now()), 1000); return () => clearInterval(t); }, [source]);
     const [result, setResult] = useState(secs >= 20 ? 'CONNECTED' : 'NO_ANSWER');
     const picked = useRef(false); // the telecaller chose the result by hand
     // The stage stays as it is on a missed call; the automatic rule moves a new
@@ -87,13 +92,23 @@ export const AfterCall = ({ lead, started: startedProp, number: numberProp, onCl
         waitForCallLog(number || lead.phone, started, { patience: 25000, isLive: () => live }).then(r => {
             if (!live) return;
             if (!r || r.type === 'NOT_FOUND') { setSource('estimate'); return; }
+            if (r.type === 'TIMER') {
+                // The call log gave nothing: use the time the app measured. It can't
+                // tell ringing from talking, so the caller's own choice decides.
+                setSecs(timerTalk(r.offHook, true)); setSource('timer');
+                if (!picked.current) setResult(timerTalk(r.offHook, false) > 0 ? 'CONNECTED' : 'NO_ANSWER');
+                return;
+            }
+            longest.current = r.longest || 0;
             setSecs(r.talkSeconds); setSource('calllog');
             if (!picked.current) setResult(r.talkSeconds > 0 ? 'CONNECTED' : 'NO_ANSWER');
         });
         return () => { live = false; };
     }, [started, number, lead.phone]);
-    const [day, setDay] = useState('');
-    const [time, setTime] = useState('');
+    // A visit already booked keeps its day and time unless the caller changes it.
+    const booked = ['VISIT_SCHEDULED', 'VISIT_RESCHEDULED'].includes(lead.stage) && visitOn(lead).day >= ymd(Date.now()) ? visitOn(lead) : { day: '', time: '' };
+    const [day, setDay] = useState(booked.day);
+    const [time, setTime] = useState(booked.time);
     const [note, setNote] = useState('');
     const [reason, setReason] = useState(lead.lostReason || 'Unknown Reason');
     const [busy, setBusy] = useState(false);
@@ -120,7 +135,7 @@ export const AfterCall = ({ lead, started: startedProp, number: numberProp, onCl
         setBusy(true);
         try {
             const r = await logCall(lead, {
-                result, stage, note: note.trim(), talkSeconds: result === 'CONNECTED' ? secs : 0, talkSource: source === 'calllog' ? 'calllog' : 'estimate',
+                result, stage, note: note.trim(), talkSeconds: result === 'CONNECTED' ? secs : 0, talkSource: countsTalk(source) ? source : 'estimate',
                 startedAt: started || Date.now(), nextFollowUp: day ? `${day}${time ? ` ${time}` : ''}` : null,
                 lostReason: groupOf(stage) === 'LOST' ? reason : null,
                 selfPromote: meCounsellor && cn === user?.uid,
@@ -138,16 +153,24 @@ export const AfterCall = ({ lead, started: startedProp, number: numberProp, onCl
                 const phoneNo = number || lead.phone;
                 const known = source === 'calllog';
                 (known ? Promise.resolve({ talkSeconds: secs, type: 'KNOWN' }) : waitForCallLog(phoneNo, started, { patience: 30000 })).then(async (log) => {
-                    const real = log && log.type !== 'NOT_FOUND';
+                    const timed = log?.type === 'TIMER';
+                    if (timed && source !== 'timer' && result === 'CONNECTED') {
+                        // Saved before the phone's timer was read: put it in now.
+                        const t = timerTalk(log.offHook, true);
+                        await updateDoc(doc(db, 'calls', r.id), { talkSeconds: t, talkSource: 'timer' }).catch(e => console.warn('talk fix', e));
+                        if (t > 0) addTalk(user, t, started).catch(e => console.warn('perf', e));
+                    }
+                    const real = log && !timed && log.type !== 'NOT_FOUND';
                     const talk = real ? Math.max(0, Math.round(log.talkSeconds || 0)) : (result === 'CONNECTED' ? secs : 0);
                     if (real && !known) {
                         const before = result === 'CONNECTED' ? secs : 0;
                         await updateDoc(doc(db, 'calls', r.id), { talkSeconds: talk, talkSource: 'calllog' }).catch(e => console.warn('talk fix', e));
-                        if (talk > 0) addTalk(user, talk, started).catch(e => console.warn('perf', e)); // the estimate counted 0
+                        const more = talk - (source === 'timer' ? before : 0); // the estimate counted 0, the timer its own time
+                        if (more > 0) addTalk(user, more, started).catch(e => console.warn('perf', e));
                         if (talk !== before) console.info('talk time from call log', before, '->', talk);
                     }
                     if (talk <= 0 && result !== 'CONNECTED') return;
-                    const u = await uploadRecording({ callId: r.id, number: phoneNo, since: started, uid: user?.uid, talkSeconds: real ? talk : 0 });
+                    const u = await uploadRecording({ callId: r.id, number: phoneNo, since: started, uid: user?.uid, talkSeconds: real ? log.longest || longest.current || talk : 0 });
                     if (u.uploaded) toast('🎙️', 'Call recording saved');
                     else if (u.reason === 'no recording found') toast('🎙️', 'No recording found yet. In the Phone app open the call, press Share and pick KAP ERP.');
                 }).catch(e => { console.error(e); toast('⚠️', 'Could not upload the recording'); });
@@ -165,7 +188,7 @@ export const AfterCall = ({ lead, started: startedProp, number: numberProp, onCl
                     <div className="flex items-start justify-between gap-3">
                         <div>
                             <h2 className="jb-h text-[19px]">How did the call go?</h2>
-                            <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{ic(lead.studentName)} · {ic(source === 'calllog' ? `talked ${mins(secs)} (from the phone's call log)` : source === 'reading' ? 'reading the talk time from the phone\'s call log…' : secs ? `about ${mins(secs)} since Call was pressed` : 'logged by hand')}</p>
+                            <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{ic(lead.studentName)} · {ic(source === 'calllog' ? `talked ${hms(secs)} (from the phone's call log)` : source === 'timer' ? `${hms(secs)} by the phone timer. It counts when you pick Connected.` : source === 'reading' ? `${hms((tick - started) / 1000)} since Call was pressed, reading the exact talk time…` : secs ? `about ${hms(secs)} since Call was pressed` : 'logged by hand')}</p>
                         </div>
                         <button type="button" onClick={onClose} className="jb-act jb-act-line" aria-label="Close"><Ico e="✕" /></button>
                     </div>
@@ -268,7 +291,7 @@ const TeleQueue = ({ userProfile }) => {
     const openFromMine = (l) => {
         setPart('ALL'); setQStage(stageF && stageOpen(stageF) ? stageF : '');
         setQFx(fx); setByScore(fx.sort === 'SCORE');
-        setSelId(l.id); setView('QUEUE');
+        openLead(l.id);
     };
     const cur = (selId && (leads || []).find(l => l.id === selId)) || v.queue[0];
 
@@ -299,6 +322,39 @@ const TeleQueue = ({ userProfile }) => {
         if (lead) setSheet({ lead, started: calling.at, number: calling.number });
         setCalling(null); away.current = null;
     };
+    // Open one lead and bring it into view (the numbers sit above it on a phone).
+    const [jump, setJump] = useState(0);
+    const openLead = (id) => { setSelId(id); setView('QUEUE'); setJump(Date.now()); };
+    useEffect(() => {
+        if (!jump) return undefined;
+        const t = setTimeout(() => document.getElementById('call-screen')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+        return () => clearTimeout(t);
+    }, [jump]);
+    // ?lead=… comes from the search box at the top and from Missed calls.
+    const [params, setParams] = useSearchParams();
+    const wanted = params.get('lead');
+    useEffect(() => {
+        if (!wanted || leads === null) return;
+        if (leads.some(l => l.id === wanted)) openLead(wanted);
+        else toast('ℹ️', 'This lead is not in your list any more.');
+        setParams({}, { replace: true });
+    }, [wanted, leads]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Without the call log the app can only time calls itself: say so, and fix it here.
+    const [logOff, setLogOff] = useState(false);
+    useEffect(() => {
+        if (!inApp()) return undefined;
+        const look = () => phonePermissions().then(p => setLogOff(!!p && (!p.callLog || p.phoneState === false)));
+        look();
+        const on = () => { if (!document.hidden) look(); };
+        document.addEventListener('visibilitychange', on);
+        return () => document.removeEventListener('visibilitychange', on);
+    }, []);
+    const allowLog = async () => {
+        const p = await ensurePermissions().catch(() => null);
+        const off = !p || !p.callLog || p.phoneState === false;
+        setLogOff(off);
+        if (off) openAppSettings(); // refused before: Android no longer asks
+    };
     const [comeBack, setComeBack] = useState(true);
     useEffect(() => { canComeBack().then(setComeBack); }, []);
 
@@ -312,7 +368,7 @@ const TeleQueue = ({ userProfile }) => {
     // Calls timed on a laptop are shown beside it (the tile used to add them).
     const { rows: board } = useBoard({ period: 'TODAY', centre: userProfile?.centerId || 'ALL', money: false, mine: uid });
     const myDay = board?.find(r => r.uid === uid);
-    const phoneTalk = myDay ? myDay.todayTalk : calls.reduce((s, c) => s + (c.talkSource === 'calllog' ? Number(c.talkSeconds) || 0 : 0), 0);
+    const phoneTalk = myDay ? myDay.todayTalk : calls.reduce((s, c) => s + (countsTalk(c.talkSource) ? Number(c.talkSeconds) || 0 : 0), 0);
     const laptopTalk = calls.reduce((s, c) => s + (c.talkSource === 'estimate' ? Number(c.talkSeconds) || 0 : 0), 0);
 
     const dial = (l, number, e) => {
@@ -358,7 +414,7 @@ const TeleQueue = ({ userProfile }) => {
     };
     const q = find.trim().toLowerCase();
     const allMine = applyFilters((leads || []).filter(l => (!stageF || (l.stage || 'NEW') === stageF)
-        && (!q || String(l.studentName || '').toLowerCase().includes(q) || String(l.phone || '').includes(q.replace(/\D/g, '') || '~'))), fx, now, stageOpen);
+        && leadHit(l, q)), fx, now, stageOpen);
     const stageCounts = (leads || []).reduce((m, l) => { const k = l.stage || 'NEW'; m[k] = (m[k] || 0) + 1; return m; }, {});
     const groups = followGroups(leads || [], now);
 
@@ -373,7 +429,7 @@ const TeleQueue = ({ userProfile }) => {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <Seg size="sm" label="View" value={view} onChange={setView} pillBg="var(--ink)" onInk="var(--on-ink)"
-                        options={[{ value: 'QUEUE', label: '📞 Queue' }, { value: 'FOLLOW', label: `⏰ Follow-ups ${groups[0][1].length + groups[1][1].length || ''}`.trim() }, { value: 'ALL', label: '📋 My leads' }]} />
+                        options={[{ value: 'QUEUE', label: '📞 Queue' }, { value: 'FOLLOW', label: `⏰ Follow-ups ${groups[0][1].length + groups[1][1].length || ''}`.trim() }, { value: 'VISITS', label: '🏫 Visits' }, { value: 'ALL', label: '📋 My leads' }]} />
                     {inApp() && <button type="button" aria-pressed={auto} onClick={() => setAuto(a => !a)} className={`jb-act ${auto ? 'jb-act-ink' : 'jb-act-line'}`}><Ico e="⚡" /> Auto-dial {ic(auto ? 'on' : 'off')}</button>}
                 </div>
             </div>
@@ -387,6 +443,12 @@ const TeleQueue = ({ userProfile }) => {
                 </div>
             )}
 
+            {logOff && (
+                <div className="flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3" style={{ background: 'var(--t-coral)' }}>
+                    <span className="flex-1 min-w-[200px] text-[13.5px]"><b className="block">Your exact talk time is not being read</b>Allow "Phone" and "Call logs" for this app, so every second counts to your target.</span>
+                    <button type="button" className="jb-act jb-act-ink" onClick={allowLog}>Allow</button>
+                </div>
+            )}
             {inApp() && !comeBack && (
                 <div className="flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3" style={{ background: 'var(--t-butter)' }}>
                     <span className="flex-1 min-w-[200px] text-[13.5px]"><b className="block">Come back to the app after each call</b>Turn on "Display over other apps" for KAP ERP. Until then, tap the "Call ended" notification.</span>
@@ -395,12 +457,15 @@ const TeleQueue = ({ userProfile }) => {
             )}
             <TargetCard userProfile={userProfile} compact hideBehind={(leads || []).length === 0} />
 
-            <div className="jb-grid4">
+            {/* The visit list has its own boxes: these stay out of its way. */}
+            <div className={view === 'VISITS' ? 'hidden' : 'jb-grid4'}>
                 <Tile tone="blue" emoji="📋" title="Left to call" value={<Count value={leftToCall} />} sub={`${(leads || []).length} leads with you`} />
                 <Tile tone="sage" emoji="📞" title="Calls today" value={<Count value={stats.n} />} sub={`${stats.conn} connected`} delay={60} />
-                <Tile tone="butter" emoji="⏱️" title="Talk time" value={dur(phoneTalk)} sub={laptopTalk >= 30 ? `From the phone's call log · ${talkLabel(laptopTalk)} more timed on a laptop, not counted` : "From the phone's call log"} delay={120} />
+                <Tile tone="butter" emoji="⏱️" title="Talk time" value={hms(phoneTalk)} sub={laptopTalk >= 30 ? `Measured on the phone · ${hms(laptopTalk)} more timed on a laptop, not counted` : 'Measured on the phone, to the second'} delay={120} />
                 <Tile tone="coral" emoji="🕘" title="Work time" value={talkLabel(stats.work.active)} sub={stats.work.first ? `${timeLabel(stats.work.first)} – ${timeLabel(stats.work.last)} · ${stats.interested} interested` : 'Starts with your first call'} delay={180} />
             </div>
+
+            {view === 'VISITS' && <VisitList leads={leads || []} onOpen={(l) => openLead(l.id)} />}
 
             {view === 'FOLLOW' && (
                 <div className="grid gap-4 md:grid-cols-2">
@@ -485,9 +550,9 @@ const TeleQueue = ({ userProfile }) => {
                 </Card>
             ) : (
                 // TeleCRM-style lead view (Aditya, 21 Dec 2026), see CallScreen.jsx.
-                <CallScreen cur={cur} queue={v.queue} later={v.later.filter(l => !v.queue.includes(l)).length} calledToday={v.doneIds.has(cur.id)} calling={calling ? { ...calling, name: (leads || []).find(l => l.id === calling.id)?.studentName } : null} onFinish={finishCall} onSelect={setSelId} onDial={dial}
+                <div id="call-screen" style={{ scrollMarginTop: 12 }}><CallScreen cur={cur} queue={v.queue} later={v.later.filter(l => !v.queue.includes(l)).length} calledToday={v.doneIds.has(cur.id)} calling={calling ? { ...calling, name: (leads || []).find(l => l.id === calling.id)?.studentName } : null} onFinish={finishCall} onSelect={setSelId} onDial={dial}
                     onLog={(l) => setSheet({ lead: l, started: null })}
-                    onRate={async (r) => { try { await setTeleRating(cur, r, userProfile); } catch (e) { console.error(e); toast('⚠️', 'Could not save the rating.'); } }} />
+                    onRate={async (r) => { try { await setTeleRating(cur, r, userProfile); } catch (e) { console.error(e); toast('⚠️', 'Could not save the rating.'); } }} /></div>
             )}
 
             {calls.length > 0 && (
@@ -499,6 +564,7 @@ const TeleQueue = ({ userProfile }) => {
                                 <b>{ic(c.studentName)}</b><span>{ic(resultOf(c).e)} {ic(resultOf(c).label)}</span>
                                 <span className="jb-tag jb-tag-soft">{ic(STAGE[c.stage]?.label)}</span>
                                 {c.nextFollowUp && <span className="text-[12px]" style={{ color: 'var(--muted)' }}><Ico e="⏰" /> {ic(c.nextFollowUp.length > 10 ? c.nextFollowUp : dateLabel(new Date(c.nextFollowUp).getTime()))}</span>}
+                                {c.talkSeconds > 0 && <span className="tabular-nums font-semibold">{hms(c.talkSeconds)}</span>}
                                 {c.result === 'CONNECTED' && <span className="ml-auto py-1"><CallRecording call={c} user={userProfile} compact /></span>}
                             </div>
                         ))}

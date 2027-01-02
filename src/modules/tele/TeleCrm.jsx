@@ -32,11 +32,12 @@ import { GroupTotals, BarList, CallingProgress, FollowUps } from './Reports';
 import { lostReasonRows, resultRows } from './reportData';
 import { groupOf } from './constants';
 import LeadFilterBar from './LeadFilterBar';
+import { leadHit, phoneHit } from './leadSearch';
+import { hms } from '../../utils/targets';
 import { splitLeads } from './sheet';
-import { applyFilters, EMPTY as NO_FILTERS, daysSinceCall, visitDays } from './leadFilters';
+import { applyFilters, activeCount, EMPTY as NO_FILTERS, daysSinceCall, visitDays } from './leadFilters';
 const stageOpen = (s) => STAGE[s || 'NEW']?.open !== false;
 
-const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : `${Math.round((s || 0) / 60)}m`);
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
 const JOINED = ['CONVERTED', 'TOKEN_PAID', 'ADMISSION_TAKEN'];
 // Leads worth a fresh call by someone else: called, but not interested yet.
@@ -233,7 +234,7 @@ export const LeadHistory = ({ lead, onClose, user }) => {
                                         {e.kind === 'CALL' && (
                                             <div className="flex flex-wrap items-center gap-2 mt-1 text-[12.5px]">
                                                 {e.c.stage && <Chip stage={e.c.stage} />}
-                                                <span>{ic(e.c.talkSeconds ? `${mins(e.c.talkSeconds)} talk` : 'No talk')}</span>
+                                                <span>{ic(e.c.talkSeconds ? `${hms(e.c.talkSeconds)} talk` : 'No talk')}</span>
                                                 {e.late > 0 && <span className="font-bold px-2 py-0.5 rounded-full" style={{ background: 'var(--t-coral)' }}>{ic(`${e.late} ${e.late === 1 ? 'day' : 'days'} late`)}</span>}
                                                 {e.due && !e.late && <span className="px-2 py-0.5 rounded-full" style={{ background: 'var(--okbg)' }}>On time</span>}
                                                 {e.c.nextFollowUp && <span style={{ color: 'var(--muted)' }}>{ic(`Next call: ${dateLabel(new Date(String(e.c.nextFollowUp).slice(0, 10)).getTime())}`)}</span>}
@@ -283,10 +284,14 @@ const PickCounsellor = ({ counsellors, label, busy, onPick, onCancel }) => {
 };
 
 /* ---------------- Telecalling leads (the CRM list) ---------------- */
-export const TeleLeads = ({ centre, user, people, campaigns }) => {
+export const TeleLeads = ({ centre, user, people, campaigns, find = '' }) => {
     useLeadOptions();
     const toast = useToast();
-    const [f, setF] = useState({ campaignId: '', assignedTo: '', stage: '', phone: '' });
+    const [f, setF] = useState({ campaignId: '', assignedTo: '', stage: '' });
+    // Looked up in the leads already read: part of a number and the parent's number
+    // work too (before, nothing happened until 10 digits were typed).
+    const [phone, setPhone] = useState(find);
+    const [failed, setFailed] = useState(false);
     const [rows, setRows] = useState(null);
     const [sel, setSel] = useState([]);
     // Rows drawn at once: drawing thousands of rows froze the page; the rest
@@ -306,23 +311,27 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
 
     useEffect(() => {
         let live = true;
-        setRows(null); setSel([]);
-        const phone = f.phone.replace(/\D/g, '').slice(-10);
+        setRows(null); setSel([]); setFailed(false);
         // tick moves after an action on the list: then ask the server again.
         const fresh = tickSeen.current !== tick;
         tickSeen.current = tick;
-        fetchTeleLeads({ centerId: centre, ...f, phone: phone.length === 10 ? phone : '' }, { fresh })
+        fetchTeleLeads({ centerId: centre, ...f }, { fresh })
             .then(r => live && setRows(r.sort((a, b) => (toMs(b.lastCallAt) || toMs(b.createdAt) || 0) - (toMs(a.lastCallAt) || toMs(a.createdAt) || 0))))
-            .catch(e => { console.error(e); if (live) setRows([]); });
+            .catch(e => { console.error(e); if (live) { setRows([]); setFailed(true); } });
         return () => { live = false; };
     }, [centre, f, tick]);
 
-    const shown = useMemo(() => {
-        const t = q.trim().toLowerCase();
-        const base = (rows || []).filter(l => !!l.archived === arch && (!grp || groupOf(l.stage) === grp) && (!t || String(l.studentName || '').toLowerCase().includes(t) || String(l.school || '').toLowerCase().includes(t)));
+    // Everything but the Fresh / Active / Won / Lost boxes, whose numbers follow
+    // the filters too (they stayed the same, so a filter looked dead: 2 Jan 2027).
+    const picked = useMemo(() => {
+        const digits = phone.replace(/\D/g, '');
+        const base = (rows || []).filter(l => !!l.archived === arch && (digits.length < 3 || phoneHit(l, digits)) && leadHit(l, q));
         return applyFilters(base, fx, Date.now(), stageOpen);
-    }, [rows, q, grp, arch, fx]);
-    useEffect(() => { setLim(ROWS_STEP); }, [q, grp, arch, fx, f, centre]);
+    }, [rows, q, phone, arch, fx]);
+    const shown = useMemo(() => (grp ? picked.filter(l => groupOf(l.stage) === grp) : picked), [picked, grp]);
+    const filtering = activeCount(fx) > 0 || !!q.trim() || phone.replace(/\D/g, '').length >= 3 || !!grp || Object.values(f).some(Boolean);
+    const clearAll = () => { setF({ campaignId: '', assignedTo: '', stage: '' }); setPhone(''); setQ(''); setGrp(''); setFx(NO_FILTERS); setSel([]); };
+    useEffect(() => { setLim(ROWS_STEP); setSel([]); }, [q, phone, grp, arch, fx, f, centre]);
     const page = useMemo(() => shown.slice(0, lim), [shown, lim]);
     const activeRows = useMemo(() => (rows || []).filter(l => !l.archived), [rows]);
     const nArch = (rows || []).length - activeRows.length;
@@ -384,20 +393,23 @@ export const TeleLeads = ({ centre, user, people, campaigns }) => {
                         <option value="">Every stage</option>
                         {STAGES.map(s => <option key={s.id} value={s.id}>{ic(s.label)}{ic(byStage[s.id] && !f.stage ? ` · ${byStage[s.id]}` : '')}</option>)}
                     </select>
-                    <input value={f.phone} onChange={set('phone')} placeholder="Phone number" inputMode="numeric" className="jb-input !w-[150px]" aria-label="Phone number" />
+                    <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone number" inputMode="numeric" className="jb-input !w-[150px]" aria-label="Phone number" />
                     <input value={q} onChange={e => setQ(e.target.value)} placeholder="Name or school" className="jb-input !w-[170px]" aria-label="Name or school" />
                     {(nArch > 0 || arch) && <button type="button" aria-pressed={arch} onClick={() => { setArch(a => !a); setSel([]); }} className={`jb-act ${arch ? 'jb-act-ink' : 'jb-act-line'}`} title="Leads 3 different people closed. Hidden from every list, still caught by the duplicate check.">{ic(arch ? '← Back to leads' : `Archived · ${nArch}`)}</button>}
                 </div>
-                {rows !== null && rows.length > 0 && <div className="mt-3"><LeadFilterBar value={fx} onChange={(v) => { setFx(v); setSel([]); }} leads={rows} /></div>}
+                {rows !== null && <div className="mt-3"><LeadFilterBar value={fx} onChange={(v) => { setFx(v); setSel([]); }} leads={rows} /></div>}
                 {arch && <p className="text-[12.5px] mt-2 rounded-xl px-3 py-2" style={{ background: 'var(--t-butter)' }}><Ico e="🗂️" /> Archived: 3 different people marked these Lost, Not interested or another ending stage, so they are hidden from every list and queue. They are not deleted, and a new upload with the same number is still caught as a duplicate.</p>}
                 {rows !== null && (
                     <p className="text-[12.5px] mt-2" style={{ color: 'var(--muted)' }}>
-                        {shown.length.toLocaleString('en-IN')} leads{ic(rows.length >= TELE_MAX ? ` (first ${TELE_MAX.toLocaleString('en-IN')}: narrow the filters to see the rest)` : '')}
+                        <b style={{ color: 'var(--ink)' }}>{shown.length.toLocaleString('en-IN')} leads</b>{ic(filtering ? ` of ${(arch ? nArch : activeRows.length).toLocaleString('en-IN')} match` : '')}{ic(rows.length >= TELE_MAX ? ` (first ${TELE_MAX.toLocaleString('en-IN')}: narrow the filters to see the rest)` : '')}
+                        {filtering && <button type="button" className="ml-3 font-bold underline" onClick={clearAll}>Clear every filter</button>}
                     </p>
                 )}
-                {!arch && activeRows.length > 0 && <div className="mt-3"><GroupTotals leads={activeRows} picked={grp} onPick={setGrp} /></div>}
+                {failed && <p className="text-[13px] mt-2 rounded-xl px-3 py-2 font-semibold" style={{ background: 'var(--latebg)' }}>Could not load the leads. Check the internet, then open this tab again.</p>}
+                {!arch && activeRows.length > 0 && <div className="mt-3"><GroupTotals leads={picked} picked={grp} onPick={setGrp} /></div>}
             </Card>
-            {!arch && activeRows.length > 0 && (
+            {/* While a filter is on, the matching leads come straight below it. */}
+            {!arch && !filtering && activeRows.length > 0 && (
                 <div className="jb-grid21">
                     <Card title="Follow-ups" sub="Call-backs promised, per caller">
                         <FollowUps leads={activeRows} people={f.assignedTo ? [] : (people || []).map(p => p.name)} />
@@ -761,7 +773,7 @@ const CampaignReport = ({ c, user, admitted, onBack, people, uploads }) => {
                 <>
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                         <Tile tone="blue" emoji="👥" title="Leads" value={<Count value={t.leads} />} sub={`${t.called} called (${pct(t.called, t.leads)}%) · ${waiting} not given out`} />
-                        <Tile tone="lilac" emoji="📞" title="Calls" value={<Count value={t.calls} />} sub={`${t.connected} connected · ${mins(t.talk)} talk`} delay={60} />
+                        <Tile tone="lilac" emoji="📞" title="Calls" value={<Count value={t.calls} />} sub={`${t.connected} connected · ${hms(t.talk)} talk`} delay={60} />
                         <Tile tone="butter" emoji="🔥" title="Interested" value={<Count value={t.hot} />} sub={`${pct(t.hot, t.called)}% of called · ${t.visited} visited`} delay={120} />
                         <Tile tone="sage" emoji="🎓" title="Admissions" value={<Count value={t.admitted} />} sub={`${pct(t.admitted, t.leads)}% of leads`} delay={180} />
                     </div>
@@ -775,7 +787,7 @@ const CampaignReport = ({ c, user, admitted, onBack, people, uploads }) => {
                                             <td className="px-2 py-2"><span className="flex items-center gap-2"><Avatar name={p.name} size={26} /><b>{ic(p.name)}</b></span></td>
                                             <td className="px-2 py-2 tabular-nums">{ic(p.leads)}</td><td className="px-2 py-2 tabular-nums">{ic(p.calls)}</td>
                                             <td className="px-2 py-2 tabular-nums">{ic(p.connected)} <span style={{ color: 'var(--muted)' }}>({pct(p.connected, p.calls)}%)</span></td>
-                                            <td className="px-2 py-2 tabular-nums">{mins(p.talk)}</td><td className="px-2 py-2 tabular-nums">{ic(p.hot)}</td><td className="px-2 py-2 tabular-nums">{ic(p.visited)}</td>
+                                            <td className="px-2 py-2 tabular-nums">{hms(p.talk)}</td><td className="px-2 py-2 tabular-nums">{ic(p.hot)}</td><td className="px-2 py-2 tabular-nums">{ic(p.visited)}</td>
                                         </tr>))}
                                         {waiting > 0 && (
                                             <tr style={{ borderTop: '1px solid var(--line)', background: 'var(--cream)' }}>

@@ -9,7 +9,7 @@ import { buildBdeBoard } from '../../utils/bdeStats';
 import { isClosedStatus } from '../../utils/leadOptions';
 import { Avatar, Card, Count, Empty, Seg } from '../../components/j';
 import { useToast } from '../../components/j/context';
-import { average, dur, isCounsellor, periodDays, ranked } from '../../utils/targets';
+import { average, dur, hms, isCounsellor, periodDays, ranked } from '../../utils/targets';
 import TargetCard from './TargetCard';
 import { MonthGoalCard, MonthTargets } from './MonthGoal';
 import { Ico, ic } from '../../components/Ico';
@@ -73,7 +73,7 @@ const STAGES = [
     [75, '⏳ Below the middle', 'You are behind most of the team. Push now.', 'var(--t-butter)'],
     [101, '🔔 Needs a push', 'You are near the bottom today. Start calling.', 'var(--t-coral)'],
 ];
-const fmtBy = (k, v) => (k === 'talk' ? dur(v) : k === 'collected' ? inr(v) : k === 'pct' ? `${Math.round(v)}%` : String(Math.round(v)));
+const fmtBy = (k, v) => (k === 'talk' ? hms(v) : k === 'collected' ? inr(v) : k === 'pct' ? `${Math.round(v)}%` : String(Math.round(v)));
 const MyStanding = ({ me, list, sort, sortLabel }) => {
     if (!me) return <Card title="Your standing"><Empty emoji="🎧">Your numbers show here after your first call today.</Empty></Card>;
     const n = list.length;
@@ -339,9 +339,9 @@ const Leaderboard = ({ userProfile }) => {
                                                     <td className="px-2 py-2.5"><span className="flex items-center gap-2.5"><Avatar name={r.name} size={30} /><b className="truncate">{ic(r.name)}{ic(mine ? ' (you)' : '')}</b>{r.ownMin && <span className="text-[11.5px] font-bold rounded-full px-2 py-0.5 shrink-0" style={{ background: 'var(--t-blue)' }} title="Own daily talk time">{dur(r.baseMin * 60)}</span>}</span></td>
                                                     <td className="px-2 py-2.5"><span className="flex items-center gap-2"><span className="flex-1"><Bar value={r.pct} max={100} tone={r.pct >= 100 ? 'var(--ok)' : r.pct < 40 ? 'var(--late)' : 'var(--leaf, var(--ok))'} /></span><b className="tabular-nums w-10 text-right">{ic(r.pct)}%</b></span></td>
                                                     <td className="px-2 py-2.5 text-right tabular-nums">
-                                                        <b>{dur(r.talk)}</b>
+                                                        <b>{hms(r.talk)}</b>
                                                         {r.credit > 0 && <span className="block text-[11.5px] font-medium" title="Parents counselled count towards the target" style={{ color: 'var(--muted)' }}>+{dur(r.credit)} counselling</span>}
-                                                        {r.estTalk > 0 && <span className="block text-[11.5px] font-medium" title="Timed on a laptop, not from the phone's call log, so it does not count to the target" style={{ color: 'var(--muted)' }}>~{dur(r.estTalk)} on laptop</span>}
+                                                        {r.estTalk > 0 && <span className="block text-[11.5px] font-medium" title="Timed on a laptop, not from the phone's call log, so it does not count to the target" style={{ color: 'var(--muted)' }}>~{hms(r.estTalk)} on laptop</span>}
                                                     </td>
                                                     {counsellor ? (
                                                         <>
@@ -391,7 +391,7 @@ const Leaderboard = ({ userProfile }) => {
                                                 <Avatar name={r.name} size={32} />
                                                 <span className="flex-1 min-w-0">
                                                     <b className="block text-[13.5px] truncate">{ic(r.name)} <span className="font-semibold" style={{ color: 'var(--muted)' }}>· {ic(isCounsellor(r.role) ? 'Counsellor' : 'Telecaller')}</span></b>
-                                                    <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{dur(r.todayTalk + r.todayCredit)} of {dur(r.todayTarget + r.todayCredit)}{ic(r.todayCredit > 0 ? ` (${dur(r.todayCredit)} counselling)` : '')}{ic(r.reason ? ` · “${r.reason}”` : ' · no reason yet')}</span>
+                                                    <span className="text-[12.5px]" style={{ color: 'var(--muted)' }}>{hms(r.todayTalk + r.todayCredit)} of {dur(r.todayTarget + r.todayCredit)}{ic(r.todayCredit > 0 ? ` (${dur(r.todayCredit)} counselling)` : '')}{ic(r.reason ? ` · “${r.reason}”` : ' · no reason yet')}</span>
                                                 </span>
                                                 <b className="tabular-nums" style={{ color: r.todayPct < 40 ? 'var(--late)' : 'var(--ink)' }}><Count value={r.todayPct} />%</b>
                                             </li>

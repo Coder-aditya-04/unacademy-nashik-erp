@@ -14,7 +14,7 @@ import { fetchUpcomingInstallments } from '../../services/paymentService';
 import { inApp } from '../../services/phone';
 import { CALL_LOGGED, CALL_PERMISSION, REC_MISSING } from '../../services/callTracker';
 import { CHAT_SEEN, chatRooms, chatSeenAt, dmOther, subscribeLatest, subscribeMyChats } from '../../services/chatService';
-import { buildAlerts, dur, isCaller, isCounsellor } from '../../utils/targets';
+import { buildAlerts, hms, isCaller, isCounsellor } from '../../utils/targets';
 import { Ico, ic } from '../../components/Ico';
 
 // 98765 43210
@@ -85,7 +85,7 @@ const AlertsBell = ({ userProfile, hero = false }) => {
     useEffect(() => {
         // Two bells can be mounted (phone header and desk header): toast once.
         const once = (k) => { if (SEEN[k] && Date.now() - SEEN[k] < 2000) return false; SEEN[k] = Date.now(); return true; };
-        const on = (e) => once('call') && toast?.('📞', `Call with ${e.detail?.name || 'parent'} saved${e.detail?.talkSeconds ? `: ${dur(e.detail.talkSeconds)}` : ''}`);
+        const on = (e) => once('call') && toast?.('📞', `Call with ${e.detail?.name || 'parent'} saved${e.detail?.talkSeconds ? `: ${hms(e.detail.talkSeconds)}` : ''}`);
         const ask = () => once('perm') && toast?.('⚠️', 'Allow "Call logs" and "Music and audio" for KAP ERP in phone Settings › Apps › Permissions, so talk time and recordings are saved.');
         const rec = () => once('rec') && toast?.('🎙️', 'Recording not found. Check call recording is on in the Phone app, and the recordings folder is chosen (My profile › Call recordings).');
         window.addEventListener(CALL_LOGGED, on);

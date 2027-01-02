@@ -15,6 +15,8 @@ import { useToday } from '../../components/j/useMinute';
 import { Ico, ic } from '../../components/Ico';
 import CallerCheck from './CallerCheck';
 import { OFF, callTotals, groupByCaller, talkLabel, teamOfCall, teamOfRole } from './callTeams.js';
+import { hms } from '../../utils/targets';
+import CallingCheck from './CallingCheck';
 import './tele.css';
 
 const RANGES = [{ value: 'TODAY', label: 'Today', days: 1, back: 0 }, { value: 'YESTERDAY', label: 'Yesterday', days: 1, back: 1 }, { value: 'WEEK', label: '7 days', days: 7, back: 0 }, { value: 'MONTH', label: '30 days', days: 30, back: 0 }];
@@ -22,7 +24,7 @@ const RANGES = [{ value: 'TODAY', label: 'Today', days: 1, back: 0 }, { value: '
 // 7 or 30 days would read twice as many calls (Firebase bill).
 const PREV = { TODAY: 'vs yesterday', YESTERDAY: 'vs the day before' };
 const TEAMS = [{ value: 'TELE', label: 'Telecallers' }, { value: 'COUNSELLOR', label: 'Counsellors' }, { value: 'STAFF', label: 'Recovery & others' }, { value: 'ALL', label: 'Everyone' }];
-const dur = talkLabel;
+const dur = talkLabel; // working time and breaks; talk time shows its seconds (hms)
 const isOut = (c) => c.direction !== 'IN';
 const sum = (list) => callTotals(list, (stage) => STAGE[stage]?.hot);
 
@@ -91,8 +93,8 @@ const Overview = ({ centre, people, staff, user, team, setTeam, onOpenLeads }) =
         ['✅', 'Connected', s.conn, b?.conn, 'up', (x) => x, s.n ? `${Math.round((s.conn / s.n) * 100)}% of calls` : ''],
         ['📵', 'Not connected', s.notConn, b?.notConn, 'down', (x) => x, 'No answer, busy, off'],
         ['👥', 'Unique leads', s.unique, b?.unique, 'up', (x) => x, 'Different people called'],
-        ['⏱️', 'Talk time', s.talk, b?.talk, 'up', dur, ''],
-        ['🕘', 'Avg. call', s.avg, b?.avg, 'up', dur, 'Per connected call'],
+        ['⏱️', 'Talk time', s.talk, b?.talk, 'up', hms, ''],
+        ['🕘', 'Avg. call', s.avg, b?.avg, 'up', hms, 'Per connected call'],
     ];
 
     return (
@@ -112,11 +114,13 @@ const Overview = ({ centre, people, staff, user, team, setTeam, onOpenLeads }) =
                 {KPIS.map(([e, label, val, before, good, fmt, sub]) => (
                     <div key={label} className="tc-kpi">
                         <span className="tc-kpi-label"><Ico e={e} /> {ic(label)}</span>
-                        <b className="tc-kpi-val">{calls === null ? '…' : ic(fmt === dur ? dur(val) : Math.round(val).toLocaleString('en-IN'))}</b>
-                        <span className="tc-kpi-sub">{calls !== null && <Delta now={val} before={before} good={good} fmt={fmt === dur ? dur : (x) => Math.round(x)} />}{ic(sub ? ` ${sub}` : '')}</span>
+                        <b className="tc-kpi-val">{calls === null ? '…' : ic(fmt === hms ? hms(val) : Math.round(val).toLocaleString('en-IN'))}</b>
+                        <span className="tc-kpi-sub">{calls !== null && <Delta now={val} before={before} good={good} fmt={fmt === hms ? hms : (x) => Math.round(x)} />}{ic(sub ? ` ${sub}` : '')}</span>
                     </div>
                 ))}
             </section>
+
+            {range === 'TODAY' && calls !== null && <CallingCheck calls={v.cur} people={who ? people.filter(p => p.uid === who) : people} staff={staff} team={team} />}
 
             <Card title="Call report" sub="TeleCRM columns, one row per caller. Tap a column to sort, tap a name to check that person call by call."
                 right={<span className="text-[12.5px] font-semibold" style={{ color: 'var(--muted)' }}>{ic(`${v.rows.filter(x => x.uid !== OFF).length} callers`)}</span>}>
@@ -135,8 +139,8 @@ const Overview = ({ centre, people, staff, user, team, setTeam, onOpenLeads }) =
                                         <td className="tc-num" style={{ color: 'var(--ok)' }}>{x.conn}</td>
                                         <td className="tc-num">{x.notConn}</td>
                                         <td className="tc-num">{x.unique}</td>
-                                        <td className="tc-num tc-strong">{dur(x.talk)}</td>
-                                        <td className="tc-num">{x.conn ? dur(x.avg) : '–'}</td>
+                                        <td className="tc-num tc-strong">{hms(x.talk)}</td>
+                                        <td className="tc-num">{x.conn ? hms(x.avg) : '–'}</td>
                                         <td className="tc-num" style={{ color: x.missed ? 'var(--late)' : 'inherit' }}>{x.missed}</td>
                                         <td className="tc-num">{x.n ? dur(x.work) : '–'}</td>
                                         <td className="tc-num" style={{ color: x.breaks > 3600 ? 'var(--late)' : 'inherit' }}>{x.n ? dur(x.breaks) : '–'}</td>
@@ -149,7 +153,7 @@ const Overview = ({ centre, people, staff, user, team, setTeam, onOpenLeads }) =
                             {v.rows.length > 1 && (
                                 <tfoot><tr>
                                     <td>Total</td><td className="tc-num">{s.n}</td><td className="tc-num">{s.conn}</td><td className="tc-num">{s.notConn}</td><td className="tc-num">{s.unique}</td>
-                                    <td className="tc-num">{dur(s.talk)}</td><td className="tc-num">{s.conn ? dur(s.avg) : '–'}</td><td className="tc-num">{s.missed}</td><td /><td /><td className="tc-num">{s.interested}</td><td /><td />
+                                    <td className="tc-num">{hms(s.talk)}</td><td className="tc-num">{s.conn ? hms(s.avg) : '–'}</td><td className="tc-num">{s.missed}</td><td /><td /><td className="tc-num">{s.interested}</td><td /><td />
                                 </tr></tfoot>
                             )}
                         </table>

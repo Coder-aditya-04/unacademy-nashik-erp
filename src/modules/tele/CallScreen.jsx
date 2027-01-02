@@ -12,9 +12,9 @@ import { ratingText } from '../../utils/timeline';
 import { STAGE, resultOf } from './constants';
 import { scoreOf } from './leadFilters';
 import { Ico, ic } from '../../components/Ico';
+import { hms } from '../../utils/targets';
 import './tele.css';
 
-const mins = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m` : s >= 60 ? `${Math.round(s / 60)}m` : `${Math.round(s)}s`);
 const st = (l) => STAGE[l?.stage || 'NEW'] || STAGE.NEW;
 
 const Status = ({ lead }) => <span className="tc-status" style={{ background: st(lead).tone }}>{ic(st(lead).label)}</span>;
@@ -38,7 +38,7 @@ const Activity = ({ history, lead }) => (history.length === 0
                                 <b>{ic(title)}{h.stage && h.type !== 'RATING' ? <span className="font-semibold" style={{ color: 'var(--sub)' }}>{ic(` · ${STAGE[h.stage]?.label || h.stage}`)}</span> : null}</b>
                                 <span className="text-[12px] whitespace-nowrap" style={{ color: 'var(--muted)' }}>{ic(toMs(h.at) ? ago(toMs(h.at)) : '')}</span>
                             </span>
-                            <span className="block text-[12px]" style={{ color: 'var(--muted)' }}>{ic([h.by, h.talkSeconds ? `talked ${mins(h.talkSeconds)}` : '', h.lostReason ? `reason: ${h.lostReason}` : ''].filter(Boolean).join(' · '))}</span>
+                            <span className="block text-[12px]" style={{ color: 'var(--muted)' }}>{ic([h.by, h.talkSeconds ? `talked ${hms(h.talkSeconds)}` : '', h.lostReason ? `reason: ${h.lostReason}` : ''].filter(Boolean).join(' · '))}</span>
                             {h.note && <span className="block mt-0.5" style={{ color: 'var(--sub)' }}>{ic(h.note)}</span>}
                         </span>
                     </li>

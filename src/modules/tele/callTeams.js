@@ -3,6 +3,8 @@
 // never how the call was logged: a counsellor's calls from the calling queue
 // and from the call button used to land in two different teams, so the same
 // person showed twice with different totals (Aditya, 22 Dec 2026).
+import { countsTalk } from '../../utils/targets.js';
+
 export const OFF = 'SWITCHED_OFF';
 
 export const teamOfRole = (role) => {
@@ -60,4 +62,24 @@ export const talkLabel = (s) => {
     if (s < 60) return `${s}s`;
     const m = Math.round(s / 60);
     return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+};
+
+// Is this caller's phone saving calls and talk time today? Looks at the last
+// five calls they made, newest first. level: ok | warn | bad | none.
+const QUIET_MIN = 45;
+const atMs = (c) => (c.startedAt?.toMillis ? c.startedAt.toMillis() : c.startedAt?.seconds ? c.startedAt.seconds * 1000 : Number(c.startedAt) || 0);
+export const callingStatus = (list = [], now = Date.now()) => {
+    const all = list.slice().sort((a, b) => atMs(b) - atMs(a));
+    if (!all.length) return { level: 'none', order: 1, label: 'No calls today', help: 'Nothing saved from this person yet.', last: 0, app: '' };
+    const recent = all.filter(c => isOut(c)).slice(0, 5);
+    const base = { last: atMs(all[0]), app: all[0].app || '' };
+    const quiet = Math.floor((now - base.last) / 60000);
+    if (recent.length && !recent.some(c => countsTalk(c.talkSource))) {
+        return base.app === 'web'
+            ? { ...base, level: 'bad', order: 0, label: 'Talk time not counted', help: 'Calling from the website. Use the KAP Sphere app on the phone.' }
+            : { ...base, level: 'bad', order: 0, label: 'Talk time not counted', help: 'Update the app, then allow Phone and Call logs on that phone.' };
+    }
+    if (recent.length && !recent.some(c => c.talkSource === 'calllog')) return { ...base, level: 'warn', order: 2, label: 'Phone timer used', help: 'Talk time counts, but Call logs is off or blocked. Allow it for exact time.' };
+    if (quiet >= QUIET_MIN) return { ...base, level: 'warn', order: 3, label: `Quiet for ${quiet >= 60 ? `${Math.floor(quiet / 60)}h ${quiet % 60}m` : `${quiet} min`}`, help: 'Calls are saving, but none lately.' };
+    return { ...base, level: 'ok', order: 4, label: 'Working', help: 'Calls and talk time are saving.' };
 };

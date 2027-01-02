@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useBoard } from './useBoard';
 import { saveReason } from '../../services/perfService';
-import { dur, expectedShare, isCounsellor, ranked } from '../../utils/targets';
+import { dur, hms, expectedShare, isCounsellor, ranked } from '../../utils/targets';
 import { useToast } from '../../components/j/context';
 import { Ico, ic } from '../../components/Ico';
 
@@ -57,16 +57,16 @@ const TargetCard = ({ userProfile, compact = false, hideBehind = false }) => {
                 </Ring>
                 <div className="flex-1 min-w-[180px]">
                     <p className="text-[12px] font-bold uppercase tracking-wide" style={{ color: 'var(--muted)' }}><Ico e="⏱️" /> {ic(me.todayCredit > 0 ? "Today's target" : 'Talk time today')}</p>
-                    <p className="text-[24px] font-extrabold tracking-[-0.02em] tabular-nums leading-tight">{dur(me.todayTalk + me.todayCredit)} <span className="text-[15px] font-bold" style={{ color: 'var(--muted)' }}>of {dur(me.todayTarget + me.todayCredit)}</span></p>
+                    <p className="text-[24px] font-extrabold tracking-[-0.02em] tabular-nums leading-tight">{hms(me.todayTalk + me.todayCredit)} <span className="text-[15px] font-bold" style={{ color: 'var(--muted)' }}>of {dur(me.todayTarget + me.todayCredit)}</span></p>
                     <p className="text-[13px] mt-0.5" style={{ color: 'var(--sub, var(--muted))' }}>
                         {ic(me.todayTarget === 0 ? 'No phone target today: the parents you counselled cover it.'
                             : left === 0 ? '🎉 Target done for today.'
-                            : `${dur(left)} to go · ${me.calls} calls, ${me.connected} connected`)}
+                            : `${hms(left)} to go · ${me.calls} calls, ${me.connected} connected`)}
                     </p>
                     {counsellor && (
                         <p className="text-[12.5px] mt-1" style={{ color: 'var(--muted)' }}>
                             <Ico e="🧑‍🏫" /> {ic(me.todayCredit > 0
-                                ? `${dur(me.todayTalk)} talk time + ${dur(me.todayCredit)} for ${me.todaySessions} parent${me.todaySessions === 1 ? '' : 's'} counselled (${targets.sessionMin} min each)`
+                                ? `${hms(me.todayTalk)} talk time + ${dur(me.todayCredit)} for ${me.todaySessions} parent${me.todaySessions === 1 ? '' : 's'} counselled (${targets.sessionMin} min each)`
                                 : `${me.todaySessions} parents counselled today · each saved fee quote adds ${targets.sessionMin} min to your target`)}
                         </p>
                     )}

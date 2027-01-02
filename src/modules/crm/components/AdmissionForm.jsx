@@ -296,6 +296,11 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
         }
 
         // MANDATORY CHECKS
+        if (!formData.caste) {
+            setStep(0); setStepErr('Pick the caste category.');
+            await ask({ title: 'Pick the caste category', body: 'Caste is compulsory. Pick it on the Student step.' });
+            return;
+        }
         if (!formData.proofImage) {
             await ask({ title: 'Add the payment proof', body: 'Upload a screenshot or photo of the receipt before sending.' });
             return;
@@ -521,7 +526,7 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
     }, [formData.program, feeStructures, userProfile?.role]); // eslint-disable-line react-hooks/exhaustive-deps
     const feeTooLow = feeFloor > 0 && Number(formData.totalFee) > 0 && Number(formData.totalFee) < feeFloor;
     const problems = [
-        !formData.studentName.trim() ? 'Type the student\'s full name.' : (!leadData?.id && !formData.leadSource ? 'Pick how they heard of us, so this admission has a source.' : ''),
+        !formData.studentName.trim() ? 'Type the student\'s full name.' : !formData.caste ? 'Pick the caste category.' : (!leadData?.id && !formData.leadSource ? 'Pick how they heard of us, so this admission has a source.' : ''),
         !formData.fatherName.trim() || !formData.motherName.trim() ? 'Type both parents\' names.' : !cleanPhone(formData.phone) ? 'Type the student\'s 10-digit phone number.' : formData.parentPhone && !cleanPhone(formData.parentPhone) ? 'The father\'s phone needs 10 digits. Fix it or leave it empty.' : '',
         !formData.program || !feeStructures?.[formData.program] ? 'Pick the course.' : '',
         !(Number(formData.totalFee) > 0) ? 'Type the agreed fee.' : feeTooLow ? `The agreed fee is below ${inr(feeFloor)}, more than the 65% limit. Make a fee quote and ask the Director first.` : !(Number(formData.tokenAmount) > 0) ? 'Type the token paid now.' : !formData.paymentMode ? 'Pick the account the token was paid into.' : !formData.proofImage ? 'Add the payment proof.' : !formData.enrollmentDate ? 'Pick the enrolment date.' : (enrolDateProblem(formData.enrollmentDate) || ''),
@@ -668,8 +673,8 @@ const AdmissionFormBody = ({ userProfile, currentCenter, savedQuote }) => {
                                 <Field label="Class 10 marks" icon="📈" hint="Used for the merit discount">{input('marks10', { placeholder: 'e.g. 92%' })}</Field>
                                 <Chips label="Studying in" value={formData.currentGrade} onPick={(v) => set('currentGrade', v)} list={['8th', '9th', '10th', '11th', '12th', 'Repeater'].map(x => [x, x])} />
                                 <Field label="Email" icon="✉️">{input('email', { type: 'email', placeholder: 'student@example.com' })}</Field>
-                                <label className="block"><span className="block text-[12.5px] font-bold mb-1.5">Caste category</span>
-                                    <select name="caste" value={formData.caste} onChange={handleChange} className="jb-input" aria-label="Caste category">
+                                <label className="block"><span className="block text-[12.5px] font-bold mb-1.5">Caste category<span style={{ color: 'var(--late)' }}> *</span></span>
+                                    <select name="caste" value={formData.caste} onChange={handleChange} required aria-required="true" aria-invalid={!formData.caste} className="jb-input" aria-label="Caste category" style={formData.caste ? undefined : { boxShadow: 'inset 0 0 0 1.5px var(--late)' }}>
                                         <option value="">Pick one</option>{CASTES.map(c => <option key={c}>{ic(c)}</option>)}</select></label>
                                 {!leadData?.id && <Chips label="How did they hear of us? (no enquiry was opened)" value={formData.leadSource} onPick={(v) => set('leadSource', v)} list={LEAD_SOURCES} />}
                             </div>
